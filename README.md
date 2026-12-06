@@ -247,14 +247,14 @@ Use `fail(path, message)` and `succeed(path, message)` from `lib/validate.ts` in
 ## Continuous integration / continuous deployment
 
 - **CI**: `.github/workflows/ci.yml` runs on every push and pull request to `main`: installs dependencies, typechecks, seeds a throwaway SQLite database, builds, starts the dev server, and runs the smoke test. Fails the check on any error.
-- **CD**: Vercel is connected to the GitHub repository, so every push to `main` deploys to production automatically. Pull requests get Vercel preview deployments.
-- Manual deploys still work: `npx vercel@latest --prod`.
+- **CD**: once the Vercel project is connected to the GitHub repository (see below), every push to `main` deploys to production automatically and pull requests get preview deployments. **Until that connection is made, deploys are manual:** `npx vercel@latest --prod`.
+- Repository: <https://github.com/Geeky-Sam01/student-sessions-portal> (private).
 - CI uses a disposable SQLite database (`.env.local` created in the workflow), so it does not touch Neon and needs no secrets.
 
 ### One-time GitHub setup (done once)
 
-1. `git init`, commit, and push to a GitHub repository.
-2. In Vercel: **Project → Settings → Git → Connect Git Repository**, choose the repo. Vercel keeps the existing Neon database and env vars; only the deploy trigger changes.
+1. Done: repo created and pushed (`main`); CI passes on GitHub Actions.
+2. **Pending:** install the Vercel GitHub App on the `Geeky-Sam01` account with access to `student-sessions-portal` (<https://github.com/apps/vercel>), and make sure the Vercel account has GitHub connected (Vercel → Account Settings → Authentication). Then run `npx vercel@latest git connect https://github.com/Geeky-Sam01/student-sessions-portal --yes`, or use **Project → Settings → Git → Connect Git Repository**. `npx vercel git connect` currently fails with "Failed to connect ... to project" until the app is installed. The existing Neon database and env vars are kept; only the deploy trigger changes.
 
 ## Deployment (Vercel + Neon)
 

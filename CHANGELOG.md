@@ -57,7 +57,8 @@ Delete the demo student/session from the admin UI if you want a clean database. 
 - Admin students page is now a table: Name, Username, Change password (inline form), Actions (Delete).
 - Session editing opens in a card above the table via `?edit=<id>`, with a Cancel link; the table row "Edit" link drives it.
 - `.github/workflows/ci.yml`: GitHub Actions CI on push/PR to `main` — typecheck, SQLite seed, build, and smoke test.
-- GitHub repository (pending login) for automatic deploys and CI.
+- Private GitHub repo `Geeky-Sam01/student-sessions-portal`, `main` pushed. CI run on first push: passed (1m14s).
+- **Not yet done:** Vercel ↔ GitHub connection (auto-deploy on push). `vercel git connect` fails because the Vercel GitHub App is not installed for the repo. Deploys remain manual (`npx vercel@latest --prod`) until that is connected.
 
 ### Changed
 - The "New session" disclosure and edit form are reused; no client state added, still server components.
