@@ -1,0 +1,335 @@
+# Student Sessions Portal
+
+A small server-rendered portal where an admin shares class sessions with individual students. Each session can include a presentation link and a material link, and students only see the sessions assigned to them.
+
+Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a compact data layer that runs on **SQLite locally** and **Neon Postgres in production** with no code changes.
+
+## Documentation map
+
+| File | Purpose |
+| --- | --- |
+| `README.md` | Setup, architecture, deployment, troubleshooting (this file) |
+| [`AGENTS.md`](AGENTS.md) | Handoff guide for the next coding agent: rules, file map, recipes, gotchas |
+| [`CHANGELOG.md`](CHANGELOG.md) | Dated progress tracker and change history |
+
+## Features
+
+- Username/password login with bcrypt hashes and a 7-day JWT session cookie.
+- Admin-only management pages for students and sessions.
+- Per-session access list: students see only sessions assigned to them.
+- Session fields: number, title, date, presentation URL, material URL.
+- Admin can add students, reset passwords, and delete students.
+- Server-side validation with friendly error messages.
+- Custom error and 404 pages.
+- Automatic SQLite (local) / Postgres (production) database selection.
+- Read-only smoke test for auth, redirects, admin pages, and the 404 page.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 15.5 (App Router, Server Components, Server Actions) |
+| UI | React 19 + Tailwind CSS 4 |
+| Auth | `jose` HS256 JWT in an HttpOnly cookie; `bcryptjs` for passwords |
+| Local DB | Built-in `node:sqlite` (`DatabaseSync`), file at `data/student-portal.db` |
+| Production DB | Neon Postgres via `@neondatabase/serverless` |
+| Language | TypeScript (strict mode off, matching the original project) |
+
+## Quick start
+
+### Prerequisites
+
+- **Node.js 22.5 or newer** — required for the built-in `node:sqlite` module.
+- npm 10 or newer.
+
+### Setup
+
+```powershell
+npm install
+Copy-Item .env.example .env.local
+# Edit .env.local: set AUTH_SECRET and ADMIN_PASSWORD
+npm run seed
+npm run dev
+```
+
+On macOS/Linux use `cp .env.example .env.local`.
+
+Generate a secret:
+
+```powershell
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Open <http://localhost:3000> and log in with the admin account from `.env.local`.
+
+`npm run seed` creates the SQLite file, creates the tables, and upserts the admin user. Running it again is safe but **resets the admin password** to `ADMIN_PASSWORD`.
+
+### This machine's demo state
+
+The local database (not committed) currently contains:
+
+| Role | Username | Password | Notes |
+| --- | --- | --- | --- |
+| Admin | `admin` | `admin` | Seeded account |
+| Student | `student` | `student123` | Demo student |
+| — | — | — | One session: “Welcome Session”, 15 Dec 2026, assigned to Demo Student |
+
+A fresh clone only has the admin account after seeding. Delete the demo student/session from the admin pages when you no longer need them.
+
+## Environment variables
+
+| Variable | Required | Used by | Description |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Yes | App + seed | `file:./data/student-portal.db` for SQLite, or a `postgres://` / `postgresql://` Neon URL for production. |
+| `AUTH_SECRET` | Yes | App + middleware | JWT signing key. Minimum 32 characters. Changing it invalidates all existing sessions. |
+| `ADMIN_USERNAME` | No | Seed only | Admin username; defaults to `admin`, lowercased. |
+| `ADMIN_PASSWORD` | Yes, for seed | Seed only | Admin password written by the seed. Also updates the password on re-seed. |
+
+`ADMIN_USERNAME` and `ADMIN_PASSWORD` are **not read at runtime**. Login reads the bcrypt hash from the database, so they are only needed where you run the seed (usually locally).
+
+Never commit `.env.local`. `.gitignore` excludes `.env`, `.env.*`, `data/`, SQLite files, and build output.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the Next.js dev server on port 3000. |
+| `npm run build` | Production build (also type-checks). |
+| `npm start` | Serve the production build. Run `npm run build` first. |
+| `npm run seed` | Create missing tables and upsert the admin account, using `.env.local`. |
+| `npm run smoke` | Read-only HTTP smoke test against a running server. Requires `.env.local` with admin credentials. |
+| `npm run typecheck` | Run `tsc --noEmit`. |
+
+`npm run smoke` checks unauthenticated redirects, login, the three authenticated pages, wrong-password handling, and the custom 404 page. It does not modify data. It logs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env.local`, so keep those in sync with the seeded account.
+
+## Routes
+
+| Route | Access | Purpose |
+| --- | --- | --- |
+| `/` | Any | Redirects to `/sessions` (or `/login` via middleware). |
+| `/login` | Public | Login form and server action. |
+| `/sessions` | Any logged-in user | Admin sees all sessions; students see assigned sessions only. |
+| `/admin/sessions` | Admin | Create/edit/delete sessions and choose which students can see them. |
+| `/admin/students` | Admin | Add students, change passwords, delete students. |
+
+There are no REST API routes. All mutations are Next.js **server actions** colocated with their pages.
+
+## Project structure
+
+```text
+app/
+  layout.tsx              App shell, navigation, logout server action
+  page.tsx                Root redirect to /sessions
+  globals.css             Tailwind entry
+  error.tsx               Friendly client error boundary
+  not-found.tsx           Custom 404
+  login/page.tsx          Login form + authenticate action
+  sessions/page.tsx       Role-aware session list
+  admin/sessions/page.tsx Session CRUD + per-student access checkboxes
+  admin/students/page.tsx Student CRUD + password reset
+
+lib/
+  db.ts                   Dual-dialect `sql` tagged-template adapter
+  auth.ts                 JWT cookie helpers (`login`, `me`, `need`)
+  env.ts                  AUTH_SECRET presence/length validation
+  validate.ts             Dates, URLs, unique-error detection, redirect messages
+
+middleware.ts             Edge JWT gate (signature check only, no DB)
+scripts/
+  seed.mjs                Schema creation + admin upsert for both dialects
+  smoke.mjs               Read-only HTTP smoke test
+next.config.ts            Keeps output tracing inside this project
+data/                     Local SQLite database (gitignored)
+```
+
+## Data model
+
+### `users`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer / serial | Primary key |
+| `username` | text | Unique, lowercase, not null |
+| `name` | text | Display name |
+| `password_hash` | text | bcrypt hash |
+| `role` | text | `admin` or `student`, defaults to `student` |
+
+### `sessions`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer / serial | Primary key |
+| `session_number` | integer | Unique, positive |
+| `title` | text | Required, max 200 characters in the UI/actions |
+| `session_date` | text in SQLite / `date` in Postgres | Always passed as `YYYY-MM-DD`; display with `fmtDate()` |
+| `presentation_url` | text, nullable | http(s) only |
+| `material_url` | text, nullable | http(s) only |
+
+### `session_access`
+
+Join table with a composite primary key `(session_id, user_id)` and cascading foreign keys to `sessions` and `users`. It defines which students can see which sessions.
+
+Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite and Postgres. If you add a column, update **both** branches and plan an upgrade path for existing databases.
+
+## Authentication and authorization
+
+1. `/login` posts to a server action. It looks up the username, compares the password with bcrypt, and on success calls `login(id)`.
+2. `login()` signs a 7-day HS256 JWT containing `{ id }` and sets it in the `s` cookie:
+   - `httpOnly: true`
+   - `sameSite: 'lax'`
+   - `secure: true` in production
+   - `path: '/'`, `maxAge: 604800`
+3. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
+4. Pages call `me()` or `need()`:
+   - `me()` re-reads the user from the database, so deleted users and role changes take effect immediately.
+   - `need()` redirects to `/login` when unauthenticated.
+   - `need(true)` also redirects non-admins to `/sessions`.
+5. Logout is a server action in `app/layout.tsx` that deletes the cookie.
+
+Authorization is enforced in **pages and server actions**, not in middleware. Every admin action starts with `await need(true)`.
+
+## Database modes
+
+### Local: SQLite
+
+- Default URL: `file:./data/student-portal.db`.
+- Uses Node's built-in `node:sqlite` via `process.getBuiltinModule('node:sqlite')` — no native npm package, no compile step.
+- The connection is created lazily, cached on `globalThis` for hot reload, and configured with WAL, foreign keys, and a busy timeout.
+- The `sql` adapter compiles template values to positional `?` parameters and returns plain row objects.
+- SQLite is local-only. Vercel's filesystem is ephemeral, so do not deploy with it.
+
+### Production: Neon Postgres
+
+- Any `DATABASE_URL` beginning with `postgres://` or `postgresql://` uses the Neon HTTP driver.
+- No code changes are required to switch; the adapter selects the dialect at first query.
+- Neon is Vercel's recommended Postgres option and is available from the Vercel Marketplace/Storage tab.
+
+### Resetting the local database
+
+Stop the dev server first (Windows may lock the file), then:
+
+```powershell
+Remove-Item data\student-portal.db* -Force
+npm run seed
+npm run dev
+```
+
+### SQL portability rules
+
+The codebase avoids database-specific SQL so both dialects work:
+
+- Do **not** use `to_char`, `::type` casts, `unnest(...::int[])`, or other Postgres-only functions.
+- Format dates in JavaScript with `fmtDate()` from `lib/validate.ts`.
+- `on conflict do nothing` and `INSERT ... RETURNING id` work in both and are used deliberately.
+- Always interpolate values through the tagged template (`sql\`... ${value}\``); never build SQL with string concatenation.
+- Access lists are replaced with a delete followed by parameterized inserts. Do not add array parameters; the SQLite adapter does not serialize them.
+
+## Validation and error handling
+
+Server actions validate again even though HTML inputs have constraints:
+
+- Student username: `^[a-z0-9._-]{2,32}$`, lowercased.
+- Student password: at least 6 characters.
+- Session number: positive integer.
+- Session title: required, max 200 characters.
+- Session date: real `YYYY-MM-DD` date.
+- URLs: empty/null or valid `http:`/`https:` URLs.
+- Selected student IDs are filtered against existing student accounts before assignment.
+- Duplicate usernames and session numbers are caught and shown as friendly messages.
+
+Messages travel through redirects:
+
+- `?err=...` for errors
+- `?ok=...` for success
+
+Use `fail(path, message)` and `succeed(path, message)` from `lib/validate.ts` inside server actions.
+
+## Continuous integration / continuous deployment
+
+- **CI**: `.github/workflows/ci.yml` runs on every push and pull request to `main`: installs dependencies, typechecks, seeds a throwaway SQLite database, builds, starts the dev server, and runs the smoke test. Fails the check on any error.
+- **CD**: Vercel is connected to the GitHub repository, so every push to `main` deploys to production automatically. Pull requests get Vercel preview deployments.
+- Manual deploys still work: `npx vercel@latest --prod`.
+- CI uses a disposable SQLite database (`.env.local` created in the workflow), so it does not touch Neon and needs no secrets.
+
+### One-time GitHub setup (done once)
+
+1. `git init`, commit, and push to a GitHub repository.
+2. In Vercel: **Project → Settings → Git → Connect Git Repository**, choose the repo. Vercel keeps the existing Neon database and env vars; only the deploy trigger changes.
+
+## Deployment (Vercel + Neon)
+
+The project deploys directly from this folder — no GitHub repository required.
+
+1. Log in: `npx vercel@latest login`.
+2. Link the project: `npx vercel@latest link --yes --project student-sessions-portal`.
+3. Add Neon Postgres from the Vercel Marketplace (it injects `DATABASE_URL`):
+   `npx vercel@latest integration add neon --name student-sessions-db -e production -e preview --no-env-pull`.
+4. Add `AUTH_SECRET` (32+ random characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD` as Vercel environment variables.
+5. Deploy: `npx vercel@latest --prod`. The `vercel.json` build command (`node scripts/seed.mjs && next build`) creates the Neon tables and admin on first deploy. It is idempotent, so later deploys are safe.
+6. Verify with `npm run smoke -- https://YOUR-DEPLOYMENT-URL.vercel.app` (set `ADMIN_PASSWORD` in the shell first).
+7. Change the admin password before real use. There is no in-app admin password-change screen; re-run the seed with a new `ADMIN_PASSWORD`, or update the hash manually.
+
+`vercel.json` overrides the build command so seeding runs at build time. `.vercelignore` keeps local env files and the SQLite database out of the upload. Local development stays on SQLite and is unaffected.
+
+`AUTH_SECRET` must exist at runtime because middleware uses it; `DATABASE_URL` is only needed when a query runs (the build seeds the Neon database).
+
+## Verification
+
+Run these before handing off changes:
+
+```powershell
+npm run typecheck
+npm run build
+npm run dev        # in one terminal
+npm run smoke      # in another terminal
+```
+
+Manual checklist:
+
+- [ ] Unauthenticated `/sessions` redirects to `/login`.
+- [ ] Admin login lands on `/sessions` and the nav shows Manage sessions + Students.
+- [ ] Add a student; duplicate username shows an error.
+- [ ] Create a session with a date and links; assign the student.
+- [ ] Log in as the student; only assigned sessions appear.
+- [ ] Student cannot open `/admin/sessions` or `/admin/students`.
+- [ ] Wrong session number / bad URL / bad date show friendly errors.
+- [ ] Student password change works and the old password fails.
+- [ ] Deleting a student or session removes access and list entries.
+- [ ] Logout clears the cookie.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `DATABASE_URL is not set` | Copy `.env.example` to `.env.local` and set it. |
+| `AUTH_SECRET is missing or too short` | Set a 32+ character secret; restart the server. |
+| `The SQLite backend requires Node.js 22.5+` | Upgrade Node; check `node --version`. |
+| `database is locked` / cannot delete DB file | Stop every `next dev`/`next start` process, then delete `data/student-portal.db*`. |
+| Login succeeds but pages bounce to `/login` | `AUTH_SECRET` changed after login, or a production build is being served over HTTP. Clear the `s` cookie and use `npm run dev` locally. |
+| Port 3000 already in use | `npm run dev -- -p 3001`, then `npm run smoke -- http://localhost:3001` (or set `APP_URL`). |
+| Next warns about multiple lockfiles | `next.config.ts` pins `outputFileTracingRoot`; if it reappears, check for a stray `package-lock.json` above this folder. |
+| `Missing origin header from a forwarded Server Actions request` in dev logs | Harmless when POSTing with curl/smoke. Browser requests include the header. |
+| Seed accidentally pointed at production | It only upserts tables/admin; it does not drop data. Re-run with the correct `DATABASE_URL`. |
+
+## Known limitations and next steps
+
+- **No login rate limiting.** Add per-IP/username throttling before exposing publicly.
+- **JWT revocation:** changing a password does not invalidate existing JWTs. `me()` only checks that the user still exists and their role. Consider a token version column or shorter expiry.
+- **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
+- **No automated unit/E2E suite.** `npm run smoke` covers auth and read-only pages. Mutation flows were tested manually (see `CHANGELOG.md`).
+- **SQLite is single-writer and local-only.** Production must use Neon/Postgres.
+- **Admin credentials are seeded, not managed in-app.** `admin/admin` is for local development only.
+- **Server actions trust Next.js origin checks** for CSRF protection; there are no custom tokens.
+- **No file uploads, email, or self-service password reset.** Links are stored as URLs only.
+
+## Handoff
+
+Start the next session with:
+
+```powershell
+npm install
+npm run seed
+npm run dev
+```
+
+Then read `AGENTS.md` for coding rules and `CHANGELOG.md` for what has already been verified and what remains.
