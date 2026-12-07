@@ -9,6 +9,14 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 - Cal.com booking modal and invite username copy
+
+### Changed
+- The shared "Book next session" button now opens the Cal.com booking flow in an embedded modal with month view and the mobile slot view enabled.
+- The password invite page shows the student's username in a read-only field with a copy button.
+
+> Shared booking URL storage and invite-token lookup are logged in [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+
 ## 2026-12-07 — Student resource card controls
 
 ### Changed

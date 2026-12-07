@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowUpRight, BookOpen, Calendar, FileText, Video } from 'lucide-react';
 import { fmtDate, isoDate } from '@/lib/validate';
 import { SessionGrid } from './session-grid';
+import { CalBookingButton } from './cal-booking-button';
 
 type Audience = 'admin' | 'student';
 
@@ -42,9 +43,7 @@ export function SessionListView({
         </div>
         {isStudent && (
           bookingUrl ? (
-            <a className="book-next-button" href={bookingUrl} target="_blank" rel="noreferrer">
-              <span>Book next session</span> <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
+            <CalBookingButton bookingUrl={bookingUrl} />
           ) : (
             <span className="book-next-button book-next-disabled" aria-disabled="true" title="Your instructor has not added a booking link yet.">
               Book next session

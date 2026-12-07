@@ -26,6 +26,8 @@ if (isPostgres) {
   );
   try { await sql.query(`alter table sessions add column booking_url text`); } catch { /* already exists */ }
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
+  await sql.query(`create table if not exists portal_settings(id int primary key check (id=1), booking_url text)`);
+  await sql.query(`insert into portal_settings(id,booking_url) select 1,booking_url from sessions where booking_url is not null and trim(booking_url) <> '' order by session_number limit 1 on conflict (id) do nothing`);
   await sql.query(
     `create table if not exists session_access(session_id int references sessions(id) on delete cascade, user_id int references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
@@ -63,6 +65,8 @@ if (isPostgres) {
   );
   try { db.exec(`alter table sessions add column booking_url text`); } catch { /* already exists */ }
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
+  db.exec(`create table if not exists portal_settings(id integer primary key check (id=1), booking_url text)`);
+  db.exec(`insert into portal_settings(id,booking_url) select 1,booking_url from sessions where booking_url is not null and trim(booking_url) <> '' order by session_number limit 1 on conflict (id) do nothing`);
   db.exec(
     `create table if not exists session_access(session_id integer not null references sessions(id) on delete cascade, user_id integer not null references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
