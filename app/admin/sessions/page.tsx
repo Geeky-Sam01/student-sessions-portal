@@ -71,6 +71,19 @@ async function del(f: FormData) {
   succeed('/admin/sessions', 'Session deleted.');
 }
 
+async function saveSharedBooking(f: FormData) {
+  'use server';
+  await need(true);
+
+  const url = cleanUrl(f.get('url'));
+  if (url === false) fail('/admin/sessions', 'Shared booking link must be a valid http(s) URL.');
+
+  await sql`insert into portal_settings(id,booking_url) values (1,${url}) on conflict (id) do update set booking_url=excluded.booking_url`;
+  revalidatePath('/admin/sessions');
+  revalidatePath('/sessions/basic');
+  succeed('/admin/sessions', url ? 'Shared booking link saved.' : 'Shared booking link cleared.');
+}
+
 function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
   return (
     <form action={save} className="form-grid">
@@ -101,8 +114,8 @@ function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
         <input className="field-input" name="m" type="url" defaultValue={s?.material_url ?? ''} />
       </label>
       <label className="field-label">
-        Student booking URL (optional)
-        <span className="field-help">Shown once as the Book next session button on Basic Track.</span>
+        Legacy per-session booking URL (optional)
+        <span className="field-help">The shared booking URL takes priority for all students.</span>
         <input className="field-input" name="b" type="url" defaultValue={s?.booking_url ?? ''} />
       </label>
       <StudentAccessPicker students={st} selectedIds={on} />
@@ -129,6 +142,10 @@ export default async function ManageSessionsPage({
     iso: isoDate(s.session_date),
   }));
   const ac = await sql`select session_id,user_id from session_access`;
+  const bookingSetting = await sql`select id,booking_url from portal_settings where id=1`;
+  const sharedBookingUrl = bookingSetting.length
+    ? bookingSetting[0].booking_url ?? ''
+    : ss.find((session) => session.booking_url)?.booking_url ?? '';
 
   const editing = editId ? ss.find((s) => Number(s.id) === editId) : undefined;
   const studentName = new Map(st.map((x) => [Number(x.id), String(x.name)]));
@@ -153,6 +170,24 @@ export default async function ManageSessionsPage({
       <div className="space-y-4">
       {err && <p role="alert" className="alert-error">{err}</p>}
       {ok && <p role="status" className="alert-success">{ok}</p>}
+
+      <section className="editor-panel">
+        <div className="editor-body">
+          <form action={saveSharedBooking} className="form-grid">
+            <div className="form-grid-full">
+              <h2 className="font-semibold">Shared booking link</h2>
+              <p className="page-subtitle">This single link appears for every student as “Book next session”.</p>
+            </div>
+            <label className="field-label form-grid-full">
+              Cal.com booking URL
+              <input className="field-input" name="url" type="url" defaultValue={sharedBookingUrl} placeholder="https://cal.com/…" />
+            </label>
+            <div className="form-grid-full">
+              <FormButton pendingLabel="Saving…">Save shared booking link</FormButton>
+            </div>
+          </form>
+        </div>
+      </section>
 
       {editing && (
         <section id="edit-session" className="editor-panel p-4 animate-in">

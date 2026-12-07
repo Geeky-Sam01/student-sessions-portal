@@ -9,6 +9,17 @@ export async function createPasswordInvite(userId: number): Promise<string> {
   return token;
 }
 
+export async function passwordInviteUsername(token: string): Promise<string | null> {
+  if (!token || token.length > 200) return null;
+  const rows = await sql`
+    select u.username
+    from password_setup_tokens t join users u on u.id=t.user_id
+    where t.token_hash=${tokenHash(token)} and t.used_at is null and t.expires_at>${Date.now()} and u.role='student'
+    limit 1
+  `;
+  return rows[0]?.username ? String(rows[0].username) : null;
+}
+
 export async function completePasswordInvite(token: string, passwordHash: string): Promise<boolean> {
   if (!token || token.length > 200) return false;
   const rows = await sql`update password_setup_tokens set used_at=${Date.now()} where token_hash=${tokenHash(token)} and used_at is null and expires_at>${Date.now()} returning user_id`;

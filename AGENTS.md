@@ -74,7 +74,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `app/form-button.tsx` | Client submit button: pending label and optional delete confirmation. |
 | `app/login/page.tsx` | Login form + bcrypt check + throttling + `login()`. |
 | `app/sessions/page.tsx` | Admin sees all sessions; students see the Basic/Advance track chooser. |
-| `app/sessions/basic/page.tsx` | Student-only assigned session list plus the shared booking CTA. |
+| `app/sessions/basic/page.tsx` | Student-only assigned session list plus the shared Cal.com booking CTA. |
 | `app/sessions/session-list-view.tsx` | Shared session card grid for the admin and student views. |
 | `app/sessions/session-grid.tsx` | Client wrapper for reduced-motion-aware card reveal. |
 | `app/admin/student-access-picker.tsx` | Client checkbox picker with a live assignment summary. |
@@ -94,13 +94,14 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 ```text
 users(id, username unique, name, password_hash, role)
 sessions(id, session_number unique, title, description, session_date, presentation_url, material_url, booking_url)
+portal_settings(id=1, booking_url)
 session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, user_id))
 login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, updated_at)
 ```
 
 - `role` is `admin` or `student` (default).
 - `session_date` is ISO `YYYY-MM-DD`; SQLite stores text, Postgres stores `date`.
-- `booking_url` is optional and shared: the Basic Track shows the first non-empty one as "Book next session". It is deliberately not scoped to the student's own assigned sessions, so every student sees the same booking link.
+- `portal_settings.booking_url` is the single shared booking link for all students. The Basic Track button opens it in a Cal.com embedded modal. Existing `sessions.booking_url` values are retained as a migration/fallback source and are not scoped to any student's assignments.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
 - `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.

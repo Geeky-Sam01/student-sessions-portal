@@ -9,6 +9,15 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 - Shared Cal.com booking and invite username
+
+### Changed
+- Added a site-wide booking URL setting, with migration and fallback from legacy per-session URLs, so all students use the same booking link.
+- Added the Cal.com embed React package for the student booking flow.
+- Invite setup now displays the invited student's username with a copy control; the username is only available for a valid, unused, unexpired invite.
+
+> Booking button and invite-screen UI details are logged in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
+
 ## 2026-12-07 — Password invitations and remembered sessions
 
 ### Added

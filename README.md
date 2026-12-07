@@ -24,7 +24,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
 - Session fields: number, title, date, presentation URL, material URL, and a shared booking URL.
 - Optional session descriptions give students context about what each class covered.
-- The Basic Track shows one top-right "Book next session" CTA from the shared booking URL, not a link per session card.
+- The Basic Track shows one top-right "Book next session" CTA from a site-wide booking URL. Clicking it opens the Cal.com booking flow in an embedded modal, not a link per session card.
 - Admin can add students, reset passwords, and delete students.
 - Server-side validation with friendly error messages.
 - Custom error and 404 pages.
@@ -181,7 +181,11 @@ data/                     Local SQLite database (gitignored)
 | `session_date` | text in SQLite / `date` in Postgres | Always passed as `YYYY-MM-DD`; display with `fmtDate()` |
 | `presentation_url` | text, nullable | http(s) only |
 | `material_url` | text, nullable | http(s) only |
-| `booking_url` | text, nullable | http(s) only; shared. The Basic Track shows the first non-empty value as "Book next session". |
+| `booking_url` | text, nullable | Legacy per-session http(s) link; used to seed the site-wide setting for existing databases. |
+
+### `portal_settings`
+
+Singleton settings row (`id = 1`) containing the site-wide `booking_url`. Admins update it at the top of **Manage sessions**; it appears for every student as “Book next session” and opens Cal.com in an embedded modal. Existing per-session booking URLs are copied into this setting the first time the seed runs after the migration. When no shared setting has been saved, the app falls back to the first non-empty session booking URL.
 
 ### `session_access`
 
