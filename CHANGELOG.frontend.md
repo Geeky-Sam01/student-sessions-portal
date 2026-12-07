@@ -9,6 +9,14 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Student resource card controls
+
+### Changed
+- Student resource links now use “Presentation” and “Materials” labels, align to the lower right of each card, and show an external-link arrow with accessible new-tab text.
+- Removed the classroom eyebrow and subtitle above the student track chooser.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and all seven smoke checks passed.
 ## 2026-12-07 â€” Student invitation and remembered login UI
 
 ### Added

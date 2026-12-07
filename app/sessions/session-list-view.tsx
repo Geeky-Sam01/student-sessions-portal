@@ -63,8 +63,8 @@ export function SessionListView({
         <SessionGrid>
           {orderedSessions.map((session) => {
             const links: { label: string; url: string; icon: typeof FileText; accent?: boolean }[] = [];
-            if (session.presentation_url) links.push({ label: isStudent ? 'Open presentation' : 'Presentation', url: session.presentation_url, icon: Video });
-            if (session.material_url) links.push({ label: isStudent ? 'View materials' : 'Material', url: session.material_url, icon: FileText });
+            if (session.presentation_url) links.push({ label: 'Presentation', url: session.presentation_url, icon: Video });
+            if (session.material_url) links.push({ label: isStudent ? 'Materials' : 'Material', url: session.material_url, icon: FileText });
             if (!isStudent && session.booking_url) links.push({ label: 'Book appointment', url: session.booking_url, icon: Calendar, accent: true });
 
             return (
@@ -87,11 +87,12 @@ export function SessionListView({
                   )}
                 </div>
                 {links.length > 0 && (
-                  <div className="session-links">
+                  <div className={`session-links${isStudent ? ' student-session-links' : ''}`}>
                     {links.map((link) => (
-                      <a key={link.label} className={`resource-link${link.accent ? ' resource-link-accent' : ''}`} href={link.url} target="_blank" rel="noreferrer">
+                      <a key={link.label} className={`resource-link${link.accent ? ' resource-link-accent' : ''}`} href={link.url} target="_blank" rel="noreferrer" aria-label={isStudent ? `${link.label}; opens in a new tab` : undefined}>
                         <link.icon size={14} strokeWidth={1.8} aria-hidden="true" />
                         {link.label}
+                        {isStudent && <ArrowUpRight className="resource-link-external" size={14} strokeWidth={1.8} aria-hidden="true" />}
                       </a>
                     ))}
                   </div>

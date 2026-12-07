@@ -14,9 +14,7 @@ export default async function SessionsPage() {
       <div>
         <header className="page-header">
           <div>
-            <p className="eyebrow">SAM'S CLASSROOM</p>
             <h1 className="page-title">Choose your track</h1>
-            <p className="page-subtitle">Pick up where you are and explore your learning materials.</p>
           </div>
         </header>
 
