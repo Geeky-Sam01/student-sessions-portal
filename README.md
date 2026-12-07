@@ -117,11 +117,12 @@ The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm
 | Route | Access | Purpose |
 | --- | --- | --- |
 | `/` | Any | Redirects to `/sessions` (or `/login` via middleware). |
-| `/login` | Public | Login form and server action. |
+| `/login` | Public | Username/password login with Remember me. |
+| `/invite` | Public | One-time password setup link for invited students. |
 | `/sessions` | Any logged-in user | Admin sees all sessions; students see the Basic/Advance track chooser. |
 | `/sessions/basic` | Student | Shows only sessions assigned to the student, with presentation/material links. |
 | `/admin/sessions` | Admin | Create/edit/delete sessions and choose which students can see them. |
-| `/admin/students` | Admin | Add students, change passwords, delete students. |
+| `/admin/students` | Admin | Create student invites, change passwords, delete students. |
 
 There are no REST API routes. All mutations are Next.js **server actions** colocated with their pages.
 
@@ -165,6 +166,7 @@ data/                     Local SQLite database (gitignored)
 | --- | --- | --- |
 | `id` | integer / serial | Primary key |
 | `username` | text | Unique, lowercase, not null |
+| `email` | text | Student email used for onboarding; unique when present |
 | `name` | text | Display name |
 | `password_hash` | text | bcrypt hash |
 | `role` | text | `admin` or `student`, defaults to `student` |
@@ -193,13 +195,13 @@ Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite a
 
 ## Authentication and authorization
 
-1. `/login` posts to a server action. It looks up the username, compares the password with bcrypt, and on success calls `login(id)`.
+1. `/login` posts to a server action. It looks up the username, compares the password with bcrypt, and on success calls `login(id, remember)`.
 2. Before bcrypt, login checks and increments an HMAC-keyed username/IP bucket. Six attempts in a 15-minute window trigger a 15-minute cooldown. Thirty failed attempts from one known client IP also trigger a cooldown. Vercel supplies the client IP in `x-forwarded-for` and overwrites that header to prevent spoofing; local requests without a trusted IP still get the per-username cooldown. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
-3. `login()` signs a 7-day HS256 JWT containing `{ id }` and sets it in the `s` cookie:
+3. `login()` signs an HS256 JWT containing `{ id }` and sets it in the `s` cookie. Remember me is checked by default and keeps the browser signed in for 30 days; unchecked logins use a browser-session cookie and a 12-hour token:
    - `httpOnly: true`
    - `sameSite: 'lax'`
    - `secure: true` in production
-   - `path: '/'`, `maxAge: 604800`
+   - `path: '/'`
 4. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
 5. Pages call `me()` or `need()`:
    - `me()` re-reads the user from the database, so deleted users and role changes take effect immediately.
@@ -250,7 +252,7 @@ The codebase avoids database-specific SQL so both dialects work:
 Server actions validate again even though HTML inputs have constraints:
 
 - Student username: `^[a-z0-9._-]{2,32}$`, lowercased.
-- Student password: at least 6 characters.
+- Student password: at least 8 characters.
 - Session number: positive integer.
 - Session title: required, max 200 characters.
 - Session date: real `YYYY-MM-DD` date.
@@ -311,6 +313,8 @@ Manual checklist:
 - [ ] Unauthenticated `/sessions` redirects to `/login`.
 - [ ] Admin login lands on `/sessions` and the nav shows Manage sessions + Students.
 - [ ] Add a student; duplicate username shows an error.
+- [ ] Create a student invite, copy the link, and set a password before its 12-hour expiry; confirm the link cannot be reused.
+- [ ] Sign in with Remember me enabled, close and reopen the browser, and confirm the session persists.
 - [ ] Create a session with a date and links; assign the student.
 - [ ] Log in as the student; the track chooser appears, and Basic track shows only assigned sessions.
 - [ ] Student cannot open `/admin/sessions` or `/admin/students`.
@@ -336,7 +340,7 @@ Manual checklist:
 
 ## Known limitations and next steps
 
-- **No self-service password reset or forced first-login password change.** Student passwords are administered by an admin; add a secure invitation/reset flow before distributing passwords by email.
+- **No self-service password reset.** Admins create one-time password setup links and share them manually; each link expires after 12 hours and can be used once.
 - **JWT revocation:** changing a password does not invalidate existing JWTs. `me()` only checks that the user still exists and their role. Consider a token version column or shorter expiry.
 - **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
 - **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.backend.md`).
@@ -344,7 +348,7 @@ Manual checklist:
 - **SQLite is single-writer and local-only.** Production must use Neon/Postgres.
 - **Admin credentials are seeded, not managed in-app.** `admin/admin` is for local development only.
 - **Server actions trust Next.js origin checks** for CSRF protection; there are no custom tokens.
-- **No file uploads or built-in email delivery.** Links are stored as URLs only.
+- **No automated invitation email delivery.** Copy the generated invite link from the admin page and send it through your onboarding email.
 
 ## Handoff
 

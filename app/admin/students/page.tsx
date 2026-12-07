@@ -5,35 +5,9 @@ import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { fail, isUniqueViolation, succeed } from '@/lib/validate';
+import { InviteStudentForm } from './invite-student-form';
 
 export const dynamic = 'force-dynamic';
-
-async function add(f: FormData) {
-  'use server';
-  await need(true);
-
-  const name = String(f.get('n') ?? '').trim();
-  const username = String(f.get('u') ?? '').trim().toLowerCase();
-  const password = String(f.get('p') ?? '');
-
-  if (!name) fail('/admin/students', 'Full name is required.');
-  if (name.length > 100) fail('/admin/students', 'Full name must be 100 characters or fewer.');
-  if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
-    fail('/admin/students', 'Username must be 2–32 characters using letters, numbers, dot, underscore or dash.');
-  }
-  if (password.length < 6) fail('/admin/students', 'Password must be at least 6 characters.');
-
-  const hash = await bcrypt.hash(password, 10);
-  try {
-    await sql`insert into users(username,name,password_hash,role) values (${username},${name},${hash},'student')`;
-  } catch (error) {
-    if (isUniqueViolation(error)) fail('/admin/students', `Username "${username}" is already taken.`);
-    throw error;
-  }
-
-  revalidatePath('/admin/students');
-  succeed('/admin/students', `Student ${name} added.`);
-}
 
 async function pw(f: FormData) {
   'use server';
@@ -42,13 +16,13 @@ async function pw(f: FormData) {
   const id = Number(f.get('id'));
   const password = String(f.get('p') ?? '');
   if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
-  if (password.length < 6) fail('/admin/students', 'Password must be at least 6 characters.');
+  if (password.length < 8) fail('/admin/students', 'Password must be at least 8 characters.');
 
   const exists = await sql`select id from users where id=${id} and role='student'`;
   if (!exists.length) fail('/admin/students', 'That student no longer exists.');
 
   const hash = await bcrypt.hash(password, 10);
-  await sql`update users set password_hash=${hash} where id=${id} and role='student'`;
+  await sql`update users set password_hash=${hash}, token_version=token_version+1 where id=${id} and role='student'`;
   revalidatePath('/admin/students');
   succeed('/admin/students', 'Password changed.');
 }
@@ -70,7 +44,7 @@ async function del(f: FormData) {
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
-  const st = await sql`select id,username,name from users where role='student' order by name`;
+  const st = await sql`select id,username,name,email from users where role='student' order by name`;
   const access = await sql`
     select a.user_id,s.id as session_id,s.session_number,s.title
     from session_access a join sessions s on a.session_id=s.id
@@ -89,7 +63,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       <header className="page-header">
         <div>
           <h1 className="page-title">Students</h1>
-          <p className="page-subtitle">Create student accounts and manage their sign-in details.</p>
+            <p className="page-subtitle">Create student accounts and share their one-time password setup link.</p>
         </div>
       </header>
       {err && <p role="alert" className="alert-error">{err}</p>}
@@ -98,23 +72,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       <details className="editor-panel" open={st.length === 0 || err ? true : undefined}>
         <summary className="editor-summary">New student</summary>
         <div className="editor-body">
-          <form action={add} className="form-grid">
-            <label className="field-label">
-              Full name
-              <input className="field-input" name="n" maxLength={100} autoComplete="off" required />
-            </label>
-            <label className="field-label">
-              Username
-              <input className="field-input" name="u" autoCapitalize="none" autoComplete="off" required />
-            </label>
-            <label className="field-label">
-              Password (at least 6 characters)
-              <input className="field-input" name="p" type="password" minLength={6} autoComplete="new-password" required />
-            </label>
-            <div className="form-grid-full">
-              <FormButton pendingLabel="Adding…">Add student</FormButton>
-            </div>
-          </form>
+          <InviteStudentForm />
         </div>
       </details>
 
@@ -134,6 +92,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                   <div className="student-table-identity">
                     <p className="font-medium">{s.name}</p>
                     <p className="muted">@{s.username}</p>
+                    <p className="muted">{s.email}</p>
                   </div>
                 </td>
                 <td data-label="Assigned sessions">
@@ -156,8 +115,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                       <form action={pw} className="mt-3 grid gap-2">
                         <input type="hidden" name="id" value={s.id} />
                         <label className="field-label">
-                          New password (at least 6 characters)
-                          <input className="field-input" name="p" type="password" minLength={6} autoComplete="new-password" required />
+                          New password (at least 8 characters)
+                          <input className="field-input" name="p" type="password" minLength={8} autoComplete="new-password" required />
                         </label>
                         <div><FormButton pendingLabel="Saving…">Save password</FormButton></div>
                       </form>

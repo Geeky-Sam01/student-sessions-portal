@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { ArrowRight, BookOpen } from 'lucide-react';
@@ -11,6 +12,7 @@ async function signIn(f: FormData) {
   'use server';
   const username = String(f.get('u') ?? '').trim().toLowerCase();
   const password = String(f.get('p') ?? '');
+  const remember = f.get('remember') === 'on';
 
   const requestHeaders = await headers();
   const ip = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
@@ -24,23 +26,23 @@ async function signIn(f: FormData) {
     redirect(ipLocked ? '/login?e=1&locked=1' : '/login?e=1');
   }
   await clearLoginBucket(keys.pair);
-  await login(r[0].id);
+  await login(r[0].id, remember);
   redirect('/sessions');
 }
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; locked?: string }>;
+  searchParams: Promise<{ e?: string; locked?: string; invited?: string }>;
 }) {
   if (await me()) redirect('/sessions');
-  const { e, locked } = await searchParams;
+  const { e, locked, invited } = await searchParams;
 
   return (
     <section className="login-shell animate-in" aria-labelledby="sign-in-title">
       <div className="login-hero">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">S</span>
+          <Image className="brand-mark" src="/logo-mark.svg" alt="" width={34} height={34} priority />
           <span>
             <span className="brand-name">Sam's Classroom</span>
             <span className="brand-sub">Your learning space</span>
@@ -60,6 +62,7 @@ export default async function LoginPage({
           <p className="login-form-intro">
             Use the username and password provided by your administrator.
           </p>
+          {invited && <p role="status" className="alert-success">Password set. You can now sign in.</p>}
 
           {e && (
             <p role="alert" className="alert-error">
@@ -89,6 +92,11 @@ export default async function LoginPage({
               autoComplete="current-password"
               required
             />
+          </label>
+
+          <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
+            <input type="checkbox" name="remember" defaultChecked className="accent-white" />
+            Remember me on this device
           </label>
 
           <FormButton className="btn-primary login-submit" pendingLabel="Signing in…">

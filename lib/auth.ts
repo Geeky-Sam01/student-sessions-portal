@@ -4,18 +4,22 @@ import { redirect } from 'next/navigation';
 import { sql } from './db';
 import { authSecret } from './env';
 
-export async function login(id: number) {
-  const t = await new SignJWT({ id })
+export async function login(id: number, remember = true) {
+  const row = (await sql`select token_version from users where id=${id}`)[0];
+  if (!row) throw new Error('Cannot create a session for a missing user.');
+  const seconds = remember ? 30 * 24 * 60 * 60 : 12 * 60 * 60;
+  const t = await new SignJWT({ id, tv: Number(row.token_version ?? 0) })
     .setProtectedHeader({ alg: 'HS256' })
-    .setExpirationTime('7d')
+    .setExpirationTime(`${seconds}s`)
     .sign(authSecret());
-  (await cookies()).set('s', t, {
+  const options: any = {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    maxAge: 604800,
-  });
+  };
+  if (remember) options.maxAge = seconds;
+  (await cookies()).set('s', t, options);
 }
 
 // Re-checks the DB so deleted users / role changes take effect immediately
@@ -24,7 +28,9 @@ export async function me() {
   if (!t) return null;
   try {
     const p: any = (await jwtVerify(t, authSecret())).payload;
-    return (await sql`select id,name,role from users where id=${p.id}`)[0] || null;
+    const u = (await sql`select id,name,role,token_version from users where id=${p.id}`)[0];
+    if (!u || Number(u.token_version ?? 0) !== Number(p.tv ?? 0)) return null;
+    return u;
   } catch {
     return null;
   }

@@ -1,0 +1,18 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { sql } from './db';
+
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export async function createPasswordInvite(userId: number): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  await sql`insert into password_setup_tokens(token_hash,user_id,expires_at,used_at) values (${tokenHash(token)},${userId},${Date.now() + 12 * 60 * 60 * 1000},null)`;
+  return token;
+}
+
+export async function completePasswordInvite(token: string, passwordHash: string): Promise<boolean> {
+  if (!token || token.length > 200) return false;
+  const rows = await sql`update password_setup_tokens set used_at=${Date.now()} where token_hash=${tokenHash(token)} and used_at is null and expires_at>${Date.now()} returning user_id`;
+  if (!rows.length) return false;
+  await sql`update users set password_hash=${passwordHash},token_version=token_version+1 where id=${rows[0].user_id} and role='student'`;
+  return true;
+}
