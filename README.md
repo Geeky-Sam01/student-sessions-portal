@@ -10,7 +10,9 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 | --- | --- |
 | `README.md` | Setup, architecture, deployment, troubleshooting (this file) |
 | [`AGENTS.md`](AGENTS.md) | Handoff guide for the next coding agent: rules, file map, recipes, gotchas |
-| [`CHANGELOG.md`](CHANGELOG.md) | Dated progress tracker and change history |
+| [`CHANGELOG.md`](CHANGELOG.md) | Project status, milestones, and the index for the two changelogs |
+| [`CHANGELOG.frontend.md`](CHANGELOG.frontend.md) | Dated front-end history: UI, styling, motion, layout |
+| [`CHANGELOG.backend.md`](CHANGELOG.backend.md) | Dated back-end history: database, auth, server actions, CI, deployment |
 
 ## Features
 
@@ -337,7 +339,7 @@ Manual checklist:
 - **No self-service password reset or forced first-login password change.** Student passwords are administered by an admin; add a secure invitation/reset flow before distributing passwords by email.
 - **JWT revocation:** changing a password does not invalidate existing JWTs. `me()` only checks that the user still exists and their role. Consider a token version column or shorter expiry.
 - **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
-- **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.md`).
+- **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.backend.md`).
 - **Production demo data audit:** run with `npx vercel@latest env run -e production -- node scripts/audit-production-demo.mjs`. The optional `--cleanup` flag removes only the documented demo account/session; a session assigned to other students is preserved.
 - **SQLite is single-writer and local-only.** Production must use Neon/Postgres.
 - **Admin credentials are seeded, not managed in-app.** `admin/admin` is for local development only.
@@ -354,4 +356,4 @@ npm run seed
 npm run dev
 ```
 
-Then read `AGENTS.md` for coding rules and `CHANGELOG.md` for what has already been verified and what remains.
+Then read `AGENTS.md` for coding rules and `CHANGELOG.md` (with `CHANGELOG.frontend.md` and `CHANGELOG.backend.md`) for what has already been verified and what remains.

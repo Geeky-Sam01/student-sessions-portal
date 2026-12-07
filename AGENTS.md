@@ -1,11 +1,12 @@
 # AGENTS.md — handoff for coding agents
 
-This file is the fast path for an AI agent picking up this repository. Read `README.md` for full setup/details and `CHANGELOG.md` for what has been done and what is still open.
+This file is the fast path for an AI agent picking up this repository. Read `README.md` for full setup/details and `CHANGELOG.md` (plus `CHANGELOG.frontend.md` / `CHANGELOG.backend.md`) for what has been done and what is still open.
 
 ## Read order
 
 1. This file.
-2. `CHANGELOG.md` → current status, verified flows, known gaps.
+2. `CHANGELOG.md` → current status and milestones, then `CHANGELOG.frontend.md` /
+   `CHANGELOG.backend.md` for the dated history.
 3. `README.md` → setup, architecture, deployment, troubleshooting.
 4. Only then edit code.
 
@@ -190,7 +191,8 @@ Flows previously tested manually (2026-12-07): add student, duplicate username e
 
 ## Current status / next steps
 
-See `CHANGELOG.md` for the dated list. Highest-value remaining work:
+See `CHANGELOG.md` for project status and `CHANGELOG.frontend.md` / `CHANGELOG.backend.md`
+for the dated lists. Highest-value remaining work:
 
 1. Invalidate JWTs on password change (token version or shorter expiry).
 2. Make session-access replacement transactional (SQLite `BEGIN IMMEDIATE`; Postgres transaction/CTE).
@@ -200,7 +202,16 @@ See `CHANGELOG.md` for the dated list. Highest-value remaining work:
 
 ## Change log discipline
 
-When you finish a meaningful change, append a new dated section at the top of `CHANGELOG.md`:
+When you finish a meaningful change, append a new dated section to the file that matches the
+area you changed:
+
+- `CHANGELOG.frontend.md` — UI, styling, motion, layout, navigation, component markup.
+- `CHANGELOG.backend.md` — database, schema, auth, server actions, validation, scripts, CI,
+  deployment.
+
+A change that spans both gets the full section in the dominant file and a one-line
+cross-reference in the other. Update the status table in `CHANGELOG.md` when something moves
+from ⬜/⚠️ to ✅.
 
 ```md
 ## YYYY-MM-DD — short title

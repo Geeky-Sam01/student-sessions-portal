@@ -1,0 +1,110 @@
+# Front-end changelog
+
+Dated record of UI work on the Student Sessions Portal: layout, styling, motion, components,
+navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
+
+- Project-wide status, milestones, and demo data: [`CHANGELOG.md`](CHANGELOG.md)
+- Back-end work (database, auth, server actions, scripts, CI, deployment):
+  [`CHANGELOG.backend.md`](CHANGELOG.backend.md)
+
+Sections that touched both areas are filed under the one that dominated the change.
+
+## 2026-12-07 — Dead CSS removal
+
+### Removed
+- Dropped `.book-next-disabled::before`, a no-op rule left over from the booking-CTA shimmer that no longer exists. No `.book-next-button::before` is defined anywhere, so the declaration could never match.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `npm run smoke` — 7/7 pass.
+- The disabled "Book next session" button is visually unchanged.
+
+## 2026-12-07 — Sidebar collapse motion
+
+### Changed
+- Collapsing the sidebar no longer blinks its labels out on the first frame. Labels now cross-fade over 120ms and `display: none` is deferred until after the fade (`transition-behavior: allow-discrete`), so the column never narrows around empty space.
+- Shortened the shell's `grid-template-columns` transition from 180ms to 160ms with a stronger ease-out curve, reducing the body-text re-wrap window.
+- Added `overflow: hidden` to the sidebar so labels stay clipped while they fade, with `outline-offset: -2px` so focus rings are not cut off by it.
+- The ≤680px block now resets `opacity` and `transform` alongside `display`, so a saved collapsed preference no longer leaves mobile nav labels invisible.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass (7 routes).
+- `npm run smoke` — 7/7 pass.
+- Feel check pending: slow-motion playback, paint flashing, focus-ring visibility, and mobile emulation with a collapsed preference saved.
+
+## 2026-12-07 — Session context and navigation polish
+
+### Added
+- Optional session descriptions in admin session forms and student session cards. The `description` column and its migration are logged in [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+- A persistent sidebar collapse control and role-aware breadcrumbs.
+
+### Changed
+- Increased contrast and emphasis for the unavailable booking CTA on the dark student page.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+
+## 2026-12-07 — Login and sidebar clarity
+
+### Changed
+- Removed the decorative upcoming-session card from sign-in and added a subtle animated monochrome background.
+- Restyled the active sidebar item and increased spacing around the collapse control so the brand mark, navigation, and toggle read as separate elements.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+
+## 2026-12-07 — Student tracks and monochrome brand
+
+### Added
+- Student track chooser with Basic track and an Advance track marked Coming soon.
+- Basic Track session page with one top-right, shimmer booking CTA sourced from the shared booking URL.
+
+### Changed
+- Rebranded the portal as "Sam's Classroom" and changed the interface to black and white.
+- Student session cards now show the session title and presentation/material links; booking links no longer appear on individual student cards.
+- Clarified in the admin form where the student booking URL appears.
+
+### Verified
+- `npm run typecheck` - pass.
+- `npm run build` - pass.
+- `npm run smoke` - 8/8 pass.
+- Browser checked student track chooser, Basic Track, and the booking destination.
+
+## 2026-12-07 — Dark responsive UI overhaul
+
+### Added
+- Rebuilt the shared stylesheet with dark color tokens, responsive sidebar/navigation, session cards, admin tables/forms, login layout, focus states, and reduced-motion support.
+- Added Geist Sans and Lucide icons to the portal UI.
+- Added a responsive session card grid with reduced-motion-aware reveal behavior.
+
+### Changed
+- Refreshed the login, sessions, admin sessions, and admin students screens while preserving existing server actions and role gates.
+- Fixed session grid `HTMLCollection` iteration so it typechecks with the configured DOM libraries.
+
+### Verified
+- `npm run typecheck` - pass.
+- `npm run build` - pass.
+- `npm run smoke -- http://localhost:3001` - 8/8 pass.
+
+## 2026-12-07 — Admin table views
+
+### Added
+- Admin sessions page is now a table: #, Title, Date, Links (Presentation/Material/Booking), Assigned to, Actions (Edit/Delete).
+- Admin students page is now a table: Name, Username, Change password (inline form), Actions (Delete).
+- Session editing opens in a card above the table via `?edit=<id>`, with a Cancel link; the table row "Edit" link drives it.
+
+### Changed
+- The "New session" disclosure and edit form are reused; no client state added, still server components.
+- Student view (`/sessions`) unchanged.
+
+### Verified
+- Browser check: both admin tables render with real data; edit form loads session values; student add/delete rows work.
+
+> The CI workflow and GitHub repository created in the same session are logged in
+> [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
