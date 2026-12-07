@@ -9,6 +9,19 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Student invitation and remembered login UI
+
+### Added
+- Added an admin form for student name, username, and email that returns a copyable one-time setup link for manual onboarding email.
+- Added the student password setup screen and a default-checked Remember me option on login.
+
+### Changed
+- Student rows now show their email, and the admin copy explains that invite links expire after 12 hours.
+- Updated the README routes, authentication behavior, and verification checklist for invitations and remembered sessions.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and all seven `npm run smoke` checks passed.
+
 ## 2026-12-07 — Targeted reduced motion
 
 ### Changed

@@ -9,6 +9,21 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Password invitations and remembered sessions
+
+### Added
+- Added email and token-version fields plus one-time password setup tokens to both SQLite and Postgres schemas, with migrations for existing databases.
+- Added SHA-256-hashed invite tokens that expire after 12 hours and are consumed once when a student sets a password. Invite URLs are returned to admins for manual delivery; no email sending or resend/revoke controls are included.
+- Added remembered sessions (30 days) and browser-session logins (12-hour JWT), with token-version checks so password changes invalidate old sessions.
+
+### Changed
+- Updated student invite creation and password setup server actions, including server-side validation and password-change session invalidation.
+- Allowed the public `/invite` page through middleware without weakening other route checks.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and all seven `npm run smoke` checks passed.
+
+> UI changes are logged in [`CHANGELOG.frontend.md`](CHANGELOG.frontend.md).
 ## 2026-12-07 â€” Session description column
 
 ### Added

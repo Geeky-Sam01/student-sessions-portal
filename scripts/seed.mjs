@@ -16,8 +16,11 @@ const isPostgres = /^postgres(ql)?:\/\//i.test(url);
 if (isPostgres) {
   const sql = neon(url);
   await sql.query(
-    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student')`,
+    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0)`,
   );
+  try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
+  try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
+  await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint)`);
   await sql.query(
     `create table if not exists sessions(id serial primary key, session_number int unique not null, title text not null, description text, session_date date not null, presentation_url text, material_url text, booking_url text)`,
   );
@@ -49,8 +52,12 @@ if (isPostgres) {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(
-    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student')`,
+    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0)`,
   );
+  try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
+  db.exec(`create unique index if not exists users_email_idx on users(email)`);
+  try { db.exec(`alter table users add column token_version integer not null default 0`); } catch { /* already exists */ }
+  db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer)`);
   db.exec(
     `create table if not exists sessions(id integer primary key autoincrement, session_number integer unique not null, title text not null, description text, session_date text not null, presentation_url text, material_url text, booking_url text)`,
   );
