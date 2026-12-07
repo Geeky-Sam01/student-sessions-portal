@@ -9,6 +9,16 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Session-card reveals and form button feedback
+
+### Fixed
+- Below-the-fold session cards start their reveal just before entering view. Cards revealing together stagger by 40ms up to a 120ms delay. Focusing a card shows it immediately, and cards remain visible without JavaScript or with reduced motion.
+- Form buttons reserve space for both labels, so switching to “Saving…”, “Deleting…”, or “Signing in…” does not move nearby controls. The labels cross-fade while the button exposes only its active name to assistive technology.
+
+### Verified
+- Typecheck, isolated production build, and all seven smoke checks passed.
+- Chromium verified early, staggered reveals on a 24-card grid, immediate focus visibility, reduced-motion and no-JavaScript fallbacks, and stable form button width and accessible name through a pending submission and validation error.
+
 ## 2026-12-07 — Targeted reduced motion
 
 ### Changed

@@ -95,6 +95,7 @@
   .session-card[data-revealed],
   .login-layout::before { animation: none; }
 
+  .session-card[data-reveal-pending]:not(:focus-within) { opacity: 1; pointer-events: auto; }
   .login-layout::before { will-change: auto; }
 
   /* Match the collapsed rules so the labels switch with the sidebar width. */
