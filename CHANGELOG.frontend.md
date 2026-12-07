@@ -1,4 +1,4 @@
-# Front-end changelog
+﻿# Front-end changelog
 
 Dated record of UI work on the Student Sessions Portal: layout, styling, motion, components,
 navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
@@ -9,15 +9,23 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
-## 2026-12-07 � Student resource card controls
+## 2026-12-07 — Student resource card controls
 
 ### Changed
-- Student resource links now use �Presentation� and �Materials� labels, align to the lower right of each card, and show an external-link arrow with accessible new-tab text.
+- Student resource links now use “Presentation” and “Materials” labels, align to the lower right of each card, and show an external-link arrow with accessible new-tab text.
 - Removed the classroom eyebrow and subtitle above the student track chooser.
 
 ### Verified
 - `npm run typecheck`, `npm run build`, and all seven smoke checks passed.
-## 2026-12-07 — Student invitation and remembered login UI
+
+## 2026-12-07 — Classroom logo and favicon
+
+### Added
+- Added a monochrome open-book logo mark, used in the sidebar and login header, and registered it as the browser tab icon.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and all seven smoke checks passed.
+## 2026-12-07 â€” Student invitation and remembered login UI
 
 ### Added
 - Added an admin form for student name, username, and email that returns a copyable one-time setup link for manual onboarding email.
@@ -30,7 +38,7 @@ Sections that touched both areas are filed under the one that dominated the chan
 ### Verified
 - `npm run typecheck`, `npm run build`, and all seven `npm run smoke` checks passed.
 
-## 2026-12-07 — Targeted reduced motion
+## 2026-12-07 â€” Targeted reduced motion
 
 ### Changed
 - Replaced the global animation and transition override with targeted reduced-motion rules. The login backdrop and card entrances stay static, hover and press transforms are disabled, and controls retain color and opacity feedback.
@@ -40,44 +48,44 @@ Sections that touched both areas are filed under the one that dominated the chan
 - `npm run typecheck`, `npm run build`, and all seven smoke checks passed against the local production build.
 - Chromium checks against the built CSS confirmed standard desktop motion, reduced desktop motion, and visible mobile labels with reduced motion and a collapsed sidebar.
 
-## 2026-12-07 — Hover gating and login backdrop cost
+## 2026-12-07 â€” Hover gating and login backdrop cost
 
 ### Changed
 - Gated `.track-card-available:hover`, its `.track-arrow` nudge, and `.book-next-button:hover` behind `@media (hover:hover) and (pointer:fine)`. On touch, tapping a track card no longer leaves it stuck in the lifted state.
 - Removed `.book-next-disabled:hover`, which brightened the disabled "Book next session" CTA as if it were clickable.
-- Login backdrop: blur 32px → 20px, layer `inset: -30%` → `-15%`, drift 20s → 24s, added `will-change: transform`, and dropped `scale()` from the keyframes so the animation is a pure compositor translate instead of re-rasterising the blur every frame.
+- Login backdrop: blur 32px â†’ 20px, layer `inset: -30%` â†’ `-15%`, drift 20s â†’ 24s, added `will-change: transform`, and dropped `scale()` from the keyframes so the animation is a pure compositor translate instead of re-rasterising the blur every frame.
 
 ### Verified
-- `npm run typecheck` — pass.
-- `npm run build` — pass.
-- `npm run smoke` — 7/7 pass.
+- `npm run typecheck` â€” pass.
+- `npm run build` â€” pass.
+- `npm run smoke` â€” 7/7 pass.
 
-## 2026-12-07 — Dead CSS removal
+## 2026-12-07 â€” Dead CSS removal
 
 ### Removed
 - Dropped `.book-next-disabled::before`, a no-op rule left over from the booking-CTA shimmer that no longer exists. No `.book-next-button::before` is defined anywhere, so the declaration could never match.
 
 ### Verified
-- `npm run typecheck` — pass.
-- `npm run build` — pass.
-- `npm run smoke` — 7/7 pass.
+- `npm run typecheck` â€” pass.
+- `npm run build` â€” pass.
+- `npm run smoke` â€” 7/7 pass.
 - The disabled "Book next session" button is visually unchanged.
 
-## 2026-12-07 — Sidebar collapse motion
+## 2026-12-07 â€” Sidebar collapse motion
 
 ### Changed
 - Collapsing the sidebar no longer blinks its labels out on the first frame. Labels now cross-fade over 120ms and `display: none` is deferred until after the fade (`transition-behavior: allow-discrete`), so the column never narrows around empty space.
 - Shortened the shell's `grid-template-columns` transition from 180ms to 160ms with a stronger ease-out curve, reducing the body-text re-wrap window.
 - Added `overflow: hidden` to the sidebar so labels stay clipped while they fade, with `outline-offset: -2px` so focus rings are not cut off by it.
-- The ≤680px block now resets `opacity` and `transform` alongside `display`, so a saved collapsed preference no longer leaves mobile nav labels invisible.
+- The â‰¤680px block now resets `opacity` and `transform` alongside `display`, so a saved collapsed preference no longer leaves mobile nav labels invisible.
 
 ### Verified
-- `npm run typecheck` — pass.
-- `npm run build` — pass (7 routes).
-- `npm run smoke` — 7/7 pass.
+- `npm run typecheck` â€” pass.
+- `npm run build` â€” pass (7 routes).
+- `npm run smoke` â€” 7/7 pass.
 - Feel check pending: slow-motion playback, paint flashing, focus-ring visibility, and mobile emulation with a collapsed preference saved.
 
-## 2026-12-07 — Session context and navigation polish
+## 2026-12-07 â€” Session context and navigation polish
 
 ### Added
 - Optional session descriptions in admin session forms and student session cards. The `description` column and its migration are logged in [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
@@ -87,22 +95,22 @@ Sections that touched both areas are filed under the one that dominated the chan
 - Increased contrast and emphasis for the unavailable booking CTA on the dark student page.
 
 ### Verified
-- `npm run typecheck` — pass.
-- `npm run build` — pass.
-- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+- `npm run typecheck` â€” pass.
+- `npm run build` â€” pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` â€” all 7 checks passed.
 
-## 2026-12-07 — Login and sidebar clarity
+## 2026-12-07 â€” Login and sidebar clarity
 
 ### Changed
 - Removed the decorative upcoming-session card from sign-in and added a subtle animated monochrome background.
 - Restyled the active sidebar item and increased spacing around the collapse control so the brand mark, navigation, and toggle read as separate elements.
 
 ### Verified
-- `npm run typecheck` — pass.
-- `npm run build` — pass.
-- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+- `npm run typecheck` â€” pass.
+- `npm run build` â€” pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` â€” all 7 checks passed.
 
-## 2026-12-07 — Student tracks and monochrome brand
+## 2026-12-07 â€” Student tracks and monochrome brand
 
 ### Added
 - Student track chooser with Basic track and an Advance track marked Coming soon.
@@ -119,7 +127,7 @@ Sections that touched both areas are filed under the one that dominated the chan
 - `npm run smoke` - 8/8 pass.
 - Browser checked student track chooser, Basic Track, and the booking destination.
 
-## 2026-12-07 — Dark responsive UI overhaul
+## 2026-12-07 â€” Dark responsive UI overhaul
 
 ### Added
 - Rebuilt the shared stylesheet with dark color tokens, responsive sidebar/navigation, session cards, admin tables/forms, login layout, focus states, and reduced-motion support.
@@ -135,7 +143,7 @@ Sections that touched both areas are filed under the one that dominated the chan
 - `npm run build` - pass.
 - `npm run smoke -- http://localhost:3001` - 8/8 pass.
 
-## 2026-12-07 — Admin table views
+## 2026-12-07 â€” Admin table views
 
 ### Added
 - Admin sessions page is now a table: #, Title, Date, Links (Presentation/Material/Booking), Assigned to, Actions (Edit/Delete).

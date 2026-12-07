@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { ArrowRight, BookOpen } from 'lucide-react';
@@ -41,7 +42,7 @@ export default async function LoginPage({
     <section className="login-shell animate-in" aria-labelledby="sign-in-title">
       <div className="login-hero">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">S</span>
+          <Image className="brand-mark" src="/logo-mark.svg" alt="" width={34} height={34} priority />
           <span>
             <span className="brand-name">Sam's Classroom</span>
             <span className="brand-sub">Your learning space</span>
