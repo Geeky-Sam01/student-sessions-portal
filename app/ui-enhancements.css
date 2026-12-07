@@ -1,4 +1,17 @@
-.app-shell { transition: grid-template-columns 180ms cubic-bezier(.2,.8,.2,1); }
+.app-shell { transition: grid-template-columns 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.portal-sidebar { overflow: hidden; }
+.portal-sidebar :focus-visible { outline-offset: -2px; }
+.brand-copy,
+.nav-link > span,
+.account-info,
+.logout-btn > span {
+  opacity: 1;
+  white-space: nowrap;
+  transition: opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+              display 0s linear 0s;
+  transition-behavior: allow-discrete;
+}
 .sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 4px 22px; }
 .sidebar-brand-row .brand-lockup { min-width: 0; flex: 1; padding: 4px 6px; }
 .sidebar-toggle {
@@ -15,7 +28,15 @@
 .sidebar-collapsed .brand-copy,
 .sidebar-collapsed .nav-link > span,
 .sidebar-collapsed .account-info,
-.sidebar-collapsed .logout-btn > span { display: none; }
+.sidebar-collapsed .logout-btn > span {
+  opacity: 0;
+  transform: translateX(-4px);
+  display: none;
+  transition: opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+              display 0s linear 120ms;
+  transition-behavior: allow-discrete;
+}
 .sidebar-collapsed .nav-link { justify-content: center; padding-inline: 0; }
 .sidebar-collapsed .account-row { flex-direction: column; gap: 5px; padding-inline: 0; }
 .sidebar-collapsed .logout-btn { display: grid; place-items: center; }
@@ -64,6 +85,6 @@
   .sidebar-collapsed .sidebar-brand-row .brand-lockup { flex: 1; padding: 0 2px; }
   .sidebar-collapsed .brand-copy,
   .sidebar-collapsed .nav-link > span,
-  .sidebar-collapsed .logout-btn > span { display: initial; }
+  .sidebar-collapsed .logout-btn > span { display: initial; opacity: 1; transform: none; }
   .sidebar-collapsed .nav-link { justify-content: flex-start; padding-inline: 10px; }
 }

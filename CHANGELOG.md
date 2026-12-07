@@ -2,6 +2,20 @@
 
 Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
+## 2026-12-07 — Sidebar collapse motion
+
+### Changed
+- Collapsing the sidebar no longer blinks its labels out on the first frame. Labels now cross-fade over 120ms and `display: none` is deferred until after the fade (`transition-behavior: allow-discrete`), so the column never narrows around empty space.
+- Shortened the shell's `grid-template-columns` transition from 180ms to 160ms with a stronger ease-out curve, reducing the body-text re-wrap window.
+- Added `overflow: hidden` to the sidebar so labels stay clipped while they fade, with `outline-offset: -2px` so focus rings are not cut off by it.
+- The ≤680px block now resets `opacity` and `transform` alongside `display`, so a saved collapsed preference no longer leaves mobile nav labels invisible.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass (7 routes).
+- `npm run smoke` — 7/7 pass.
+- Feel check pending: slow-motion playback, paint flashing, focus-ring visibility, and mobile emulation with a collapsed preference saved.
+
 ## 2026-12-07 — Session context and navigation polish
 
 ### Added
