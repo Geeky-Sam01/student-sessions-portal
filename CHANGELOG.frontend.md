@@ -9,6 +9,18 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Hover gating and login backdrop cost
+
+### Changed
+- Gated `.track-card-available:hover`, its `.track-arrow` nudge, and `.book-next-button:hover` behind `@media (hover:hover) and (pointer:fine)`. On touch, tapping a track card no longer leaves it stuck in the lifted state.
+- Removed `.book-next-disabled:hover`, which brightened the disabled "Book next session" CTA as if it were clickable.
+- Login backdrop: blur 32px → 20px, layer `inset: -30%` → `-15%`, drift 20s → 24s, added `will-change: transform`, and dropped `scale()` from the keyframes so the animation is a pure compositor translate instead of re-rasterising the blur every frame.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `npm run smoke` — 7/7 pass.
+
 ## 2026-12-07 — Dead CSS removal
 
 ### Removed

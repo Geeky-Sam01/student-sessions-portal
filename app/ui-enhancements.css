@@ -51,7 +51,6 @@
 
 /* Keep the unavailable booking action readable on the dark palette. */
 .book-next-disabled { border: 1px solid #bdbdbd; color: #fff; background: #303030; box-shadow: 0 0 0 1px #ffffff12, 0 5px 20px #ffffff12; font-weight: 750; }
-.book-next-disabled:hover { background: #3c3c3c; }
 
 .nav-link[aria-current="page"] {
   color: var(--color-ink); background: #292929; outline: 1px solid #404040; font-weight: 650;
@@ -60,12 +59,13 @@
 
 .login-layout { position: relative; isolation: isolate; overflow: hidden; background: #080808; }
 .login-layout::before {
-  content: ""; position: absolute; z-index: -1; inset: -30%; pointer-events: none;
+  content: ""; position: absolute; z-index: -1; inset: -15%; pointer-events: none;
   background:
     radial-gradient(ellipse at 24% 32%, #ffffff19 0, transparent 34%),
     radial-gradient(ellipse at 74% 68%, #aaaaaa18 0, transparent 38%),
     radial-gradient(ellipse at 52% 8%, #66666612 0, transparent 42%);
-  filter: blur(32px); animation: login-gradient-drift 20s ease-in-out infinite alternate;
+  filter: blur(20px); animation: login-gradient-drift 24s ease-in-out infinite alternate;
+  will-change: transform;
 }
 .login-layout::after {
   content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
@@ -73,8 +73,8 @@
 }
 .login-shell { position: relative; z-index: 1; }
 @keyframes login-gradient-drift {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to { transform: translate3d(2%, 1.5%, 0) scale(1.06); }
+  from { transform: translate3d(-2%, -1%, 0); }
+  to { transform: translate3d(2%, 1.5%, 0); }
 }
 
 @media (max-width: 680px) {
