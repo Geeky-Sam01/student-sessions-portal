@@ -2,6 +2,17 @@
 
 Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
+## 2026-12-07 — Dead CSS removal
+
+### Removed
+- Dropped `.book-next-disabled::before`, a no-op rule left over from the booking-CTA shimmer that no longer exists. No `.book-next-button::before` is defined anywhere, so the declaration could never match.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `npm run smoke` — 7/7 pass.
+- The disabled "Book next session" button is visually unchanged.
+
 ## 2026-12-07 — Sidebar collapse motion
 
 ### Changed

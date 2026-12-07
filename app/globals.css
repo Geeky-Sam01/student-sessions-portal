@@ -157,7 +157,6 @@ p { text-wrap: pretty; }
 .book-next-button > span, .book-next-button > svg { position: relative; z-index: 1; }
 .book-next-button:hover { background: #e8e8e8; transform: translateY(-1px); }
 .book-next-disabled { border-color: #555; color: #999; background: #242424; box-shadow: none; cursor: not-allowed; }
-.book-next-disabled::before { display: none; }
 
 .table-panel { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
