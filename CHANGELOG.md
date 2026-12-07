@@ -2,10 +2,73 @@
 
 Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
+## 2026-12-07 — Login throttling and student access checks
+
+### Added
+- Database-backed login throttling: account-and-IP failures trigger a 15-minute cooldown after six attempts; an IP-wide cooldown activates after 30 failures.
+- CI integration checks for student assignment isolation, resource links, admin page gates, and login cooldowns.
+- An admin students table column showing each student's assigned sessions.
+
+### Changed
+- Added a production demo-data audit/cleanup script that only targets the documented demo account and Welcome Session, preserving sessions assigned to other students.
+- Updated handoff and setup documentation for the new security checks and data model.
+- Removed the wrong-password check from `npm run smoke` (now 7 checks); failed and throttled logins are covered by `security-check` instead.
+
+### Verified
+- `npm run security-check -- http://localhost:3002` — all 16 checks passed using a disposable SQLite database.
+- Read-only production Neon audit found neither the documented demo student nor the demo Welcome Session.
+- `npm run build` — pass (7 routes, including `/sessions/basic`).
+- `npm run smoke` — 7/7 pass.
+- `npm run security-check -- http://localhost:3005` — 16/16 pass on a disposable SQLite DB.
+- Existing local DBs without the new `login_rate_limits` table return 500 on login until `npm run seed` is run again.
+
+## 2026-12-07 - Production deployment
+
+### Changed
+- Deployed the current Sam's Classroom UI to the Vercel production project.
+
+### Verified
+- Production deployment reached `READY` and is aliased to <https://student-sessions-portal.vercel.app>.
+- Production `/login` returned HTTP 200 with the new branding.
+
+## 2026-12-07 - Student tracks and monochrome brand
+
+### Added
+- Student track chooser with Basic track and an Advance track marked Coming soon.
+- Basic Track session page with one top-right, shimmer booking CTA sourced from the shared booking URL.
+
+### Changed
+- Rebranded the portal as "Sam's Classroom" and changed the interface to black and white.
+- Student session cards now show the session title and presentation/material links; booking links no longer appear on individual student cards.
+- Clarified in the admin form where the student booking URL appears.
+
+### Verified
+- `npm run typecheck` - pass.
+- `npm run build` - pass.
+- `npm run smoke` - 8/8 pass.
+- Browser checked student track chooser, Basic Track, and the booking destination.
+
+## 2026-12-07 - Dark responsive UI overhaul
+
+### Added
+- Rebuilt the shared stylesheet with dark color tokens, responsive sidebar/navigation, session cards, admin tables/forms, login layout, focus states, and reduced-motion support.
+- Added Geist Sans and Lucide icons to the portal UI.
+- Added a responsive session card grid with reduced-motion-aware reveal behavior.
+
+### Changed
+- Refreshed the login, sessions, admin sessions, and admin students screens while preserving existing server actions and role gates.
+- Fixed session grid `HTMLCollection` iteration so it typechecks with the configured DOM libraries.
+
+### Verified
+- `npm run typecheck` - pass.
+- `npm run build` - pass.
+- `npm run smoke -- http://localhost:3001` - 8/8 pass.
+
 ## Current status
 
 | Area | State | Notes |
 | --- | --- | --- |
+| UI | Complete | Monochrome Sam's Classroom branding and student track flow. |
 | Local app | ✅ Working | Next.js dev server on <http://localhost:3000> (`npm run dev`). |
 | Local database | ✅ SQLite | `data/student-portal.db`; seed creates schema + admin. |
 | Auth | ✅ Working | JWT cookie, bcrypt login, role gates, logout, deleted-user handling. |
@@ -14,11 +77,11 @@ Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
 | Build | ✅ Passing | `npm run build` (Next 15.5.29). |
 | Typecheck | ✅ Passing | `npm run typecheck`. |
-| Smoke test | ✅ Passing | `npm run smoke`: 8/8 read-only checks. |
-| Neon/Postgres path | ⚠️ Implemented, untested against a real Neon DB | Same code path, selected by `DATABASE_URL`. |
-| Vercel deployment | ⬜ Not started | Steps documented in `README.md`. |
-| Automated mutation tests | ⬜ Not yet | Manual flows verified; smoke is read-only. |
-| Rate limiting / token revocation | ⬜ Backlog | See “Next up”. |
+| Smoke test | ✅ Passing | `npm run smoke`: 7/7 read-only checks. |
+| Neon/Postgres path | ⚠️ Deploy smoke pending | Production Neon is reachable; exact demo audit found no demo student/session. |
+| Vercel deployment | Live | Manual production deploy via Vercel CLI; auto-deploy still needs Git connection. |
+| Automated security integration checks | ✅ Passing | CI checks student isolation, admin gates, resource links, and login throttling on disposable SQLite. |
+| Rate limiting / token revocation | ⚠️ Partial | Login cooldowns implemented; password-change JWT revocation remains open. |
 
 ### Milestones
 
@@ -33,10 +96,13 @@ Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO
 - [x] Browser verification of admin and student views
 - [x] Handoff docs (`README.md`, `AGENTS.md`, this file)
 - [x] Read-only smoke test
-- [ ] Real Neon verification
-- [ ] Vercel deployment
-- [ ] Automated mutation test suite
-- [ ] Rate limiting and JWT revocation
+- [x] Dark responsive UI overhaul
+- [x] Login throttling + CI security checks
+- [x] Production demo-data audit (no demo records present)
+- [ ] Neon smoke after deployment of these changes
+- [x] Vercel deployment (manual; Git auto-deploy connection pending)
+- [ ] Broader CRUD mutation test suite
+- [ ] JWT revocation on password change
 
 ### Current local demo data (not committed)
 

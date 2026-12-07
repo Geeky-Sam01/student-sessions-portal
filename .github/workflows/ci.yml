@@ -29,10 +29,15 @@ jobs:
           AUTH_SECRET=ci-only-secret-0123456789abcdef0123456789abcdef
           ADMIN_USERNAME=admin
           ADMIN_PASSWORD=ci-password
+          SMOKE_STUDENT_USERNAME=access-check-student
+          SMOKE_STUDENT_PASSWORD=ci-student-password
           EOF
 
       - name: Seed SQLite
         run: npm run seed
+
+      - name: Seed isolated access-check fixture
+        run: node --env-file=.env.local scripts/seed-access-check-fixtures.mjs
 
       - name: Build
         run: npm run build
@@ -45,3 +50,4 @@ jobs:
             sleep 1
           done
           npm run smoke -- http://localhost:3000
+          npm run security-check -- http://localhost:3000

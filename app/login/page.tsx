@@ -1,45 +1,101 @@
-import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
+import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { sql } from '@/lib/db';
-import { login } from '@/lib/auth';
+import { login, me } from '@/lib/auth';
+import { allowLoginAttempt, clearLoginBucket, isLoginIpBlocked, loginBucketKeys, recordFailedLogin } from '@/lib/login-rate-limit';
+import { FormButton } from '@/app/form-button';
 
-async function go(f: FormData) {
+async function signIn(f: FormData) {
   'use server';
   const username = String(f.get('u') ?? '').trim().toLowerCase();
   const password = String(f.get('p') ?? '');
+
+  const requestHeaders = await headers();
+  const ip = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const keys = loginBucketKeys(ip, username);
+  if (ip !== 'unknown' && await isLoginIpBlocked(keys.ip)) redirect('/login?e=1&locked=1');
+  if (!(await allowLoginAttempt(keys.pair))) redirect('/login?e=1&locked=1');
+
   const r = await sql`select id,password_hash from users where username=${username}`;
-  if (!r[0] || !(await bcrypt.compare(password, r[0].password_hash))) redirect('/login?e=1');
+  if (!r[0] || !(await bcrypt.compare(password, r[0].password_hash))) {
+    const ipLocked = ip !== 'unknown' && await recordFailedLogin(keys.ip);
+    redirect(ipLocked ? '/login?e=1&locked=1' : '/login?e=1');
+  }
+  await clearLoginBucket(keys.pair);
   await login(r[0].id);
   redirect('/sessions');
 }
 
-const input = 'w-full border rounded-lg px-3 py-3 text-base';
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ e?: string; locked?: string }>;
+}) {
+  if (await me()) redirect('/sessions');
+  const { e, locked } = await searchParams;
 
-export default async function P({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  const { e } = await searchParams;
   return (
-    <form action={go} className="max-w-sm mx-auto mt-16 bg-white border rounded-xl p-6 space-y-4">
-      <h1 className="text-2xl font-semibold">Log in</h1>
-      {e && <p className="text-red-600 text-sm">Wrong username or password.</p>}
-      <input
-        className={input}
-        name="u"
-        placeholder="Username"
-        aria-label="Username"
-        autoCapitalize="none"
-        autoComplete="username"
-        required
-      />
-      <input
-        className={input}
-        name="p"
-        type="password"
-        placeholder="Password"
-        aria-label="Password"
-        autoComplete="current-password"
-        required
-      />
-      <button className="w-full bg-stone-900 text-white rounded-lg py-3">Log in</button>
-    </form>
+    <section className="login-shell animate-in" aria-labelledby="sign-in-title">
+      <div className="login-hero">
+        <div className="brand-lockup">
+          <span className="brand-mark" aria-hidden="true">S</span>
+          <span>
+            <span className="brand-name">Sam's Classroom</span>
+            <span className="brand-sub">Your learning space</span>
+          </span>
+        </div>
+
+        <div className="login-hero-body">
+          <BookOpen size={30} strokeWidth={1.5} aria-hidden="true" />
+          <p className="login-headline">Your class, clearly in view.</p>
+          <p>Find your upcoming sessions and the materials your instructor has shared with you.</p>
+        </div>
+      </div>
+
+      <div className="login-form-side">
+        <form action={signIn} className="login-form">
+          <h1 id="sign-in-title">Sign in</h1>
+          <p className="login-form-intro">
+            Use the username and password provided by your administrator.
+          </p>
+
+          {e && (
+            <p role="alert" className="alert-error">
+              {locked ? 'Too many sign-in attempts. Wait 15 minutes, then try again.' : 'That username and password do not match.'}
+            </p>
+          )}
+
+          <label className="field-label" htmlFor="login-username">
+            Username
+            <input
+              className="field-input"
+              id="login-username"
+              name="u"
+              autoCapitalize="none"
+              autoComplete="username"
+              required
+            />
+          </label>
+
+          <label className="field-label" htmlFor="login-password">
+            Password
+            <input
+              className="field-input"
+              id="login-password"
+              name="p"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </label>
+
+          <FormButton className="btn-primary login-submit" pendingLabel="Signing in…">
+            Sign in <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />
+          </FormButton>
+        </form>
+      </div>
+    </section>
   );
 }

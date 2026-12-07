@@ -64,17 +64,6 @@ async function main() {
     check(`${path} renders for an admin`, res.status === 200 && body.includes(marker), `status ${res.status}`);
   }
 
-  const badForm = new FormData();
-  badForm.append(action, '');
-  badForm.append('u', username);
-  badForm.append('p', `${password}-definitely-wrong`);
-  const bad = await fetch(`${base}/login`, { method: 'POST', body: badForm, redirect: 'manual', headers: { origin } });
-  check(
-    'wrong password is rejected',
-    bad.status === 303 && bad.headers.get('location') === '/login?e=1',
-    `status ${bad.status}, location ${bad.headers.get('location')}`,
-  );
-
   const notFound = await fetch(`${base}/does-not-exist`, { headers: { cookie } });
   check(
     'custom 404 page renders',

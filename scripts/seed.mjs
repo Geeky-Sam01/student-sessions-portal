@@ -26,6 +26,10 @@ if (isPostgres) {
     `create table if not exists session_access(session_id int references sessions(id) on delete cascade, user_id int references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
   await sql.query(
+    `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at bigint not null, attempts int not null, blocked_until bigint not null, updated_at bigint not null)`,
+  );
+  await sql.query(`create index if not exists login_rate_limits_updated_at_idx on login_rate_limits(updated_at)`);
+  await sql.query(
     `insert into users(username,name,password_hash,role) values ($1,'Admin',$2,'admin') on conflict (username) do update set name='Admin', password_hash=$2, role='admin'`,
     [username, hash],
   );
@@ -53,6 +57,10 @@ if (isPostgres) {
   db.exec(
     `create table if not exists session_access(session_id integer not null references sessions(id) on delete cascade, user_id integer not null references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
+  db.exec(
+    `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at integer not null, attempts integer not null, blocked_until integer not null, updated_at integer not null)`,
+  );
+  db.exec(`create index if not exists login_rate_limits_updated_at_idx on login_rate_limits(updated_at)`);
   db.prepare(
     `insert into users(username,name,password_hash,role) values (?,?,?, 'admin')
      on conflict (username) do update set name=excluded.name, password_hash=excluded.password_hash, role='admin'`,

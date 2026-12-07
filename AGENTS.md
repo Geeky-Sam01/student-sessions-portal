@@ -11,7 +11,7 @@ This file is the fast path for an AI agent picking up this repository. Read `REA
 
 ## What the app is
 
-A Next.js 15 App Router portal. An admin creates students and sessions, then assigns each session to specific students. Students log in and see only their assigned sessions with optional presentation/material links.
+A Next.js 15 App Router portal. An admin creates students and sessions, then assigns each session to specific students. Students log in, choose a track, and see only their assigned sessions with optional presentation/material links plus one shared "Book next session" CTA.
 
 - No separate API server: pages and server actions run in the same Next.js process.
 - No ORM: a tiny `sql` tagged-template adapter in `lib/db.ts` supports SQLite locally and Neon Postgres in production.
@@ -27,6 +27,7 @@ npm run build       # production build
 npm start           # serve the build (run build first)
 npm run seed        # create tables + upsert admin (reads .env.local)
 npm run smoke       # read-only HTTP checks; server must be running
+npm run security-check  # CI-only student-isolation and login-throttle checks
 ```
 
 `npm run smoke` accepts a base URL: `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001`.
@@ -62,17 +63,27 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | --- | --- |
 | `lib/db.ts` | Dialect switch, SQLite connection/pragmas, template-to-`?` compilation, Neon path, global hot-reload cache. |
 | `lib/auth.ts` | `login(id)` sets the `s` JWT cookie; `me()` re-reads the user; `need(admin?)` redirects. |
+| `lib/login-rate-limit.ts` | HMAC-keyed, database-backed login cooldowns. |
 | `lib/env.ts` | `authSecret()` validates `AUTH_SECRET` (32+ chars). Edge-safe. |
 | `lib/validate.ts` | Date validation/formatting, URL parsing, unique-error detection, `fail`/`succeed` redirects. |
 | `middleware.ts` | JWT signature check for all non-static routes; `/login` always allowed. |
-| `app/layout.tsx` | HTML shell, nav, logout server action. Calls `me()`. |
-| `app/login/page.tsx` | Login form + bcrypt check + `login()`. |
-| `app/sessions/page.tsx` | Admin sees all sessions; students see assigned ones. Uses `fmtDate()`. |
+| `app/layout.tsx` | HTML shell, sidebar, logout server action. Calls `me()`. |
+| `app/side-nav.tsx` | Client nav with active-route highlighting; filters admin links by role. |
+| `app/form-button.tsx` | Client submit button: pending label and optional delete confirmation. |
+| `app/login/page.tsx` | Login form + bcrypt check + throttling + `login()`. |
+| `app/sessions/page.tsx` | Admin sees all sessions; students see the Basic/Advance track chooser. |
+| `app/sessions/basic/page.tsx` | Student-only assigned session list plus the shared booking CTA. |
+| `app/sessions/session-list-view.tsx` | Shared session card grid for the admin and student views. |
+| `app/sessions/session-grid.tsx` | Client wrapper for reduced-motion-aware card reveal. |
+| `app/admin/student-access-picker.tsx` | Client checkbox picker with a live assignment summary. |
 | `app/admin/sessions/page.tsx` | Session create/update/delete, student access checkboxes, validation. |
 | `app/admin/students/page.tsx` | Add student, change password, delete student, validation. |
 | `app/error.tsx`, `app/not-found.tsx` | Friendly error/404 UI. |
 | `scripts/seed.mjs` | Both DDL variants, admin upsert (bcrypt hash). |
 | `scripts/smoke.mjs` | Read-only login/redirect/page/404 checks. |
+| `scripts/security-check.mjs` | CI-only student access isolation and login throttling checks. |
+| `scripts/seed-access-check-fixtures.mjs` | CI-only sample student/session data in the disposable SQLite DB. |
+| `scripts/audit-production-demo.mjs` | Exact-match production demo audit; optional guarded cleanup. |
 | `next.config.ts` | `outputFileTracingRoot` to avoid a stray parent lockfile confusing Next. |
 | `data/student-portal.db` | Local SQLite database; disposable, not committed. |
 
@@ -80,13 +91,16 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 
 ```text
 users(id, username unique, name, password_hash, role)
-sessions(id, session_number unique, title, session_date, presentation_url, material_url)
+sessions(id, session_number unique, title, session_date, presentation_url, material_url, booking_url)
 session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, user_id))
+login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, updated_at)
 ```
 
 - `role` is `admin` or `student` (default).
 - `session_date` is ISO `YYYY-MM-DD`; SQLite stores text, Postgres stores `date`.
+- `booking_url` is optional and shared: the Basic Track shows the first non-empty one as "Book next session". It is deliberately not scoped to the student's own assigned sessions, so every student sees the same booking link.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
+- `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.
 
 ## Auth model
@@ -97,6 +111,7 @@ session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, us
 - `/login` is deliberately not redirected when a cookie exists; this avoids a redirect loop for deleted users whose JWT is still valid.
 - Logout deletes the cookie in `app/layout.tsx`.
 - `AUTH_SECRET` rotation logs everyone out. There is no token-version/password-change invalidation yet.
+- Login cooldowns: six attempts per username/IP pair or 30 failed attempts from one known IP trigger a 15-minute lockout.
 
 ## Common tasks
 
@@ -104,7 +119,7 @@ session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, us
 
 1. Update **both** DDL branches in `scripts/seed.mjs`.
 2. Add validation in `save()` in `app/admin/sessions/page.tsx` (and extend `validate.ts` if reusable).
-3. Add the form control in `F()` in the same file.
+3. Add the form control in `SessionForm()` in the same file.
 4. Add it to the insert/update statements and `select *` consumers.
 5. Consider existing DBs: either document a reset or add an `alter table` migration to the seed.
 6. Run typecheck/build/smoke and test create + edit.
@@ -128,7 +143,7 @@ If a DB error is expected (unique constraint), catch it and check `isUniqueViola
 
 - Server component by default; call `need()` or `need(true)`.
 - Add `export const dynamic = 'force-dynamic';` only when the page must not be cached (admin pages already do this).
-- Add nav links in `app/layout.tsx` for discoverability.
+- Add nav links in `app/side-nav.tsx` for discoverability.
 - Next 15: `searchParams` is a `Promise`; `await` it.
 
 ### Reset local data
@@ -146,19 +161,21 @@ Set `DATABASE_URL` in `.env.local` to the Neon URL, run `npm run seed`, then `np
 
 ## Testing notes
 
-`npm run smoke` covers:
+`npm run smoke` covers (7 read-only checks):
 
 - unauthenticated redirect to `/login`
 - login form render
 - admin login + `s` cookie
 - `/sessions`, `/admin/sessions`, `/admin/students` render for admin
-- wrong password redirect to `/login?e=1`
 - custom 404 page
 
-It does **not** mutate data. Flows previously tested manually (2026-12-07): add student, duplicate username error, create/edit/delete session, assign/unassign students, student visibility, role gate, password change, delete student/session, logout.
+It does **not** mutate data. The CI-only `npm run security-check` adds 16 checks on a disposable SQLite DB: wrong-password handling, pair/IP throttling, student assignment isolation, resource links, the shared booking CTA, and admin page gates.
+
+Flows previously tested manually (2026-12-07): add student, duplicate username error, create/edit/delete session, assign/unassign students, student visibility, role gate, password change, delete student/session, logout.
 
 ## Known gotchas
 
+- After pulling a schema change that adds a table (for example `login_rate_limits`), run `npm run seed` against the existing database. Otherwise login fails with a 500 and the dev log shows `no such table: login_rate_limits`.
 - `redirect()` **throws** a special Next error. Do not wrap `fail()`/`succeed()` in a `try/catch` that swallows it. In `save()`, validation redirects happen before the DB `try`; the unique-conflict redirect is inside `catch` and propagates.
 - `node:sqlite` returns null-prototype row objects; `lib/db.ts` copies them to plain objects.
 - SQLite has no array parameter support in this adapter. Do not write `${ids}::int[]`; insert rows individually.
@@ -174,12 +191,11 @@ It does **not** mutate data. Flows previously tested manually (2026-12-07): add 
 
 See `CHANGELOG.md` for the dated list. Highest-value remaining work:
 
-1. Login rate limiting.
-2. Invalidate JWTs on password change (token version or shorter expiry).
-3. Make session-access replacement transactional (SQLite `BEGIN IMMEDIATE`; Postgres transaction/CTE).
-4. Add automated mutation tests (Playwright or HTTP server-action tests).
-5. Verify the seed and app against a real Neon database, then deploy to Vercel.
-6. Replace `admin/admin` with a strong password before any public deployment.
+1. Invalidate JWTs on password change (token version or shorter expiry).
+2. Make session-access replacement transactional (SQLite `BEGIN IMMEDIATE`; Postgres transaction/CTE).
+3. Add CRUD mutation tests beyond the CI-only auth/access checks.
+4. Audit exact demo records and smoke-test the deployed app against Neon.
+5. Replace `admin/admin` with a strong password before any public deployment.
 
 ## Change log discipline
 

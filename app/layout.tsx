@@ -2,19 +2,74 @@ import './globals.css';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { GeistSans } from 'geist/font/sans';
 import { me } from '@/lib/auth';
-export const metadata = { title: 'Class sessions' };
-export default async function L({ children }: { children: React.ReactNode }) {
-  const u = await me();
+import { SideNav } from './side-nav';
+
+export const metadata = {
+  title: "Sam's Classroom",
+  description: "Sam's Classroom: your sessions and shared learning materials.",
+};
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('') || 'S';
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await me();
   return (
-    <html lang="en"><body className="bg-stone-50 text-stone-900 min-h-screen">
-      {u && <nav className="bg-white border-b px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <Link href="/sessions" className="font-semibold">Sessions</Link>
-        {u.role === 'admin' && <><Link href="/admin/sessions">Manage sessions</Link><Link href="/admin/students">Students</Link></>}
-        <form className="ml-auto" action={async () => { 'use server'; (await cookies()).delete('s'); redirect('/login'); }}>
-          <button className="underline">Log out ({u.name})</button></form>
-      </nav>}
-      <main className="max-w-5xl mx-auto p-4">{children}</main>
-    </body></html>
+    <html lang="en" className={GeistSans.variable}>
+      <body>
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+
+        {user ? (
+          <div className="app-shell">
+            <aside className="portal-sidebar">
+              <Link href="/sessions" className="brand-lockup" aria-label="Sam's Classroom home">
+                <span className="brand-mark" aria-hidden="true">S</span>
+                <span>
+                  <span className="brand-name">Sam's Classroom</span>
+                  <span className="brand-sub">Your learning space</span>
+                </span>
+              </Link>
+
+              <SideNav role={user.role} />
+
+              <div className="account-row">
+                <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
+                <div className="account-info">
+                  <span className="account-name">{user.name}</span>
+                  <span className="account-role">
+                    {user.role === 'admin' ? 'Administrator' : 'Student account'}
+                  </span>
+                </div>
+                <form
+                  action={async () => {
+                    'use server';
+                    (await cookies()).delete('s');
+                    redirect('/login');
+                  }}
+                >
+                  <button className="logout-btn">Log out</button>
+                </form>
+              </div>
+            </aside>
+
+            <div className="portal-main">
+              <main className="page-container" id="main-content">{children}</main>
+            </div>
+          </div>
+        ) : (
+          <main className="login-layout" id="main-content">{children}</main>
+        )}
+      </body>
+    </html>
   );
 }

@@ -1,5 +1,7 @@
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
+import Link from 'next/link';
+import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { fail, isUniqueViolation, succeed } from '@/lib/validate';
@@ -65,94 +67,115 @@ async function del(f: FormData) {
   succeed('/admin/students', 'Student deleted.');
 }
 
-const input = 'border rounded-lg px-3 py-2 text-base w-full';
-
-export default async function P({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
+export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
   const st = await sql`select id,username,name from users where role='student' order by name`;
+  const access = await sql`
+    select a.user_id,s.id as session_id,s.session_number,s.title
+    from session_access a join sessions s on a.session_id=s.id
+    order by s.session_number
+  `;
+  const sessionsByStudent = new Map<number, { id: number; number: number; title: string }[]>();
+  for (const row of access) {
+    const userId = Number(row.user_id);
+    const entries = sessionsByStudent.get(userId) ?? [];
+    entries.push({ id: Number(row.session_id), number: Number(row.session_number), title: String(row.title) });
+    sessionsByStudent.set(userId, entries);
+  }
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Students</h1>
-      {err && <p className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-sm">{err}</p>}
-      {ok && <p className="bg-green-50 border border-green-200 text-green-800 rounded-lg px-3 py-2 text-sm">{ok}</p>}
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Students</h1>
+          <p className="page-subtitle">Create student accounts and manage their sign-in details.</p>
+        </div>
+      </header>
+      {err && <p role="alert" className="alert-error">{err}</p>}
+      {ok && <p role="status" className="alert-success">{ok}</p>}
 
-      <form action={add} className="bg-white border rounded-xl p-4 grid sm:grid-cols-4 gap-3">
-        <input
-          className={input}
-          name="n"
-          placeholder="Full name"
-          aria-label="Full name"
-          maxLength={100}
-          autoComplete="off"
-          required
-        />
-        <input
-          className={input}
-          name="u"
-          placeholder="Username"
-          aria-label="Username"
-          autoCapitalize="none"
-          autoComplete="off"
-          required
-        />
-        <input
-          className={input}
-          name="p"
-          type="password"
-          placeholder="Password (min 6 characters)"
-          aria-label="Password"
-          minLength={6}
-          autoComplete="new-password"
-          required
-        />
-        <button className="bg-stone-900 text-white rounded-lg py-2">Add student</button>
-      </form>
+      <details className="editor-panel" open={st.length === 0 || err ? true : undefined}>
+        <summary className="editor-summary">New student</summary>
+        <div className="editor-body">
+          <form action={add} className="form-grid">
+            <label className="field-label">
+              Full name
+              <input className="field-input" name="n" maxLength={100} autoComplete="off" required />
+            </label>
+            <label className="field-label">
+              Username
+              <input className="field-input" name="u" autoCapitalize="none" autoComplete="off" required />
+            </label>
+            <label className="field-label">
+              Password (at least 6 characters)
+              <input className="field-input" name="p" type="password" minLength={6} autoComplete="new-password" required />
+            </label>
+            <div className="form-grid-full">
+              <FormButton pendingLabel="Adding…">Add student</FormButton>
+            </div>
+          </form>
+        </div>
+      </details>
 
-      <div className="bg-white border rounded-xl overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-stone-500 border-b bg-stone-50">
+      <div className="table-panel" role="region" aria-label="Student list" tabIndex={0}>
+        <table className="data-table">
+          <thead>
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Username</th>
-              <th className="px-4 py-3 font-medium">Change password</th>
-              <th className="px-4 py-3 font-medium text-right">Actions</th>
+              <th scope="col">Student</th>
+              <th scope="col">Assigned sessions</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
             {st.map((s) => (
-              <tr key={s.id} className="border-b last:border-0">
-                <td className="px-4 py-3 font-medium align-middle">{s.name}</td>
-                <td className="px-4 py-3 text-stone-500 align-middle">{s.username}</td>
-                <td className="px-4 py-3 align-middle">
-                  <form action={pw} className="flex gap-2">
-                    <input type="hidden" name="id" value={s.id} />
-                    <input
-                      className="border rounded-lg px-3 py-1.5 text-sm w-full min-w-32 max-w-xs"
-                      name="p"
-                      type="password"
-                      placeholder="New password (min 6)"
-                      aria-label={`New password for ${s.name}`}
-                      minLength={6}
-                      autoComplete="new-password"
-                      required
-                    />
-                    <button className="border rounded-lg px-3 py-1.5 text-sm whitespace-nowrap">Change</button>
-                  </form>
+              <tr key={s.id}>
+                <td data-label="Student" className="w-1/2 wrap-anywhere">
+                  <div className="student-table-identity">
+                    <p className="font-medium">{s.name}</p>
+                    <p className="muted">@{s.username}</p>
+                  </div>
                 </td>
-                <td className="px-4 py-3 align-middle text-right">
-                  <form action={del}>
-                    <input type="hidden" name="id" value={s.id} />
-                    <button className="text-red-600 text-sm">Delete</button>
-                  </form>
+                <td data-label="Assigned sessions">
+                  {sessionsByStudent.get(Number(s.id))?.length ? (
+                    <div className="student-access-list">
+                      {sessionsByStudent.get(Number(s.id))!.map((session) => (
+                        <Link key={session.id} className="student-session-chip" href={`/admin/sessions?edit=${session.id}#edit-session`}>
+                          <span className="muted">#{session.number}</span> {session.title}
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="access-empty">No sessions assigned</span>
+                  )}
+                </td>
+                <td data-label="Actions">
+                  <div className="flex flex-wrap items-start gap-2">
+                    <details className="student-password">
+                      <summary className="btn-secondary">Change password</summary>
+                      <form action={pw} className="mt-3 grid gap-2">
+                        <input type="hidden" name="id" value={s.id} />
+                        <label className="field-label">
+                          New password (at least 6 characters)
+                          <input className="field-input" name="p" type="password" minLength={6} autoComplete="new-password" required />
+                        </label>
+                        <div><FormButton pendingLabel="Saving…">Save password</FormButton></div>
+                      </form>
+                    </details>
+                    <form action={del}>
+                      <input type="hidden" name="id" value={s.id} />
+                      <FormButton className="btn-danger" pendingLabel="Deleting…" confirmation={`Delete the student account for ${s.name}?`}>
+                        Delete
+                      </FormButton>
+                    </form>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
         {st.length === 0 && (
-          <p className="text-stone-500 text-sm px-4 py-6">No students yet. Add the first one above.</p>
+          <p className="muted px-4 py-6">No students yet. Use the form above to add the first one.</p>
         )}
       </div>
     </div>

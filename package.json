@@ -10,12 +10,15 @@
     "start": "next start",
     "seed": "node --env-file=.env.local scripts/seed.mjs",
     "smoke": "node --env-file=.env.local scripts/smoke.mjs",
+    "security-check": "node --env-file=.env.local scripts/security-check.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
     "bcryptjs": "^3.0.2",
+    "geist": "^1.9.2",
     "jose": "^5.9.6",
+    "lucide-react": "^0.468.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

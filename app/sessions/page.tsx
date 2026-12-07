@@ -1,47 +1,50 @@
-import { revalidatePath } from 'next/cache';
-import { sql } from '@/lib/db';
+import Link from 'next/link';
+import { ArrowRight, BookOpen, LockKeyhole } from 'lucide-react';
 import { need } from '@/lib/auth';
-import { fmtDate } from '@/lib/validate';
+import { sql } from '@/lib/db';
+import { SessionListView } from './session-list-view';
 
 export const dynamic = 'force-dynamic';
 
-const btn = 'block text-center rounded-lg border border-stone-900 py-3 font-medium active:bg-stone-100';
+export default async function SessionsPage() {
+  const user = await need();
 
-export default async function P() {
-  const u = await need();
-  const q =
-    u.role === 'admin'
-      ? await sql`select * from sessions order by session_number`
-      : await sql`select s.* from sessions s join session_access a on a.session_id=s.id where a.user_id=${u.id} order by s.session_number`;
-
-  if (!q.length) return <p className="text-stone-500 mt-8">No sessions have been shared with you yet.</p>;
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {q.map((s) => (
-        <article key={s.id} className="bg-white border rounded-xl p-4 flex flex-col gap-3">
+  if (user.role === 'student') {
+    return (
+      <div>
+        <header className="page-header">
           <div>
-            <p className="text-sm text-stone-500">Session {s.session_number}</p>
-            <h2 className="text-lg font-semibold">{s.title}</h2>
-            <p className="text-sm text-stone-500">{fmtDate(s.session_date)}</p>
+            <p className="eyebrow">SAM'S CLASSROOM</p>
+            <h1 className="page-title">Choose your track</h1>
+            <p className="page-subtitle">Pick up where you are and explore your learning materials.</p>
           </div>
-          {s.presentation_url && (
-            <a className={btn} href={s.presentation_url} target="_blank" rel="noreferrer">
-              Presentation
-            </a>
-          )}
-          {s.material_url && (
-            <a className={btn} href={s.material_url} target="_blank" rel="noreferrer">
-              Material
-            </a>
-          )}
-          {s.booking_url && (
-            <a className={btn + ' bg-stone-900 text-white'} href={s.booking_url} target="_blank" rel="noreferrer">
-              Book appointment
-            </a>
-          )}
-        </article>
-      ))}
-    </div>
-  );
+        </header>
+
+        <section className="track-grid" aria-label="Available learning tracks">
+          <Link className="track-card track-card-available" href="/sessions/basic">
+            <span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy">
+              <span className="track-kicker">YOUR CURRENT TRACK</span>
+              <span className="track-title">Basic track</span>
+              <span className="track-description">View your sessions, presentations, and class materials.</span>
+            </span>
+            <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
+          </Link>
+
+          <article className="track-card track-card-upcoming" aria-disabled="true">
+            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy">
+              <span className="track-kicker">MORE TO COME</span>
+              <span className="track-title">Advance track</span>
+              <span className="track-description">A deeper learning path will be available here soon.</span>
+            </span>
+            <span className="coming-soon-badge">Coming soon</span>
+          </article>
+        </section>
+      </div>
+    );
+  }
+
+  const sessions = await sql`select * from sessions order by session_number`;
+  return <SessionListView sessions={sessions} audience="admin" />;
 }

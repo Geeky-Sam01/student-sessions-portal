@@ -17,7 +17,11 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Username/password login with bcrypt hashes and a 7-day JWT session cookie.
 - Admin-only management pages for students and sessions.
 - Per-session access list: students see only sessions assigned to them.
-- Session fields: number, title, date, presentation URL, material URL.
+- Persistent login throttling: repeated attempts for a username/IP pair trigger a 15-minute cooldown; an IP is also cooled down after 30 failed logins.
+- Student access overview in the admin Students page, with links to each assigned session.
+- Student track chooser: Basic track is available; Advance is marked Coming soon.
+- Session fields: number, title, date, presentation URL, material URL, and a shared booking URL.
+- The Basic Track shows one top-right "Book next session" CTA from the shared booking URL, not a link per session card.
 - Admin can add students, reset passwords, and delete students.
 - Server-side validation with friendly error messages.
 - Custom error and 404 pages.
@@ -98,9 +102,12 @@ Never commit `.env.local`. `.gitignore` excludes `.env`, `.env.*`, `data/`, SQLi
 | `npm start` | Serve the production build. Run `npm run build` first. |
 | `npm run seed` | Create missing tables and upsert the admin account, using `.env.local`. |
 | `npm run smoke` | Read-only HTTP smoke test against a running server. Requires `.env.local` with admin credentials. |
+| `npm run security-check` | CI-only integration checks for student access isolation and login throttling. Requires the disposable CI SQLite fixtures. |
 | `npm run typecheck` | Run `tsc --noEmit`. |
 
-`npm run smoke` checks unauthenticated redirects, login, the three authenticated pages, wrong-password handling, and the custom 404 page. It does not modify data. It logs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env.local`, so keep those in sync with the seeded account.
+`npm run smoke` checks unauthenticated redirects, admin login, the three authenticated pages, and the custom 404 page. It does not change student/session records. It logs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env.local`, so keep those in sync with the seeded account. Wrong-password and rate-limit cases are covered by the CI-only `security-check` on a disposable database.
+
+The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm run security-check`. That check confirms the fixture student sees only the assigned session, gets its presentation/material links and shared booking CTA, cannot open admin pages, and is throttled after repeated failures. It never runs against production.
 
 ## Routes
 
@@ -108,7 +115,8 @@ Never commit `.env.local`. `.gitignore` excludes `.env`, `.env.*`, `data/`, SQLi
 | --- | --- | --- |
 | `/` | Any | Redirects to `/sessions` (or `/login` via middleware). |
 | `/login` | Public | Login form and server action. |
-| `/sessions` | Any logged-in user | Admin sees all sessions; students see assigned sessions only. |
+| `/sessions` | Any logged-in user | Admin sees all sessions; students see the Basic/Advance track chooser. |
+| `/sessions/basic` | Student | Shows only sessions assigned to the student, with presentation/material links. |
 | `/admin/sessions` | Admin | Create/edit/delete sessions and choose which students can see them. |
 | `/admin/students` | Admin | Add students, change passwords, delete students. |
 
@@ -131,6 +139,7 @@ app/
 lib/
   db.ts                   Dual-dialect `sql` tagged-template adapter
   auth.ts                 JWT cookie helpers (`login`, `me`, `need`)
+  login-rate-limit.ts     HMAC-keyed, database-backed login attempt throttling
   env.ts                  AUTH_SECRET presence/length validation
   validate.ts             Dates, URLs, unique-error detection, redirect messages
 
@@ -138,6 +147,9 @@ middleware.ts             Edge JWT gate (signature check only, no DB)
 scripts/
   seed.mjs                Schema creation + admin upsert for both dialects
   smoke.mjs               Read-only HTTP smoke test
+  security-check.mjs      CI-only access-isolation + login-throttling checks
+  seed-access-check-fixtures.mjs  Disposable SQLite fixtures for the CI security check
+  audit-production-demo.mjs  Exact-match audit of documented demo rows
 next.config.ts            Keeps output tracing inside this project
 data/                     Local SQLite database (gitignored)
 ```
@@ -164,27 +176,33 @@ data/                     Local SQLite database (gitignored)
 | `session_date` | text in SQLite / `date` in Postgres | Always passed as `YYYY-MM-DD`; display with `fmtDate()` |
 | `presentation_url` | text, nullable | http(s) only |
 | `material_url` | text, nullable | http(s) only |
+| `booking_url` | text, nullable | http(s) only; shared. The Basic Track shows the first non-empty value as "Book next session". |
 
 ### `session_access`
 
 Join table with a composite primary key `(session_id, user_id)` and cascading foreign keys to `sessions` and `users`. It defines which students can see which sessions.
+
+### `login_rate_limits`
+
+Stores an HMAC-derived bucket key, attempt count, rolling-window start, cooldown expiry, and update time. It stores no raw username or IP address. SQLite and Postgres DDL are both maintained in `scripts/seed.mjs`.
 
 Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite and Postgres. If you add a column, update **both** branches and plan an upgrade path for existing databases.
 
 ## Authentication and authorization
 
 1. `/login` posts to a server action. It looks up the username, compares the password with bcrypt, and on success calls `login(id)`.
-2. `login()` signs a 7-day HS256 JWT containing `{ id }` and sets it in the `s` cookie:
+2. Before bcrypt, login checks and increments an HMAC-keyed username/IP bucket. Six attempts in a 15-minute window trigger a 15-minute cooldown. Thirty failed attempts from one known client IP also trigger a cooldown. Vercel supplies the client IP in `x-forwarded-for` and overwrites that header to prevent spoofing; local requests without a trusted IP still get the per-username cooldown. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+3. `login()` signs a 7-day HS256 JWT containing `{ id }` and sets it in the `s` cookie:
    - `httpOnly: true`
    - `sameSite: 'lax'`
    - `secure: true` in production
    - `path: '/'`, `maxAge: 604800`
-3. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
-4. Pages call `me()` or `need()`:
+4. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
+5. Pages call `me()` or `need()`:
    - `me()` re-reads the user from the database, so deleted users and role changes take effect immediately.
    - `need()` redirects to `/login` when unauthenticated.
    - `need(true)` also redirects non-admins to `/sessions`.
-5. Logout is a server action in `app/layout.tsx` that deletes the cookie.
+6. Logout is a server action in `app/layout.tsx` that deletes the cookie.
 
 Authorization is enforced in **pages and server actions**, not in middleware. Every admin action starts with `await need(true)`.
 
@@ -281,7 +299,8 @@ Run these before handing off changes:
 npm run typecheck
 npm run build
 npm run dev        # in one terminal
-npm run smoke      # in another terminal
+npm run smoke      # in another terminal: 7 read-only checks
+npm run security-check  # CI-only: 16 checks against a disposable SQLite DB
 ```
 
 Manual checklist:
@@ -290,7 +309,7 @@ Manual checklist:
 - [ ] Admin login lands on `/sessions` and the nav shows Manage sessions + Students.
 - [ ] Add a student; duplicate username shows an error.
 - [ ] Create a session with a date and links; assign the student.
-- [ ] Log in as the student; only assigned sessions appear.
+- [ ] Log in as the student; the track chooser appears, and Basic track shows only assigned sessions.
 - [ ] Student cannot open `/admin/sessions` or `/admin/students`.
 - [ ] Wrong session number / bad URL / bad date show friendly errors.
 - [ ] Student password change works and the old password fails.
@@ -303,6 +322,7 @@ Manual checklist:
 | --- | --- |
 | `DATABASE_URL is not set` | Copy `.env.example` to `.env.local` and set it. |
 | `AUTH_SECRET is missing or too short` | Set a 32+ character secret; restart the server. |
+| Login returns 500; dev log shows `no such table: login_rate_limits` | The existing DB predates the throttling table. Run `npm run seed` (it creates missing tables without deleting data). |
 | `The SQLite backend requires Node.js 22.5+` | Upgrade Node; check `node --version`. |
 | `database is locked` / cannot delete DB file | Stop every `next dev`/`next start` process, then delete `data/student-portal.db*`. |
 | Login succeeds but pages bounce to `/login` | `AUTH_SECRET` changed after login, or a production build is being served over HTTP. Clear the `s` cookie and use `npm run dev` locally. |
@@ -313,14 +333,15 @@ Manual checklist:
 
 ## Known limitations and next steps
 
-- **No login rate limiting.** Add per-IP/username throttling before exposing publicly.
+- **No self-service password reset or forced first-login password change.** Student passwords are administered by an admin; add a secure invitation/reset flow before distributing passwords by email.
 - **JWT revocation:** changing a password does not invalidate existing JWTs. `me()` only checks that the user still exists and their role. Consider a token version column or shorter expiry.
 - **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
-- **No automated unit/E2E suite.** `npm run smoke` covers auth and read-only pages. Mutation flows were tested manually (see `CHANGELOG.md`).
+- **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.md`).
+- **Production demo data audit:** run with `npx vercel@latest env run -e production -- node scripts/audit-production-demo.mjs`. The optional `--cleanup` flag removes only the documented demo account/session; a session assigned to other students is preserved.
 - **SQLite is single-writer and local-only.** Production must use Neon/Postgres.
 - **Admin credentials are seeded, not managed in-app.** `admin/admin` is for local development only.
 - **Server actions trust Next.js origin checks** for CSRF protection; there are no custom tokens.
-- **No file uploads, email, or self-service password reset.** Links are stored as URLs only.
+- **No file uploads or built-in email delivery.** Links are stored as URLs only.
 
 ## Handoff
 

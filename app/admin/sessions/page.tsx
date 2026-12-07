@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
+import { FormButton } from '@/app/form-button';
+import { StudentAccessPicker } from '@/app/admin/student-access-picker';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { cleanUrl, fail, fmtDate, isIsoDate, isUniqueViolation, isoDate, succeed } from '@/lib/validate';
@@ -67,85 +69,44 @@ async function del(f: FormData) {
   succeed('/admin/sessions', 'Session deleted.');
 }
 
-const input = 'w-full border rounded-lg px-3 py-2 text-base';
-
-function F({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
+function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
   return (
-    <form action={save} className="grid sm:grid-cols-2 gap-3">
+    <form action={save} className="form-grid">
       <input type="hidden" name="id" value={s?.id ?? ''} />
-      <input
-        className={input}
-        name="n"
-        type="number"
-        min={1}
-        step={1}
-        placeholder="Session number"
-        aria-label="Session number"
-        defaultValue={s?.session_number}
-        required
-      />
-      <input
-        className={input}
-        name="d"
-        type="date"
-        aria-label="Session date"
-        defaultValue={s?.iso}
-        required
-      />
-      <input
-        className={input + ' sm:col-span-2'}
-        name="t"
-        placeholder="Title"
-        aria-label="Session title"
-        maxLength={200}
-        defaultValue={s?.title}
-        required
-      />
-      <input
-        className={input}
-        name="p"
-        type="url"
-        placeholder="Presentation link"
-        aria-label="Presentation link"
-        defaultValue={s?.presentation_url ?? ''}
-      />
-      <input
-        className={input}
-        name="m"
-        type="url"
-        placeholder="Material link"
-        aria-label="Material link"
-        defaultValue={s?.material_url ?? ''}
-      />
-      <input
-        className={input}
-        name="b"
-        type="url"
-        placeholder="Cal.com booking link"
-        aria-label="Cal.com booking link"
-        defaultValue={s?.booking_url ?? ''}
-      />
-      <fieldset className="sm:col-span-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <legend className="font-medium mb-1">Visible to</legend>
-        {st.length === 0 && <span className="text-stone-500">Add students first.</span>}
-        {st.map((x) => (
-          <label key={x.id} className="flex items-center gap-2 py-1">
-            <input type="checkbox" name="st" value={x.id} defaultChecked={on.includes(Number(x.id))} className="size-4" />
-            {x.name}
-          </label>
-        ))}
-      </fieldset>
-      <button className="sm:col-span-2 bg-stone-900 text-white rounded-lg py-3">
-        {s ? 'Save session' : 'Add session'}
-      </button>
+      <label className="field-label">
+        Session number
+        <input className="field-input" name="n" type="number" min={1} step={1} defaultValue={s?.session_number} required />
+      </label>
+      <label className="field-label">
+        Session date
+        <input className="field-input" name="d" type="date" defaultValue={s?.iso} required />
+      </label>
+      <label className="field-label form-grid-full">
+        Title
+        <input className="field-input" name="t" maxLength={200} defaultValue={s?.title} required />
+      </label>
+      <label className="field-label">
+        Presentation link (optional)
+        <input className="field-input" name="p" type="url" defaultValue={s?.presentation_url ?? ''} />
+      </label>
+      <label className="field-label">
+        Material link (optional)
+        <input className="field-input" name="m" type="url" defaultValue={s?.material_url ?? ''} />
+      </label>
+      <label className="field-label">
+        Student booking URL (optional)
+        <span className="field-help">Shown once as the Book next session button on Basic Track.</span>
+        <input className="field-input" name="b" type="url" defaultValue={s?.booking_url ?? ''} />
+      </label>
+      <StudentAccessPicker students={st} selectedIds={on} />
+      <div className="form-grid-full">
+        <FormButton pendingLabel="Saving…">{s ? 'Save session' : 'Add session'}</FormButton>
+      </div>
     </form>
   );
 }
 
-const th = 'px-4 py-3 font-medium';
-const td = 'px-4 py-3 align-middle';
-
-export default async function P({
+export default async function ManageSessionsPage({
   searchParams,
 }: {
   searchParams: Promise<{ err?: string; ok?: string; edit?: string }>;
@@ -161,7 +122,6 @@ export default async function P({
     iso: isoDate(s.session_date),
   }));
   const ac = await sql`select session_id,user_id from session_access`;
-  const box = 'bg-white border rounded-xl p-4';
 
   const editing = editId ? ss.find((s) => Number(s.id) === editId) : undefined;
   const studentName = new Map(st.map((x) => [Number(x.id), String(x.name)]));
@@ -176,22 +136,29 @@ export default async function P({
   }
 
   return (
-    <div className="space-y-3">
-      <h1 className="text-2xl font-semibold">Manage sessions</h1>
-      {err && <p className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-sm">{err}</p>}
-      {ok && <p className="bg-green-50 border border-green-200 text-green-800 rounded-lg px-3 py-2 text-sm">{ok}</p>}
+    <div>
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Manage sessions</h1>
+          <p className="page-subtitle">Schedule classes, share resources, and choose who can see each session.</p>
+        </div>
+      </header>
+      <div className="space-y-4">
+      {err && <p role="alert" className="alert-error">{err}</p>}
+      {ok && <p role="status" className="alert-success">{ok}</p>}
 
       {editing && (
-        <section className={box}>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-medium">
+        <section id="edit-session" className="editor-panel p-4 animate-in">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="font-semibold wrap-anywhere">
               Edit session {editing.session_number}: {editing.title}
             </h2>
-            <Link href="/admin/sessions" className="text-sm underline">
+            <Link href="/admin/sessions" className="btn-secondary">
               Cancel
             </Link>
           </div>
-          <F
+          <SessionForm
+            key={editing.id}
             s={editing}
             st={st}
             on={ac.filter((a) => Number(a.session_id) === Number(editing.id)).map((a) => Number(a.user_id))}
@@ -199,23 +166,23 @@ export default async function P({
         </section>
       )}
 
-      <details className={box}>
-        <summary className="font-medium cursor-pointer">New session</summary>
-        <div className="mt-3">
-          <F st={st} on={[]} />
+      <details className="editor-panel" open={err && !editing ? true : undefined}>
+        <summary className="editor-summary">New session</summary>
+        <div className="editor-body">
+          <SessionForm st={st} on={[]} />
         </div>
       </details>
 
-      <div className="bg-white border rounded-xl overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-stone-500 border-b bg-stone-50">
+      <div className="table-panel" role="region" aria-label="Sessions list" tabIndex={0}>
+        <table className="data-table">
+          <thead>
             <tr>
-              <th className={th}>#</th>
-              <th className={th}>Title</th>
-              <th className={th}>Date</th>
-              <th className={th}>Links</th>
-              <th className={th}>Assigned to</th>
-              <th className={th + ' text-right'}>Actions</th>
+              <th scope="col">#</th>
+              <th scope="col">Title</th>
+              <th scope="col">Date</th>
+              <th scope="col">Links</th>
+              <th scope="col">Assigned to</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -223,47 +190,49 @@ export default async function P({
               const names = namesBySession.get(Number(s.id)) ?? [];
               const noLinks = !s.presentation_url && !s.material_url && !s.booking_url;
               return (
-                <tr key={s.id} className="border-b last:border-0">
-                  <td className={td + ' text-stone-500'}>{s.session_number}</td>
-                  <td className={td + ' font-medium'}>{s.title}</td>
-                  <td className={td + ' whitespace-nowrap text-stone-500'}>{fmtDate(s.session_date)}</td>
-                  <td className={td}>
+                <tr key={s.id}>
+                  <td data-label="#" className="muted tabular-nums">{s.session_number}</td>
+                  <td data-label="Session" className="min-w-28 font-medium wrap-anywhere">{s.title}</td>
+                  <td data-label="Date" className="muted whitespace-nowrap">{fmtDate(s.session_date)}</td>
+                  <td data-label="Resources">
                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                       {s.presentation_url && (
-                        <a className="underline" href={s.presentation_url} target="_blank" rel="noreferrer">
+                        <a className="text-link" href={s.presentation_url} target="_blank" rel="noreferrer">
                           Presentation
                         </a>
                       )}
                       {s.material_url && (
-                        <a className="underline" href={s.material_url} target="_blank" rel="noreferrer">
+                        <a className="text-link" href={s.material_url} target="_blank" rel="noreferrer">
                           Material
                         </a>
                       )}
                       {s.booking_url && (
-                        <a className="underline" href={s.booking_url} target="_blank" rel="noreferrer">
+                        <a className="text-link" href={s.booking_url} target="_blank" rel="noreferrer">
                           Booking
                         </a>
                       )}
-                      {noLinks && <span className="text-stone-400">—</span>}
+                      {noLinks && <span className="session-status session-status-missing">No links</span>}
                     </div>
                   </td>
-                  <td className={td}>
+                  <td data-label="Assigned to" className="whitespace-nowrap">
                     {names.length ? (
                       <span title={names.join(', ')}>
                         {names.length === 1 ? '1 student' : `${names.length} students`}
                       </span>
                     ) : (
-                      <span className="text-stone-400">None</span>
+                      <span className="session-status session-status-missing">No students</span>
                     )}
                   </td>
-                  <td className={td + ' whitespace-nowrap text-right'}>
-                    <div className="flex items-center justify-end gap-4">
-                      <Link className="text-sm underline" href={`/admin/sessions?edit=${s.id}`}>
+                  <td data-label="Actions">
+                    <div className="flex items-center gap-2">
+                      <Link className="btn-secondary" href={`/admin/sessions?edit=${s.id}#edit-session`} aria-label={`Edit ${s.title}`}>
                         Edit
                       </Link>
                       <form action={del}>
                         <input type="hidden" name="id" value={s.id} />
-                        <button className="text-red-600 text-sm">Delete</button>
+                        <FormButton className="btn-danger" pendingLabel="Deleting…" confirmation={`Delete “${s.title}”?`}>
+                          Delete
+                        </FormButton>
                       </form>
                     </div>
                   </td>
@@ -273,8 +242,9 @@ export default async function P({
           </tbody>
         </table>
         {ss.length === 0 && (
-          <p className="text-stone-500 text-sm px-4 py-6">No sessions yet. Add the first one above.</p>
+          <p className="muted px-4 py-6">No sessions yet. Use New session to add the first one.</p>
         )}
+      </div>
       </div>
     </div>
   );
