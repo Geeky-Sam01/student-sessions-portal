@@ -14,8 +14,14 @@ export function Breadcrumbs({ role }: { role: Role }) {
       ? [{ label: 'Manage sessions' }]
       : pathname === '/admin/students'
         ? [{ label: 'Students' }]
+        : pathname === '/admin/materials'
+          ? [{ label: 'Manage materials' }]
         : pathname === '/sessions'
           ? [{ label: role === 'admin' ? 'Sessions' : 'Tracks' }]
+          : pathname === '/resources'
+            ? [{ label: 'Resources' }]
+            : pathname.startsWith('/resources/')
+              ? [{ label: 'Resources', href: '/resources' }, { label: 'Preview' }]
           : [];
 
   if (!crumbs.length) return null;

@@ -1,0 +1,33 @@
+import { fmtDate } from '@/lib/validate';
+import { studentAccessDaysRemaining, studentAccessIsActive } from '@/lib/student-access';
+import Link from 'next/link';
+
+export function StudentAccessStatus({ accessUntil, username }: { accessUntil: unknown; username: string }) {
+  const active = studentAccessIsActive(accessUntil);
+  const daysRemaining = studentAccessDaysRemaining(accessUntil);
+  const body = encodeURIComponent(`Username: ${username}\nPlease extend my access by 90 days for Rs 199.`);
+  const renewalHref = `mailto:samannway1@gmail.com?subject=Access%20extension&body=${body}`;
+  return <div className={`student-access-status${active ? '' : ' is-expired'}`}>
+    <span>{active ? 'Access through' : 'Access ended'}</span>
+    <time dateTime={String(accessUntil ?? '').slice(0, 10)}>{fmtDate(accessUntil)}</time>
+    {active && daysRemaining !== null && daysRemaining <= 7 && <a className="student-renewal-link" href={renewalHref}>{daysRemaining === 0 ? 'Renew today' : `Renew · ${daysRemaining}d left`} · ₹199 / 90 days</a>}
+  </div>;
+}
+
+export function AccessRenewalNotice({ accessUntil, username }: { accessUntil: unknown; username: string }) {
+  const body = encodeURIComponent(`Username: ${username}\nPlease extend my access by 90 days for Rs 199.`);
+  const renewalHref = `mailto:samannway1@gmail.com?subject=Access%20extension&body=${body}`;
+  return <section id="access-renewal" className="access-renewal" aria-labelledby="access-renewal-title">
+    <p className="eyebrow">CONTINUE YOUR LEARNING</p>
+    <h2 id="access-renewal-title">Your 45-day access period has ended</h2>
+    <p>Your access ended on {fmtDate(accessUntil)}. Request another 90 days of sessions and resources for ₹199.</p>
+    <a className="btn-primary" href={renewalHref}>Request 90-day extension · ₹199</a>
+  </section>;
+}
+
+export function AccessRestrictedPage({ accessUntil, username }: { accessUntil: unknown; username: string }) {
+  return <div className="access-restricted-page">
+    <AccessRenewalNotice accessUntil={accessUntil} username={username} />
+    <Link className="back-link" href="/sessions">Return to tracks</Link>
+  </div>;
+}

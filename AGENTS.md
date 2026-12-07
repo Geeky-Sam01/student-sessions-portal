@@ -227,3 +227,6 @@ from ⬜/⚠️ to ✅.
 ```
 
 Keep the current status table and milestone checklist up to date.
+## Student access expiry addendum
+
+The users table also has onboarded_at and access_until. Student access starts on invite acceptance and lasts 45 days. Admins manually add 90 days after confirming renewal payment. Basic Track, Resources, image previews, and protected resource file requests enforce access_until; login remains available.

@@ -91,10 +91,8 @@
 /* Keep color and opacity feedback while removing movement. */
 @media (prefers-reduced-motion: reduce) {
   .animate-in,
-  .session-card[data-revealed],
   .login-layout::before { animation: none; }
 
-  .session-card[data-reveal-pending]:not(:focus-within) { opacity: 1; pointer-events: auto; }
   .login-layout::before { will-change: auto; }
 
   /* Match the collapsed rules so the labels switch with the sidebar width. */
@@ -123,6 +121,10 @@
   .sidebar-toggle,
   .student-check,
   .student-session-chip { transition-property: color, background-color, border-color, opacity; }
+
+  .loading-skeleton,
+  .navigation-progress.is-active > span { animation: none; }
+  .navigation-progress.is-active > span { width: 30%; transform: translateX(0); }
 
   .card:hover,
   .track-card-available:hover,

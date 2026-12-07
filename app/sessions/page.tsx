@@ -3,6 +3,8 @@ import { ArrowRight, BookOpen, LockKeyhole } from 'lucide-react';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { SessionListView } from './session-list-view';
+import { studentAccessIsActive } from '@/lib/student-access';
+import { AccessRenewalNotice } from '../student-access-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +12,7 @@ export default async function SessionsPage() {
   const user = await need();
 
   if (user.role === 'student') {
+    const accessActive = studentAccessIsActive(user.access_until);
     return (
       <div>
         <header className="page-header">
@@ -18,8 +21,10 @@ export default async function SessionsPage() {
           </div>
         </header>
 
+        {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
+
         <section className="track-grid" aria-label="Available learning tracks">
-          <Link className="track-card track-card-available" href="/sessions/basic">
+          {accessActive ? <Link className="track-card track-card-available" href="/sessions/basic">
             <span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy">
               <span className="track-kicker">YOUR CURRENT TRACK</span>
@@ -27,7 +32,15 @@ export default async function SessionsPage() {
               <span className="track-description">View your sessions, presentations, and class materials.</span>
             </span>
             <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
-          </Link>
+          </Link> : <article className="track-card track-card-locked" aria-disabled="true">
+            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy">
+              <span className="track-kicker">ACCESS ENDED</span>
+              <span className="track-title">Basic track</span>
+              <span className="track-description">Renew your access to continue viewing sessions and class materials.</span>
+            </span>
+            <span className="coming-soon-badge">Renew to unlock</span>
+          </article>}
 
           <article className="track-card track-card-upcoming" aria-disabled="true">
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>

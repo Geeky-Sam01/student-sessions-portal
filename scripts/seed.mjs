@@ -12,19 +12,31 @@ if (!password) throw new Error('Set ADMIN_PASSWORD in .env.local.');
 
 const hash = await bcrypt.hash(password, 10);
 const isPostgres = /^postgres(ql)?:\/\//i.test(url);
+const portalDateParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+const today = `${portalDateParts.find((part) => part.type === 'year')?.value}-${portalDateParts.find((part) => part.type === 'month')?.value}-${portalDateParts.find((part) => part.type === 'day')?.value}`;
+const expiryDate = new Date(`${today}T00:00:00.000Z`);
+expiryDate.setUTCDate(expiryDate.getUTCDate() + 45);
+const defaultAccessUntil = expiryDate.toISOString().slice(0, 10);
 
 if (isPostgres) {
   const sql = neon(url);
   await sql.query(
-    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0)`,
+    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text)`,
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
   await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint)`);
+  try { await sql.query(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
+  try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
+  await sql.query(`update users set onboarded_at=$1 where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [today]);
+  await sql.query(`update users set access_until=$1 where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [defaultAccessUntil]);
   await sql.query(
     `create table if not exists sessions(id serial primary key, session_number int unique not null, title text not null, description text, session_date date not null, presentation_url text, material_url text)`,
   );
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
+  await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text)`);
+  try { await sql.query(`alter table resources add column blob_path text`); } catch { /* already exists */ }
+  try { await sql.query(`alter table resources add column file_type text`); } catch { /* already exists */ }
   await sql.query(
     `create table if not exists session_access(session_id int references sessions(id) on delete cascade, user_id int references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
@@ -51,16 +63,23 @@ if (isPostgres) {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(
-    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0)`,
+    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text)`,
   );
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
   try { db.exec(`alter table users add column token_version integer not null default 0`); } catch { /* already exists */ }
   db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer)`);
+  try { db.exec(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
+  try { db.exec(`alter table users add column access_until text`); } catch { /* already exists */ }
+  db.prepare(`update users set onboarded_at=? where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(today);
+  db.prepare(`update users set access_until=? where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(defaultAccessUntil);
   db.exec(
     `create table if not exists sessions(id integer primary key autoincrement, session_number integer unique not null, title text not null, description text, session_date text not null, presentation_url text, material_url text)`,
   );
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
+  db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text)`);
+  try { db.exec(`alter table resources add column blob_path text`); } catch { /* already exists */ }
+  try { db.exec(`alter table resources add column file_type text`); } catch { /* already exists */ }
   db.exec(
     `create table if not exists session_access(session_id integer not null references sessions(id) on delete cascade, user_id integer not null references users(id) on delete cascade, primary key(session_id,user_id))`,
   );

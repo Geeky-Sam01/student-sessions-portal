@@ -235,3 +235,12 @@ Manual HTTP/browser tests:
 5. Make session-access replacement atomic (transaction or single CTE).
 6. Add mutation tests (Playwright or direct server-action HTTP tests).
 7. Replace `admin/admin` before any public deployment.
+## 2026-12-07 - Student access windows and renewal
+
+### Added
+- Added onboarded_at and access_until in both schema branches. Existing students receive 45 days on the migration; new students start their 45-day window when they accept an invite.
+- Basic Track, Resources, image previews, and protected file delivery enforce the access date. Expired students can still sign in.
+- Admins can add 90 days after confirming the INR 199 renewal.
+
+### Verified
+- Local SQLite seed migration, typecheck, production build, seven smoke checks, and expired-student route checks passed.

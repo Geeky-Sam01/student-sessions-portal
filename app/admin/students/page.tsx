@@ -6,6 +6,8 @@ import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { fail, isUniqueViolation, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
+import { extendStudentAccess } from './actions';
+import { fmtDate } from '@/lib/validate';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +46,7 @@ async function del(f: FormData) {
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
-  const st = await sql`select id,username,name,email from users where role='student' order by name`;
+  const st = await sql`select id,username,name,email,onboarded_at,access_until from users where role='student' order by name`;
   const access = await sql`
     select a.user_id,s.id as session_id,s.session_number,s.title
     from session_access a join sessions s on a.session_id=s.id
@@ -81,6 +83,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <thead>
             <tr>
               <th scope="col">Student</th>
+              <th scope="col">Access until</th>
               <th scope="col">Assigned sessions</th>
               <th scope="col">Actions</th>
             </tr>
@@ -95,6 +98,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     <p className="muted">{s.email}</p>
                   </div>
                 </td>
+                <td data-label="Access until" className="muted whitespace-nowrap">{fmtDate(s.access_until)}</td>
                 <td data-label="Assigned sessions">
                   {sessionsByStudent.get(Number(s.id))?.length ? (
                     <div className="student-access-list">
@@ -110,6 +114,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 </td>
                 <td data-label="Actions">
                   <div className="flex flex-wrap items-start gap-2">
+                    <form action={extendStudentAccess}>
+                      <input type="hidden" name="id" value={s.id} />
+                      <FormButton className="btn-secondary" pendingLabel="Extending…">Add 90 days</FormButton>
+                    </form>
                     <details className="student-password">
                       <summary className="btn-secondary">Change password</summary>
                       <form action={pw} className="mt-3 grid gap-2">

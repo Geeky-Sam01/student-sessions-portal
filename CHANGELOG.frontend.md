@@ -185,3 +185,11 @@ Sections that touched both areas are filed under the one that dominated the chan
 
 > The CI workflow and GitHub repository created in the same session are logged in
 > [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+## 2026-12-07 - Student access and loading feedback
+
+### Added
+- Added the access-through date, final-seven-day renewal reminder, and prefilled email renewal request to samannway1@gmail.com for 90 days at INR 199.
+- Added student-only loading skeletons and a thin navigation progress bar.
+
+### Changed
+- Expired students see the locked Basic Track and a renewal screen on restricted pages. Session cards appear immediately without scroll-triggered reveal.

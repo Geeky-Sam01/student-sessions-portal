@@ -365,3 +365,8 @@ npm run dev
 ```
 
 Then read `AGENTS.md` for coding rules and `CHANGELOG.md` (with `CHANGELOG.frontend.md` and `CHANGELOG.backend.md`) for what has already been verified and what remains.
+## Student access expiry
+
+Student access begins when they accept their password invite and lasts 45 days. Existing active students receive a 45-day window from the first seed migration. Pending invites begin their window when accepted. The access-through date uses Asia/Kolkata calendar dates and includes the displayed final day.
+
+During the last seven days, students can email samannway1@gmail.com with a prefilled request for 90 more days at INR 199. After confirming payment, an admin uses Add 90 days on the Students page. Expired students can still sign in, but Basic Track and Resources are unavailable.

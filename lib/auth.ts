@@ -28,7 +28,7 @@ export async function me() {
   if (!t) return null;
   try {
     const p: any = (await jwtVerify(t, authSecret())).payload;
-    const u = (await sql`select id,name,role,token_version from users where id=${p.id}`)[0];
+    const u = (await sql`select id,username,name,role,token_version,onboarded_at,access_until from users where id=${p.id}`)[0];
     if (!u || Number(u.token_version ?? 0) !== Number(p.tv ?? 0)) return null;
     return u;
   } catch {

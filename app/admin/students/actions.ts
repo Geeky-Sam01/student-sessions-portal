@@ -5,8 +5,28 @@ import { headers } from 'next/headers';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { createPasswordInvite } from '@/lib/password-invites';
+import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
+import { fail, fmtDate, succeed } from '@/lib/validate';
+import { revalidatePath } from 'next/cache';
 
 export type InviteResult = { url?: string; error?: string };
+
+export async function extendStudentAccess(f: FormData) {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
+  const student = (await sql`select id,access_until from users where id=${id} and role='student'`)[0];
+  if (!student) fail('/admin/students', 'That student no longer exists.');
+  const today = todayInPortalTimezone();
+  const expiry = String(student.access_until ?? '').slice(0, 10);
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry > today ? expiry : today;
+  const accessUntil = addDaysToIsoDate(start, 90);
+  await sql`update users set access_until=${accessUntil} where id=${id} and role='student'`;
+  revalidatePath('/admin/students');
+  revalidatePath('/sessions');
+  revalidatePath('/resources');
+  succeed('/admin/students', `Access extended through ${fmtDate(accessUntil)}.`);
+}
 
 export async function createStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
   await need(true);

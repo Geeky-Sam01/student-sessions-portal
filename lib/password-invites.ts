@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from './db';
+import { addDaysToIsoDate, STUDENT_ACCESS_DAYS, todayInPortalTimezone } from './student-access';
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -24,6 +25,8 @@ export async function completePasswordInvite(token: string, passwordHash: string
   if (!token || token.length > 200) return false;
   const rows = await sql`update password_setup_tokens set used_at=${Date.now()} where token_hash=${tokenHash(token)} and used_at is null and expires_at>${Date.now()} returning user_id`;
   if (!rows.length) return false;
-  await sql`update users set password_hash=${passwordHash},token_version=token_version+1 where id=${rows[0].user_id} and role='student'`;
+  const onboardedAt = todayInPortalTimezone();
+  const accessUntil = addDaysToIsoDate(onboardedAt, STUDENT_ACCESS_DAYS);
+  await sql`update users set password_hash=${passwordHash},token_version=token_version+1,onboarded_at=${onboardedAt},access_until=${accessUntil} where id=${rows[0].user_id} and role='student'`;
   return true;
 }

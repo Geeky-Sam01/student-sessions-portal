@@ -10,6 +10,8 @@ import { me } from '@/lib/auth';
 import { SideNav } from './side-nav';
 import { SidebarToggle } from './sidebar-toggle';
 import { Breadcrumbs } from './breadcrumbs';
+import { NavigationProgress } from './navigation-progress';
+import { StudentAccessStatus } from './student-access-status';
 
 export const metadata = {
   title: "Sam's Classroom",
@@ -40,6 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
         {user ? (
           <div className="app-shell">
+            {user.role === 'student' && <NavigationProgress />}
             <aside className="portal-sidebar">
               <div className="sidebar-brand-row">
                 <Link href="/sessions" className="brand-lockup" aria-label="Sam's Classroom home">
@@ -52,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <SidebarToggle />
               </div>
 
-              <SideNav role={user.role} />
+              <SideNav role={user.role} accessUntil={user.access_until} />
 
               <div className="account-row">
                 <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
@@ -79,6 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
             <div className="portal-main">
               <main className="page-container" id="main-content">
+                {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} />}
                 <Breadcrumbs role={user.role} />
                 {children}
               </main>

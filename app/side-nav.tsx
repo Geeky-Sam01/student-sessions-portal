@@ -2,16 +2,20 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Settings, Users } from 'lucide-react';
+import { BookOpen, Link2, Settings, Users, Wrench } from 'lucide-react';
+import { studentAccessIsActive } from '@/lib/student-access';
 
-export function SideNav({ role }: { role: 'admin' | 'student' }) {
+export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; accessUntil?: unknown }) {
   const pathname = usePathname();
+  const studentHasAccess = role === 'admin' || studentAccessIsActive(accessUntil);
 
   const links = [
     { href: '/sessions', label: role === 'admin' ? 'Sessions' : 'Tracks', icon: BookOpen, admin: false },
+    { href: '/resources', label: 'Resources', icon: Link2, admin: false },
     { href: '/admin/sessions', label: 'Manage sessions', icon: Settings, admin: true },
+    { href: '/admin/materials', label: 'Manage materials', icon: Wrench, admin: true },
     { href: '/admin/students', label: 'Students', icon: Users, admin: true },
-  ].filter((l) => role === 'admin' || !l.admin);
+  ].filter((l) => (role === 'admin' || !l.admin) && (studentHasAccess || l.href !== '/resources'));
 
   return (
     <nav id="portal-navigation" className="portal-nav" aria-label="Main navigation">
