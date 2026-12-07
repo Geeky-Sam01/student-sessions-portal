@@ -88,3 +88,48 @@
   .sidebar-collapsed .logout-btn > span { display: initial; opacity: 1; transform: none; }
   .sidebar-collapsed .nav-link { justify-content: flex-start; padding-inline: 10px; }
 }
+
+/* Keep color and opacity feedback while removing movement. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .session-card[data-revealed],
+  .login-layout::before { animation: none; }
+
+  .login-layout::before { will-change: auto; }
+
+  /* Match the collapsed rules so the labels switch with the sidebar width. */
+  .app-shell,
+  .brand-copy,
+  .nav-link > span,
+  .account-info,
+  .logout-btn > span,
+  .sidebar-collapsed .brand-copy,
+  .sidebar-collapsed .nav-link > span,
+  .sidebar-collapsed .account-info,
+  .sidebar-collapsed .logout-btn > span { transition: none; }
+
+  .nav-link,
+  .breadcrumb-home,
+  .breadcrumb-link,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .field-input,
+  .resource-link,
+  .card,
+  .track-card-available,
+  .track-arrow,
+  .book-next-button,
+  .sidebar-toggle,
+  .student-check,
+  .student-session-chip { transition-property: color, background-color, border-color, opacity; }
+
+  .card:hover,
+  .track-card-available:hover,
+  .book-next-button:hover,
+  .track-card-available:hover .track-arrow,
+  .btn-primary:active,
+  .btn-secondary:active,
+  .btn-danger:active,
+  .resource-link:active { transform: none; }
+}

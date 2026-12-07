@@ -9,6 +9,16 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 — Targeted reduced motion
+
+### Changed
+- Replaced the global animation and transition override with targeted reduced-motion rules. The login backdrop and card entrances stay static, hover and press transforms are disabled, and controls retain color and opacity feedback.
+- Sidebar width and labels switch instantly in both directions. Mobile labels remain visible when a desktop collapse preference is saved.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and all seven smoke checks passed against the local production build.
+- Chromium checks against the built CSS confirmed standard desktop motion, reduced desktop motion, and visible mobile labels with reduced motion and a collapsed sidebar.
+
 ## 2026-12-07 — Hover gating and login backdrop cost
 
 ### Changed
