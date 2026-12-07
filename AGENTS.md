@@ -67,8 +67,9 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `lib/env.ts` | `authSecret()` validates `AUTH_SECRET` (32+ chars). Edge-safe. |
 | `lib/validate.ts` | Date validation/formatting, URL parsing, unique-error detection, `fail`/`succeed` redirects. |
 | `middleware.ts` | JWT signature check for all non-static routes; `/login` always allowed. |
-| `app/layout.tsx` | HTML shell, sidebar, logout server action. Calls `me()`. |
+| `app/layout.tsx` | HTML shell, collapsible sidebar, breadcrumbs, logout server action. Calls `me()`. |
 | `app/side-nav.tsx` | Client nav with active-route highlighting; filters admin links by role. |
+| `app/sidebar-toggle.tsx`, `app/breadcrumbs.tsx` | Collapsible sidebar control and role-aware route breadcrumbs. |
 | `app/form-button.tsx` | Client submit button: pending label and optional delete confirmation. |
 | `app/login/page.tsx` | Login form + bcrypt check + throttling + `login()`. |
 | `app/sessions/page.tsx` | Admin sees all sessions; students see the Basic/Advance track chooser. |
@@ -91,7 +92,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 
 ```text
 users(id, username unique, name, password_hash, role)
-sessions(id, session_number unique, title, session_date, presentation_url, material_url, booking_url)
+sessions(id, session_number unique, title, description, session_date, presentation_url, material_url, booking_url)
 session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, user_id))
 login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, updated_at)
 ```

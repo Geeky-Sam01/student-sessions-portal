@@ -2,6 +2,31 @@
 
 Dated record of work on the Student Sessions Portal. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
+## 2026-12-07 — Session context and navigation polish
+
+### Added
+- Optional session descriptions in admin session forms and student session cards, with SQLite/Postgres schema migration.
+- A persistent sidebar collapse control and role-aware breadcrumbs.
+
+### Changed
+- Increased contrast and emphasis for the unavailable booking CTA on the dark student page.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+
+## 2026-12-07 — Login and sidebar clarity
+
+### Changed
+- Removed the decorative upcoming-session card from sign-in and added a subtle animated monochrome background.
+- Restyled the active sidebar item and increased spacing around the collapse control so the brand mark, navigation, and toggle read as separate elements.
+
+### Verified
+- `npm run typecheck` — pass.
+- `npm run build` — pass.
+- `node --env-file=.env.local scripts/smoke.mjs http://localhost:3001` — all 7 checks passed.
+
 ## 2026-12-07 — Login throttling and student access checks
 
 ### Added

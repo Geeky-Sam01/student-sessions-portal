@@ -78,6 +78,7 @@ export function SessionListView({
                     </div>
                   ) : <p className="session-number">Session {session.session_number}</p>}
                   <h2 className="session-title wrap-anywhere">{session.title}</h2>
+                  {session.description && <p className="session-description">{session.description}</p>}
                   {!isStudent && (
                     <p className="session-date">
                       <Calendar size={13} strokeWidth={1.8} className="inline -mt-px mr-1" aria-hidden="true" />

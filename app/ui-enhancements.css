@@ -1,0 +1,69 @@
+.app-shell { transition: grid-template-columns 180ms cubic-bezier(.2,.8,.2,1); }
+.sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 4px 22px; }
+.sidebar-brand-row .brand-lockup { min-width: 0; flex: 1; padding: 4px 6px; }
+.sidebar-toggle {
+  width: 36px; height: 36px; flex: 0 0 auto; display: grid; place-items: center;
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  color: var(--color-muted); background: var(--color-field); cursor: pointer;
+}
+.sidebar-toggle:hover { border-color: var(--color-border-hover); color: var(--color-ink); background: #252525; }
+.sidebar-collapsed.app-shell { grid-template-columns: 76px minmax(0, 1fr); }
+.sidebar-collapsed .portal-sidebar { padding-inline: 10px; }
+.sidebar-collapsed .sidebar-brand-row { flex-direction: column; align-items: center; }
+.sidebar-collapsed .sidebar-brand-row { gap: 16px; padding: 4px 0 24px; }
+.sidebar-collapsed .sidebar-brand-row .brand-lockup { flex: 0 0 auto; padding: 4px 0; }
+.sidebar-collapsed .brand-copy,
+.sidebar-collapsed .nav-link > span,
+.sidebar-collapsed .account-info,
+.sidebar-collapsed .logout-btn > span { display: none; }
+.sidebar-collapsed .nav-link { justify-content: center; padding-inline: 0; }
+.sidebar-collapsed .account-row { flex-direction: column; gap: 5px; padding-inline: 0; }
+.sidebar-collapsed .logout-btn { display: grid; place-items: center; }
+
+.breadcrumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; color: var(--color-soft); font-size: 12px; }
+.breadcrumb-home, .breadcrumb-link { color: var(--color-muted); transition: color 150ms cubic-bezier(.2,.8,.2,1); }
+.breadcrumb-home:hover, .breadcrumb-link:hover { color: var(--color-ink); }
+.breadcrumb-step { display: inline-flex; align-items: center; gap: 8px; }
+.breadcrumb-current { color: var(--color-ink); font-weight: 600; }
+.session-description { margin: 8px 0 0; color: var(--color-muted); font-size: 13px; line-height: 1.55; white-space: pre-line; }
+.field-textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+
+/* Keep the unavailable booking action readable on the dark palette. */
+.book-next-disabled { border: 1px solid #bdbdbd; color: #fff; background: #303030; box-shadow: 0 0 0 1px #ffffff12, 0 5px 20px #ffffff12; font-weight: 750; }
+.book-next-disabled:hover { background: #3c3c3c; }
+
+.nav-link[aria-current="page"] {
+  color: var(--color-ink); background: #292929; outline: 1px solid #404040; font-weight: 650;
+}
+.nav-link[aria-current="page"] .nav-icon { color: #fff; }
+
+.login-layout { position: relative; isolation: isolate; overflow: hidden; background: #080808; }
+.login-layout::before {
+  content: ""; position: absolute; z-index: -1; inset: -30%; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 24% 32%, #ffffff19 0, transparent 34%),
+    radial-gradient(ellipse at 74% 68%, #aaaaaa18 0, transparent 38%),
+    radial-gradient(ellipse at 52% 8%, #66666612 0, transparent 42%);
+  filter: blur(32px); animation: login-gradient-drift 20s ease-in-out infinite alternate;
+}
+.login-layout::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 25%, #080808b8 100%);
+}
+.login-shell { position: relative; z-index: 1; }
+@keyframes login-gradient-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(2%, 1.5%, 0) scale(1.06); }
+}
+
+@media (max-width: 680px) {
+  .sidebar-toggle { display: none; }
+  .sidebar-collapsed.app-shell { display: block; }
+  .sidebar-collapsed .sidebar-brand-row { flex-direction: row; align-items: center; }
+  .sidebar-collapsed .sidebar-brand-row { gap: 4px; padding: 0; }
+  .sidebar-collapsed .sidebar-brand-row .brand-lockup { flex: 1; padding: 0 2px; }
+  .sidebar-collapsed .brand-copy,
+  .sidebar-collapsed .nav-link > span,
+  .sidebar-collapsed .logout-btn > span { display: initial; }
+  .sidebar-collapsed .nav-link { justify-content: flex-start; padding-inline: 10px; }
+}

@@ -1,10 +1,14 @@
 import './globals.css';
+import './ui-enhancements.css';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
+import { LogOut } from 'lucide-react';
 import { me } from '@/lib/auth';
 import { SideNav } from './side-nav';
+import { SidebarToggle } from './sidebar-toggle';
+import { Breadcrumbs } from './breadcrumbs';
 
 export const metadata = {
   title: "Sam's Classroom",
@@ -32,13 +36,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user ? (
           <div className="app-shell">
             <aside className="portal-sidebar">
-              <Link href="/sessions" className="brand-lockup" aria-label="Sam's Classroom home">
-                <span className="brand-mark" aria-hidden="true">S</span>
-                <span>
-                  <span className="brand-name">Sam's Classroom</span>
-                  <span className="brand-sub">Your learning space</span>
-                </span>
-              </Link>
+              <div className="sidebar-brand-row">
+                <Link href="/sessions" className="brand-lockup" aria-label="Sam's Classroom home">
+                  <span className="brand-mark" aria-hidden="true">S</span>
+                  <span className="brand-copy">
+                    <span className="brand-name">Sam's Classroom</span>
+                    <span className="brand-sub">Your learning space</span>
+                  </span>
+                </Link>
+                <SidebarToggle />
+              </div>
 
               <SideNav role={user.role} />
 
@@ -57,13 +64,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     redirect('/login');
                   }}
                 >
-                  <button className="logout-btn">Log out</button>
+                  <button className="logout-btn" title="Log out">
+                    <LogOut size={15} aria-hidden="true" />
+                    <span>Log out</span>
+                  </button>
                 </form>
               </div>
             </aside>
 
             <div className="portal-main">
-              <main className="page-container" id="main-content">{children}</main>
+              <main className="page-container" id="main-content">
+                <Breadcrumbs role={user.role} />
+                {children}
+              </main>
             </div>
           </div>
         ) : (

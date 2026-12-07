@@ -21,6 +21,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Student access overview in the admin Students page, with links to each assigned session.
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
 - Session fields: number, title, date, presentation URL, material URL, and a shared booking URL.
+- Optional session descriptions give students context about what each class covered.
 - The Basic Track shows one top-right "Book next session" CTA from the shared booking URL, not a link per session card.
 - Admin can add students, reset passwords, and delete students.
 - Server-side validation with friendly error messages.

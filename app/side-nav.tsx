@@ -14,7 +14,7 @@ export function SideNav({ role }: { role: 'admin' | 'student' }) {
   ].filter((l) => role === 'admin' || !l.admin);
 
   return (
-    <nav className="portal-nav" aria-label="Main navigation">
+    <nav id="portal-navigation" className="portal-nav" aria-label="Main navigation">
         {links.map((link) => {
           const active = pathname === link.href || pathname.startsWith(link.href + '/');
           return (
@@ -22,6 +22,8 @@ export function SideNav({ role }: { role: 'admin' | 'student' }) {
               key={link.href}
               href={link.href}
               className="nav-link"
+              aria-label={link.label}
+              title={link.label}
               aria-current={active ? 'page' : undefined}
             >
               <link.icon className="nav-icon" aria-hidden="true" strokeWidth={1.8} />

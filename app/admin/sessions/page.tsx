@@ -15,6 +15,7 @@ async function save(f: FormData) {
   const id = Number(f.get('id')) || 0;
   const n = Number(f.get('n'));
   const t = String(f.get('t') ?? '').trim();
+  const description = String(f.get('desc') ?? '').trim();
   const d = String(f.get('d') ?? '').trim();
   const p = cleanUrl(f.get('p'));
   const m = cleanUrl(f.get('m'));
@@ -23,6 +24,7 @@ async function save(f: FormData) {
   if (!Number.isInteger(n) || n < 1) fail('/admin/sessions', 'Session number must be a positive whole number.');
   if (!t) fail('/admin/sessions', 'Title is required.');
   if (t.length > 200) fail('/admin/sessions', 'Title must be 200 characters or fewer.');
+  if (description.length > 1000) fail('/admin/sessions', 'Description must be 1,000 characters or fewer.');
   if (!isIsoDate(d)) fail('/admin/sessions', 'Enter a valid session date.');
   if (p === false) fail('/admin/sessions', 'Presentation link must be a valid http(s) URL.');
   if (m === false) fail('/admin/sessions', 'Material link must be a valid http(s) URL.');
@@ -39,9 +41,9 @@ async function save(f: FormData) {
   let sid = id;
   try {
     if (id) {
-      await sql`update sessions set session_number=${n},title=${t},session_date=${d},presentation_url=${p},material_url=${m},booking_url=${b} where id=${id}`;
+      await sql`update sessions set session_number=${n},title=${t},description=${description},session_date=${d},presentation_url=${p},material_url=${m},booking_url=${b} where id=${id}`;
     } else {
-      const inserted = await sql`insert into sessions(session_number,title,session_date,presentation_url,material_url,booking_url) values (${n},${t},${d},${p},${m},${b}) returning id`;
+      const inserted = await sql`insert into sessions(session_number,title,description,session_date,presentation_url,material_url,booking_url) values (${n},${t},${description},${d},${p},${m},${b}) returning id`;
       sid = Number(inserted[0].id);
     }
     await sql`delete from session_access where session_id=${sid}`;
@@ -84,6 +86,11 @@ function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
       <label className="field-label form-grid-full">
         Title
         <input className="field-input" name="t" maxLength={200} defaultValue={s?.title} required />
+      </label>
+      <label className="field-label form-grid-full">
+        Session description (optional)
+        <span className="field-help">A short summary students will see on the session card.</span>
+        <textarea className="field-input field-textarea" name="desc" rows={3} maxLength={1000} defaultValue={s?.description ?? ''} />
       </label>
       <label className="field-label">
         Presentation link (optional)

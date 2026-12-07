@@ -10,7 +10,7 @@ export default async function BasicTrackPage() {
   if (user.role !== 'student') redirect('/sessions');
 
   const sessions = await sql`
-    select s.id,s.session_number,s.title,s.session_date,s.presentation_url,s.material_url
+    select s.id,s.session_number,s.title,s.description,s.session_date,s.presentation_url,s.material_url
     from sessions s
     join session_access a on a.session_id=s.id
     where a.user_id=${user.id}
