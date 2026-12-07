@@ -26,7 +26,10 @@ export function FormButton({
         if (!window.confirm(confirmation)) event.preventDefault();
       } : undefined}
     >
-      {pending ? pendingLabel : children}
+      <span className="btn-label-stack">
+        <span className="btn-label" data-visible={!pending} aria-hidden={pending}>{children}</span>
+        <span className="btn-label" data-visible={pending} aria-hidden={!pending}>{pendingLabel}</span>
+      </span>
     </button>
   );
 }
