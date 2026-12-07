@@ -272,18 +272,18 @@ Use `fail(path, message)` and `succeed(path, message)` from `lib/validate.ts` in
 ### One-time GitHub setup (done once)
 
 1. Done: repo created and pushed (`main`); CI passes on GitHub Actions.
-2. **Pending:** install the Vercel GitHub App on the `Geeky-Sam01` account with access to `student-sessions-portal` (<https://github.com/apps/vercel>), and make sure the Vercel account has GitHub connected (Vercel → Account Settings → Authentication). Then run `npx vercel@latest git connect https://github.com/Geeky-Sam01/student-sessions-portal --yes`, or use **Project → Settings → Git → Connect Git Repository**. `npx vercel git connect` currently fails with "Failed to connect ... to project" until the app is installed. The existing Neon database and env vars are kept; only the deploy trigger changes.
+2. Done: the Vercel GitHub App has access to `Geeky-Sam01/student-sessions-portal`, and the Vercel project is connected to that repository with `main` as its production branch.
 
 ## Deployment (Vercel + Neon)
 
-The project deploys directly from this folder — no GitHub repository required.
+Pushes to `main` automatically trigger a Vercel production deployment. Pull requests receive preview deployments. Manual deployment from this folder remains available with `npx vercel@latest --prod`.
 
 1. Log in: `npx vercel@latest login`.
 2. Link the project: `npx vercel@latest link --yes --project student-sessions-portal`.
 3. Add Neon Postgres from the Vercel Marketplace (it injects `DATABASE_URL`):
    `npx vercel@latest integration add neon --name student-sessions-db -e production -e preview --no-env-pull`.
 4. Add `AUTH_SECRET` (32+ random characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD` as Vercel environment variables.
-5. Deploy: `npx vercel@latest --prod`. The `vercel.json` build command (`node scripts/seed.mjs && next build`) creates the Neon tables and admin on first deploy. It is idempotent, so later deploys are safe.
+5. For manual deployments, run `npx vercel@latest --prod`. The `vercel.json` build command (`node scripts/seed.mjs && next build`) creates the Neon tables and admin on first deploy. It is idempotent, so later deploys are safe.
 6. Verify with `npm run smoke -- https://YOUR-DEPLOYMENT-URL.vercel.app` (set `ADMIN_PASSWORD` in the shell first).
 7. Change the admin password before real use. There is no in-app admin password-change screen; re-run the seed with a new `ADMIN_PASSWORD`, or update the hash manually.
 
