@@ -93,15 +93,14 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 
 ```text
 users(id, username unique, name, password_hash, role)
-sessions(id, session_number unique, title, description, session_date, presentation_url, material_url, booking_url)
-portal_settings(id=1, booking_url)
+sessions(id, session_number unique, title, description, session_date, presentation_url, material_url)
 session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, user_id))
 login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, updated_at)
 ```
 
 - `role` is `admin` or `student` (default).
 - `session_date` is ISO `YYYY-MM-DD`; SQLite stores text, Postgres stores `date`.
-- `portal_settings.booking_url` is the single shared booking link for all students. The Basic Track button opens it in a Cal.com embedded modal. Existing `sessions.booking_url` values are retained as a migration/fallback source and are not scoped to any student's assignments.
+- The Basic Track always offers the same Cal.com embed (`samannway-sil-ai-learning-session/90min`) to every student. Booking is not configured per session or through an admin setting.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
 - `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.

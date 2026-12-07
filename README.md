@@ -22,9 +22,9 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Persistent login throttling: repeated attempts for a username/IP pair trigger a 15-minute cooldown; an IP is also cooled down after 30 failed logins.
 - Student access overview in the admin Students page, with links to each assigned session.
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
-- Session fields: number, title, date, presentation URL, material URL, and a shared booking URL.
+- Session fields: number, title, date, presentation URL, and material URL.
 - Optional session descriptions give students context about what each class covered.
-- The Basic Track shows one top-right "Book next session" CTA from a site-wide booking URL. Clicking it opens the Cal.com booking flow in an embedded modal, not a link per session card.
+- The Basic Track always shows one top-right "Book next session" button. Clicking it opens the shared Cal.com event in an embedded modal; booking links are not managed per session or by admins.
 - Admin can add students, reset passwords, and delete students.
 - Server-side validation with friendly error messages.
 - Custom error and 404 pages.
@@ -181,11 +181,11 @@ data/                     Local SQLite database (gitignored)
 | `session_date` | text in SQLite / `date` in Postgres | Always passed as `YYYY-MM-DD`; display with `fmtDate()` |
 | `presentation_url` | text, nullable | http(s) only |
 | `material_url` | text, nullable | http(s) only |
-| `booking_url` | text, nullable | Legacy per-session http(s) link; used to seed the site-wide setting for existing databases. |
+| `booking_url` | Legacy column | Retained in existing databases only; ignored by the app and no longer created for new databases. |
 
-### `portal_settings`
+### Cal.com booking
 
-Singleton settings row (`id = 1`) containing the site-wide `booking_url`. Admins update it at the top of **Manage sessions**; it appears for every student as “Book next session” and opens Cal.com in an embedded modal. Existing per-session booking URLs are copied into this setting the first time the seed runs after the migration. When no shared setting has been saved, the app falls back to the first non-empty session booking URL.
+The Basic Track button opens the shared `samannway-sil-ai-learning-session/90min` event in Cal.com's embedded modal. It is not tied to a student, session assignment, or admin setting. Older `booking_url` values and `portal_settings` rows are ignored.
 
 ### `session_access`
 

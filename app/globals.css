@@ -158,12 +158,11 @@ p { text-wrap: pretty; }
   position: relative; isolation: isolate; overflow: hidden; min-height: 46px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 17px;
   border: 1px solid #fff; border-radius: 9px; color: #090909; background: #fff;
-  font-size: 12px; font-weight: 750; box-shadow: 0 4px 18px #ffffff16;
+    font-size: 12px; font-weight: 750; cursor: pointer; box-shadow: 0 4px 18px #ffffff16;
   transition: transform 160ms var(--ease), background 160ms var(--ease);
 }
 .book-next-button > span, .book-next-button > svg { position: relative; z-index: 1; }
 @media (hover:hover) and (pointer:fine) { .book-next-button:hover { background: #e8e8e8; transform: translateY(-1px); } }
-.book-next-disabled { border-color: #555; color: #999; background: #242424; box-shadow: none; cursor: not-allowed; }
 
 .table-panel { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }

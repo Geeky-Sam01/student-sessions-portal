@@ -24,13 +24,13 @@ db.prepare(`
 const user = db.prepare(`select id from users where username=?`).get('access-check-student');
 
 const saveSession = db.prepare(`
-  insert into sessions(session_number,title,session_date,presentation_url,material_url,booking_url)
-  values (?,?,?,?,?,?)
+  insert into sessions(session_number,title,session_date,presentation_url,material_url)
+  values (?,?,?,?,?)
   on conflict(session_number) do update set title=excluded.title,session_date=excluded.session_date,
-    presentation_url=excluded.presentation_url,material_url=excluded.material_url,booking_url=excluded.booking_url
+    presentation_url=excluded.presentation_url,material_url=excluded.material_url
 `);
-saveSession.run(9901, 'Assigned access check session', '2026-12-07', 'https://example.com/access-check-presentation', 'https://example.com/access-check-material', null);
-saveSession.run(9902, 'Unassigned access check session', '2026-12-08', 'https://example.com/unassigned-presentation', 'https://example.com/unassigned-material', 'https://example.com/access-check-booking');
+saveSession.run(9901, 'Assigned access check session', '2026-12-07', 'https://example.com/access-check-presentation', 'https://example.com/access-check-material');
+saveSession.run(9902, 'Unassigned access check session', '2026-12-08', 'https://example.com/unassigned-presentation', 'https://example.com/unassigned-material');
 const assigned = db.prepare(`select id from sessions where session_number=?`).get(9901);
 const unassigned = db.prepare(`select id from sessions where session_number=?`).get(9902);
 db.prepare(`delete from session_access where user_id=? and session_id in (?,?)`).run(user.id, assigned.id, unassigned.id);
