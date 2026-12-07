@@ -16,11 +16,5 @@ export default async function BasicTrackPage() {
     where a.user_id=${user.id}
     order by s.session_number
   `;
-  const setting = await sql`select id,booking_url from portal_settings where id=1`;
-  const legacyBooking = setting.length
-    ? null
-    : (await sql`select booking_url from sessions where booking_url is not null and trim(booking_url) <> '' order by session_number limit 1`)[0]?.booking_url;
-  const bookingUrl = setting.length ? setting[0].booking_url : legacyBooking;
-
-  return <SessionListView sessions={sessions} audience="student" bookingUrl={bookingUrl} />;
+  return <SessionListView sessions={sessions} audience="student" />;
 }

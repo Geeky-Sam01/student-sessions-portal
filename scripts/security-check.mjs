@@ -53,7 +53,7 @@ try {
     const html = await basic.text();
     check('student sees only assigned sessions', basic.status === 200 && html.includes('Assigned access check session') && !html.includes('Unassigned access check session'));
     check('assigned presentation and material links render', html.includes('https://example.com/access-check-presentation') && html.includes('https://example.com/access-check-material'));
-    check('shared booking CTA is separate from session cards', html.includes('Book next session') && html.includes('https://example.com/access-check-booking') && !html.includes('Book appointment') && html.includes('student-session-card'));
+    check('shared Cal.com embed is always available', html.includes('Book next session') && html.includes('data-cal-link="samannway-sil-ai-learning-session/90min"') && !html.includes('Book appointment') && html.includes('student-session-card'));
 
     for (const path of ['/admin/sessions', '/admin/students']) {
       const response = await fetch(`${base}${path}`, { headers: { cookie }, redirect: 'manual' });

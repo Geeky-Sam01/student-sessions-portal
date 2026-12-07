@@ -50,7 +50,6 @@
 .field-textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 
 /* Keep the unavailable booking action readable on the dark palette. */
-.book-next-disabled { border: 1px solid #bdbdbd; color: #fff; background: #303030; box-shadow: 0 0 0 1px #ffffff12, 0 5px 20px #ffffff12; font-weight: 750; }
 
 .nav-link[aria-current="page"] {
   color: var(--color-ink); background: #292929; outline: 1px solid #404040; font-weight: 650;

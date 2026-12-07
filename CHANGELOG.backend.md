@@ -9,6 +9,15 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+
+## 2026-12-07 - Remove booking URL configuration
+
+### Changed
+- Removed shared and per-session booking URLs from admin forms and session mutations. The app no longer creates booking columns or the portal_settings table for new databases; existing data is left unused.
+- Updated CI fixtures and checks for the fixed Cal.com event used by every student.
+
+> Basic Track embed and admin UI changes are logged in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
+
 ## 2026-12-07 - Shared Cal.com booking and invite username
 
 ### Changed

@@ -9,6 +9,14 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-07 - Always available shared Cal.com embed
+
+### Changed
+- The Basic Track now always opens the shared Cal.com event from the booking button; it no longer shows a disabled cursor when a database booking URL is absent.
+- Removed shared and per-session booking URL controls and booking links from Manage sessions.
+
+> Schema and fixture changes are logged in [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+
 ## 2026-12-07 - Cal.com booking modal and invite username copy
 
 ### Changed

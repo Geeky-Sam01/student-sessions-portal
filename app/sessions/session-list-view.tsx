@@ -9,11 +9,9 @@ type Audience = 'admin' | 'student';
 export function SessionListView({
   sessions,
   audience,
-  bookingUrl,
 }: {
   sessions: any[];
   audience: Audience;
-  bookingUrl?: string;
 }) {
   const isStudent = audience === 'student';
   const today = new Date().toISOString().slice(0, 10);
@@ -41,15 +39,7 @@ export function SessionListView({
             {isStudent ? 'Your sessions and the materials shared for each one.' : 'Browse the class schedule and shared resources.'}
           </p>
         </div>
-        {isStudent && (
-          bookingUrl ? (
-            <CalBookingButton bookingUrl={bookingUrl} />
-          ) : (
-            <span className="book-next-button book-next-disabled" aria-disabled="true" title="Your instructor has not added a booking link yet.">
-              Book next session
-            </span>
-          )
-        )}
+        {isStudent && <CalBookingButton />}
       </header>
 
       {sessions.length === 0 ? (
@@ -61,11 +51,9 @@ export function SessionListView({
       ) : (
         <SessionGrid>
           {orderedSessions.map((session) => {
-            const links: { label: string; url: string; icon: typeof FileText; accent?: boolean }[] = [];
+            const links: { label: string; url: string; icon: typeof FileText }[] = [];
             if (session.presentation_url) links.push({ label: 'Presentation', url: session.presentation_url, icon: Video });
             if (session.material_url) links.push({ label: isStudent ? 'Materials' : 'Material', url: session.material_url, icon: FileText });
-            if (!isStudent && session.booking_url) links.push({ label: 'Book appointment', url: session.booking_url, icon: Calendar, accent: true });
-
             return (
               <article key={session.id} className={`card session-card${isStudent ? ' student-session-card' : ''}${session.id === nextSessionId ? ' session-card-next' : ''}`}>
                 <div>
@@ -88,7 +76,7 @@ export function SessionListView({
                 {links.length > 0 && (
                   <div className={`session-links${isStudent ? ' student-session-links' : ''}`}>
                     {links.map((link) => (
-                      <a key={link.label} className={`resource-link${link.accent ? ' resource-link-accent' : ''}`} href={link.url} target="_blank" rel="noreferrer" aria-label={isStudent ? `${link.label}; opens in a new tab` : undefined}>
+                      <a key={link.label} className="resource-link" href={link.url} target="_blank" rel="noreferrer" aria-label={isStudent ? `${link.label}; opens in a new tab` : undefined}>
                         <link.icon size={14} strokeWidth={1.8} aria-hidden="true" />
                         {link.label}
                         {isStudent && <ArrowUpRight className="resource-link-external" size={14} strokeWidth={1.8} aria-hidden="true" />}

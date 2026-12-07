@@ -19,7 +19,6 @@ async function save(f: FormData) {
   const d = String(f.get('d') ?? '').trim();
   const p = cleanUrl(f.get('p'));
   const m = cleanUrl(f.get('m'));
-  const b = cleanUrl(f.get('b'));
 
   if (!Number.isInteger(n) || n < 1) fail('/admin/sessions', 'Session number must be a positive whole number.');
   if (!t) fail('/admin/sessions', 'Title is required.');
@@ -28,7 +27,6 @@ async function save(f: FormData) {
   if (!isIsoDate(d)) fail('/admin/sessions', 'Enter a valid session date.');
   if (p === false) fail('/admin/sessions', 'Presentation link must be a valid http(s) URL.');
   if (m === false) fail('/admin/sessions', 'Material link must be a valid http(s) URL.');
-  if (b === false) fail('/admin/sessions', 'Booking link must be a valid http(s) URL.');
 
   if (id) {
     const exists = await sql`select id from sessions where id=${id}`;
@@ -41,9 +39,9 @@ async function save(f: FormData) {
   let sid = id;
   try {
     if (id) {
-      await sql`update sessions set session_number=${n},title=${t},description=${description},session_date=${d},presentation_url=${p},material_url=${m},booking_url=${b} where id=${id}`;
+      await sql`update sessions set session_number=${n},title=${t},description=${description},session_date=${d},presentation_url=${p},material_url=${m} where id=${id}`;
     } else {
-      const inserted = await sql`insert into sessions(session_number,title,description,session_date,presentation_url,material_url,booking_url) values (${n},${t},${description},${d},${p},${m},${b}) returning id`;
+      const inserted = await sql`insert into sessions(session_number,title,description,session_date,presentation_url,material_url) values (${n},${t},${description},${d},${p},${m}) returning id`;
       sid = Number(inserted[0].id);
     }
     await sql`delete from session_access where session_id=${sid}`;
@@ -69,19 +67,6 @@ async function del(f: FormData) {
   await sql`delete from sessions where id=${id}`;
   revalidatePath('/admin/sessions');
   succeed('/admin/sessions', 'Session deleted.');
-}
-
-async function saveSharedBooking(f: FormData) {
-  'use server';
-  await need(true);
-
-  const url = cleanUrl(f.get('url'));
-  if (url === false) fail('/admin/sessions', 'Shared booking link must be a valid http(s) URL.');
-
-  await sql`insert into portal_settings(id,booking_url) values (1,${url}) on conflict (id) do update set booking_url=excluded.booking_url`;
-  revalidatePath('/admin/sessions');
-  revalidatePath('/sessions/basic');
-  succeed('/admin/sessions', url ? 'Shared booking link saved.' : 'Shared booking link cleared.');
 }
 
 function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
@@ -113,11 +98,6 @@ function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
         Material link (optional)
         <input className="field-input" name="m" type="url" defaultValue={s?.material_url ?? ''} />
       </label>
-      <label className="field-label">
-        Legacy per-session booking URL (optional)
-        <span className="field-help">The shared booking URL takes priority for all students.</span>
-        <input className="field-input" name="b" type="url" defaultValue={s?.booking_url ?? ''} />
-      </label>
       <StudentAccessPicker students={st} selectedIds={on} />
       <div className="form-grid-full">
         <FormButton pendingLabel="Saving…">{s ? 'Save session' : 'Add session'}</FormButton>
@@ -137,16 +117,11 @@ export default async function ManageSessionsPage({
   const editId = Number(sp.edit) || 0;
 
   const st = await sql`select id,name from users where role='student' order by name`;
-  const ss: any[] = (await sql`select * from sessions order by session_number`).map((s) => ({
+  const ss: any[] = (await sql`select id,session_number,title,description,session_date,presentation_url,material_url from sessions order by session_number`).map((s) => ({
     ...s,
     iso: isoDate(s.session_date),
   }));
   const ac = await sql`select session_id,user_id from session_access`;
-  const bookingSetting = await sql`select id,booking_url from portal_settings where id=1`;
-  const sharedBookingUrl = bookingSetting.length
-    ? bookingSetting[0].booking_url ?? ''
-    : ss.find((session) => session.booking_url)?.booking_url ?? '';
-
   const editing = editId ? ss.find((s) => Number(s.id) === editId) : undefined;
   const studentName = new Map(st.map((x) => [Number(x.id), String(x.name)]));
   const namesBySession = new Map<number, string[]>();
@@ -170,24 +145,6 @@ export default async function ManageSessionsPage({
       <div className="space-y-4">
       {err && <p role="alert" className="alert-error">{err}</p>}
       {ok && <p role="status" className="alert-success">{ok}</p>}
-
-      <section className="editor-panel">
-        <div className="editor-body">
-          <form action={saveSharedBooking} className="form-grid">
-            <div className="form-grid-full">
-              <h2 className="font-semibold">Shared booking link</h2>
-              <p className="page-subtitle">This single link appears for every student as “Book next session”.</p>
-            </div>
-            <label className="field-label form-grid-full">
-              Cal.com booking URL
-              <input className="field-input" name="url" type="url" defaultValue={sharedBookingUrl} placeholder="https://cal.com/…" />
-            </label>
-            <div className="form-grid-full">
-              <FormButton pendingLabel="Saving…">Save shared booking link</FormButton>
-            </div>
-          </form>
-        </div>
-      </section>
 
       {editing && (
         <section id="edit-session" className="editor-panel p-4 animate-in">
@@ -230,7 +187,7 @@ export default async function ManageSessionsPage({
           <tbody>
             {ss.map((s) => {
               const names = namesBySession.get(Number(s.id)) ?? [];
-              const noLinks = !s.presentation_url && !s.material_url && !s.booking_url;
+              const noLinks = !s.presentation_url && !s.material_url;
               return (
                 <tr key={s.id}>
                   <td data-label="#" className="muted tabular-nums">{s.session_number}</td>
@@ -246,11 +203,6 @@ export default async function ManageSessionsPage({
                       {s.material_url && (
                         <a className="text-link" href={s.material_url} target="_blank" rel="noreferrer">
                           Material
-                        </a>
-                      )}
-                      {s.booking_url && (
-                        <a className="text-link" href={s.booking_url} target="_blank" rel="noreferrer">
-                          Booking
                         </a>
                       )}
                       {noLinks && <span className="session-status session-status-missing">No links</span>}
