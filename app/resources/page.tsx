@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function ResourcesPage() {
   const user = await need();
   if (user.role === 'student' && !studentAccessIsActive(user.access_until)) return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} />;
-  const resources = await sql`select id,title,category,description,url,blob_path from resources order by title`;
+  const resources = await sql`select id,title,category,description,url,blob_path,sort_order from resources order by sort_order,id`;
 
   return (
     <div>
@@ -25,6 +25,7 @@ export default async function ResourcesPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th scope="col">#</th>
               <th scope="col">Resource</th>
               <th scope="col">Type</th>
               <th scope="col">Description</th>
@@ -36,6 +37,7 @@ export default async function ResourcesPage() {
               const url = cleanUrl(resource.url);
               return (
                 <tr key={resource.id}>
+                  <td data-label="#" className="muted tabular-nums">{resources.indexOf(resource) + 1}</td>
                   <td data-label="Resource" className="font-medium wrap-anywhere">{resource.title}</td>
                   <td data-label="Type" className="muted">{resource.category || '—'}</td>
                   <td data-label="Description" className="muted min-w-40">{resource.description || '—'}</td>
