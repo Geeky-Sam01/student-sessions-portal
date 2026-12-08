@@ -27,7 +27,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Typecheck | ✅ Passing | `npm run typecheck`. |
 | Smoke test | ✅ Passing | `npm run smoke`: 7/7 read-only checks. |
 | Neon/Postgres path | ⚠️ Deploy smoke pending | Production Neon is reachable; exact demo audit found no demo student/session. |
-| Vercel deployment | Live | Manual production deploy via Vercel CLI; auto-deploy still needs Git connection. |
+| Vercel deployment | Live | GitHub-connected; production deploys automatically from `main`. |
 | Automated security integration checks | ✅ Passing | CI checks student isolation, admin gates, resource links, and login throttling on disposable SQLite. |
 | Rate limiting / token revocation | ⚠️ Partial | Login cooldowns implemented; password-change JWT revocation remains open. |
 
@@ -48,7 +48,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 - [x] Login throttling + CI security checks
 - [x] Production demo-data audit (no demo records present)
 - [ ] Neon smoke after deployment of these changes
-- [x] Vercel deployment (manual; Git auto-deploy connection pending)
+- [x] Vercel production auto-deployment from GitHub `main`
 - [ ] Broader CRUD mutation test suite
 - [ ] JWT revocation on password change
 

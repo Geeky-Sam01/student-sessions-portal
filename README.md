@@ -274,7 +274,7 @@ Use `fail(path, message)` and `succeed(path, message)` from `lib/validate.ts` in
 ## Continuous integration / continuous deployment
 
 - **CI**: `.github/workflows/ci.yml` runs on every push and pull request to `main`: installs dependencies, typechecks, seeds a throwaway SQLite database, builds, starts the dev server, and runs the smoke test. Fails the check on any error.
-- **CD**: once the Vercel project is connected to the GitHub repository (see below), every push to `main` deploys to production automatically and pull requests get preview deployments. **Until that connection is made, deploys are manual:** `npx vercel@latest --prod`.
+- **CD**: the Vercel project is connected to the GitHub repository. Merging to `main` deploys production automatically and pull requests get preview deployments. All production changes must follow local `dev` → GitHub `dev` → pull request with passing CI → `main`. Keep the local checkout synced with `origin/dev`. Never deploy production manually with the Vercel CLI; restore the Git connection if automatic deployment stops working.
 - Repository: <https://github.com/Geeky-Sam01/student-sessions-portal> (private).
 - CI uses a disposable SQLite database (`.env.local` created in the workflow), so it does not touch Neon and needs no secrets.
 
@@ -285,14 +285,14 @@ Use `fail(path, message)` and `succeed(path, message)` from `lib/validate.ts` in
 
 ## Deployment (Vercel + Neon)
 
-Pushes to `main` automatically trigger a Vercel production deployment. Pull requests receive preview deployments. Manual deployment from this folder remains available with `npx vercel@latest --prod`.
+Merging changes to `main` automatically triggers a Vercel production deployment. Pull requests receive preview deployments. Follow local `dev` → GitHub `dev` → pull request with passing CI → `main`, and keep the local checkout synced with `origin/dev`. Never use a manual production deploy or `vercel --prod`.
 
 1. Log in: `npx vercel@latest login`.
 2. Link the project: `npx vercel@latest link --yes --project student-sessions-portal`.
 3. Add Neon Postgres from the Vercel Marketplace (it injects `DATABASE_URL`):
    `npx vercel@latest integration add neon --name student-sessions-db -e production -e preview --no-env-pull`.
 4. Add `AUTH_SECRET` (32+ random characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD` as Vercel environment variables.
-5. For manual deployments, run `npx vercel@latest --prod`. The `vercel.json` build command (`node scripts/seed.mjs && next build`) creates the Neon tables and admin on first deploy. It is idempotent, so later deploys are safe.
+5. The `vercel.json` build command (`node scripts/seed.mjs && next build`) creates the Neon tables and admin on first deploy. It is idempotent, so later Git-triggered deploys are safe.
 6. Verify with `npm run smoke -- https://YOUR-DEPLOYMENT-URL.vercel.app` (set `ADMIN_PASSWORD` in the shell first).
 7. Change the admin password before real use. There is no in-app admin password-change screen; re-run the seed with a new `ADMIN_PASSWORD`, or update the hash manually.
 
