@@ -17,10 +17,14 @@ const db = new sqlite.DatabaseSync(file);
 db.exec('PRAGMA foreign_keys = ON');
 db.exec('delete from login_rate_limits');
 const passwordHash = await bcrypt.hash('ci-student-password', 4);
+const onboardedAt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date());
 db.prepare(`
-  insert into users(username,name,password_hash,role) values (?,?,?,'student')
-  on conflict(username) do update set name=excluded.name,password_hash=excluded.password_hash,role='student'
-`).run('access-check-student', 'Access Check Student', passwordHash);
+  insert into users(username,name,password_hash,role,onboarded_at,access_until) values (?,?,?,'student',?,'2099-12-31')
+  on conflict(username) do update set name=excluded.name,password_hash=excluded.password_hash,role='student',
+    onboarded_at=excluded.onboarded_at,access_until=excluded.access_until
+`).run('access-check-student', 'Access Check Student', passwordHash, onboardedAt);
 const user = db.prepare(`select id from users where username=?`).get('access-check-student');
 
 const saveSession = db.prepare(`

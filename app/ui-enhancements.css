@@ -90,6 +90,7 @@
 
 /* Keep color and opacity feedback while removing movement. */
 @media (prefers-reduced-motion: reduce) {
+  .card::after, .track-card::after { animation: none !important; }
   .animate-in,
   .login-layout::before { animation: none; }
 
@@ -127,9 +128,10 @@
   .navigation-progress.is-active > span { width: 30%; transform: translateX(0); }
 
   .card:hover,
+  .track-card:hover,
+  .track-card:focus-visible,
   .track-card-available:hover,
   .book-next-button:hover,
-  .track-card-available:hover .track-arrow,
   .btn-primary:active,
   .btn-secondary:active,
   .btn-danger:active,
