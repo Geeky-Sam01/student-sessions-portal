@@ -1,4 +1,4 @@
-﻿# Front-end changelog
+# Front-end changelog
 
 Dated record of UI work on the Student Sessions Portal: layout, styling, motion, components,
 navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
@@ -8,6 +8,13 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
   [`CHANGELOG.backend.md`](CHANGELOG.backend.md)
 
 Sections that touched both areas are filed under the one that dominated the change.
+
+## 2026-12-08 — Card contrast and hover polish
+
+### Changed
+- Improved session and track card separation from the dark page with a clearer resting shadow and slightly brighter card surfaces.
+- Replaced bright border changes on hover and the “Next up” card with a restrained shimmer sweep and lift shadow; keyboard focus on interactive cards receives the same treatment.
+- Kept the reduced-motion experience static.
 
 ## 2026-12-07 - Always available shared Cal.com embed
 

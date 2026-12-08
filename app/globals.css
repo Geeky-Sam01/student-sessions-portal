@@ -108,8 +108,29 @@ p { text-wrap: pretty; }
 .alert-error { border-color: #74373d; color: var(--color-danger); background: var(--color-danger-muted); }
 .alert-success { border-color: #245a43; color: var(--color-success); background: var(--color-success-muted); }
 
-.card { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease), transform 180ms var(--ease); }
-@media (hover:hover) and (pointer:fine) { .card:hover { border-color: var(--color-border-hover); box-shadow: 0 8px 24px #0002; transform: translateY(-1px); } }
+.card, .track-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  border: 1px solid var(--color-border); border-radius: var(--radius); background: #191919;
+  box-shadow: 0 8px 24px #0006, 0 1px 2px #ffffff08;
+  transition: box-shadow 180ms var(--ease), transform 180ms var(--ease), background 180ms var(--ease);
+}
+.card::after, .track-card::after {
+  content: ""; position: absolute; z-index: 0; top: -35%; bottom: -35%; left: -60%; width: 42%;
+  pointer-events: none; opacity: 0;
+  background: linear-gradient(105deg, transparent 8%, #ffffff08 42%, #ffffff18 50%, #ffffff08 58%, transparent 92%);
+  transform: translateX(0) skewX(-14deg);
+}
+.card > *, .track-card > * { position: relative; z-index: 1; }
+@media (hover:hover) and (pointer:fine) {
+  .card:hover, .card:focus-within, .track-card:hover, .track-card:focus-visible {
+    box-shadow: 0 16px 36px #000a, 0 3px 10px #0008;
+    transform: translateY(-3px);
+  }
+  .card:hover::after, .card:focus-within::after, .track-card:hover::after, .track-card:focus-visible::after {
+    opacity: 1; animation: card-shimmer-sweep 760ms cubic-bezier(.2,.8,.2,1) both;
+  }
+}
+@keyframes card-shimmer-sweep { to { transform: translateX(430%) skewX(-14deg); } }
 .session-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 14px; }
 .session-card { min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 20px; }
 .session-number { margin: 0; color: var(--color-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -131,20 +152,13 @@ p { text-wrap: pretty; }
 .eyebrow, .track-kicker { color: var(--color-muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .eyebrow { margin: 0 0 8px; }
 .track-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.track-card {
-  min-height: 210px; position: relative; display: flex; align-items: flex-start; gap: 16px; padding: 24px;
-  border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card);
-}
-.track-card-available { transition: border-color 180ms var(--ease), transform 180ms var(--ease), background 180ms var(--ease); }
-@media (hover:hover) and (pointer:fine) {
-  .track-card-available:hover { border-color: #777; background: #1d1d1d; transform: translateY(-2px); }
-}
+.track-card { min-height: 210px; display: flex; align-items: flex-start; gap: 16px; padding: 24px; }
+.track-card-available { background: #1a1a1a; }
 .track-icon { width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--color-border-hover); border-radius: 11px; color: var(--color-ink); background: #222; }
 .track-copy { display: grid; gap: 8px; padding: 2px 24px 0 0; }
 .track-title { color: var(--color-ink); font-size: 21px; font-weight: 680; letter-spacing: -.03em; }
 .track-description { max-width: 34ch; color: var(--color-muted); font-size: 13px; }
 .track-arrow { position: absolute; right: 22px; bottom: 22px; color: var(--color-muted); transition: transform 180ms var(--ease); }
-@media (hover:hover) and (pointer:fine) { .track-card-available:hover .track-arrow { transform: translateX(3px); } }
 .track-card-upcoming { border-style: dashed; background: #101010; }
 .track-card-upcoming .track-icon, .track-card-upcoming .track-title { color: #aaa; }
 .track-card-upcoming .track-description { color: #858585; }
@@ -230,7 +244,7 @@ p { text-wrap: pretty; }
 
 .student-session-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .student-session-meta .session-date { margin: 0; }
-.session-card-next { border-color: #777; }
+.session-card-next { background: #1a1a1a; }
 .session-status { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border: 1px solid var(--color-border-hover); border-radius: 999px; color: var(--color-muted); font-size: 11px; font-weight: 600; }
 .session-status-next { border-color: #777; color: var(--color-ink); background: #292929; }
 .session-status-missing { color: var(--color-muted); font-size: 11px; }
