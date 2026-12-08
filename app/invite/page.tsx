@@ -22,8 +22,8 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
   return <section className="login-shell animate-in" aria-labelledby="invite-title">
     <div className="login-form-side">
       <form action={setPassword} className="login-form">
-        <h1 id="invite-title">Set your password</h1>
-        <p className="login-form-intro">Choose a password to activate your Sam&apos;s Classroom account.</p>
+        <h1 id="invite-title">Welcome to Sam&apos;s Classroom</h1>
+        <p className="login-form-intro">Set your password to activate your account.</p>
         {error === 'expired' && <p role="alert" className="alert-error">This invite link is invalid, expired, or already used. Ask your administrator for a new link.</p>}
         {error === 'short' && <p role="alert" className="alert-error">Use at least 8 characters for your password.</p>}
         {!token ? <p role="alert" className="alert-error">This invite link is missing its token.</p> : !username ? <p role="alert" className="alert-error">This invite link is invalid, expired, or already used. Ask your administrator to reset your password.</p> : <>

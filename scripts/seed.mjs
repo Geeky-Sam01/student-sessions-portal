@@ -25,7 +25,8 @@ if (isPostgres) {
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
-  await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint)`);
+  await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint, revoked_at bigint)`);
+  try { await sql.query(`alter table password_setup_tokens add column revoked_at bigint`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
   await sql.query(`update users set onboarded_at=$1 where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [today]);
@@ -35,6 +36,8 @@ if (isPostgres) {
   );
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
   await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
+  await sql.query(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
+  await sql.query(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`);
   try { await sql.query(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { await sql.query(`alter table resources add column file_type text`); } catch { /* already exists */ }
   try { await sql.query(`alter table resources add column sort_order integer not null default 0`); } catch { /* already exists */ }
@@ -70,7 +73,8 @@ if (isPostgres) {
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
   try { db.exec(`alter table users add column token_version integer not null default 0`); } catch { /* already exists */ }
-  db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer)`);
+  db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer, revoked_at integer)`);
+  try { db.exec(`alter table password_setup_tokens add column revoked_at integer`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column access_until text`); } catch { /* already exists */ }
   db.prepare(`update users set onboarded_at=? where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(today);
@@ -80,6 +84,8 @@ if (isPostgres) {
   );
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
   db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
+  db.exec(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
+  db.prepare(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`).run();
   try { db.exec(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { db.exec(`alter table resources add column file_type text`); } catch { /* already exists */ }
   try { db.exec(`alter table resources add column sort_order integer not null default 0`); } catch { /* already exists */ }

@@ -16,12 +16,14 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 
 ## Features
 
-- Username/password login with bcrypt hashes and a 7-day JWT session cookie.
+- Username/password login with bcrypt hashes and either a 30-day remembered session or a 12-hour browser-session token. Password changes invalidate existing sessions through a per-user token version.
 - Admin-only management pages for students and sessions.
 - Per-session access list: students see only sessions assigned to them.
 - Persistent login throttling: repeated attempts for a username/IP pair trigger a 15-minute cooldown; an IP is also cooled down after 30 failed logins.
 - Student access overview in the admin Students page, with links to each assigned session.
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
+- Shared Resources page for links and uploaded PNG/SVG files, with in-app image previews and admin-controlled ordering.
+- Student access lasts 45 days from invite acceptance; admins can add 90 days after confirming renewal payment.
 - Session fields: number, title, date, presentation URL, and material URL.
 - Optional session descriptions give students context about what each class covered.
 - The Basic Track always shows one top-right "Book next session" button. Clicking it opens the shared Cal.com event in an embedded modal; booking links are not managed per session or by admins.
@@ -121,10 +123,16 @@ The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm
 | `/invite` | Public | One-time password setup link for invited students. |
 | `/sessions` | Any logged-in user | Admin sees all sessions; students see the Basic/Advance track chooser. |
 | `/sessions/basic` | Student | Shows only sessions assigned to the student, with presentation/material links. |
+| `/resources` | Logged-in user | Browse shared links and uploaded resources; students need active access. |
+| `/resources/[id]` | Logged-in user | Preview an uploaded image; students need active access. |
+| `/api/resources/[id]/file` | Logged-in user | Serve an uploaded resource file; students need active access. |
 | `/admin/sessions` | Admin | Create/edit/delete sessions and choose which students can see them. |
 | `/admin/students` | Admin | Create student invites, change passwords, delete students. |
+| `/admin/materials` | Admin | Add, edit, reorder, and delete shared links and uploaded image resources. |
+| `/api/admin/resources/upload-token` | Admin | Request an upload token for a resource image. |
+| `/api/admin/resources/save-file` | Admin | Save uploaded file metadata after upload. |
 
-There are no REST API routes. All mutations are Next.js **server actions** colocated with their pages.
+Most mutations use Next.js **server actions** colocated with their pages. Small route handlers support protected resource file delivery and the admin upload flow.
 
 ## Project structure
 
@@ -137,8 +145,11 @@ app/
   not-found.tsx           Custom 404
   login/page.tsx          Login form + authenticate action
   sessions/page.tsx       Role-aware session list
+  resources/               Shared resource list, protected image preview and file delivery
+  admin/materials/         Shared resource management and upload UI
   admin/sessions/page.tsx Session CRUD + per-student access checkboxes
   admin/students/page.tsx Student CRUD + password reset
+  api/                     Protected resource delivery and upload route handlers
 
 lib/
   db.ts                   Dual-dialect `sql` tagged-template adapter
@@ -201,14 +212,14 @@ Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite a
 
 1. `/login` posts to a server action. It looks up the username, compares the password with bcrypt, and on success calls `login(id, remember)`.
 2. Before bcrypt, login checks and increments an HMAC-keyed username/IP bucket. Six attempts in a 15-minute window trigger a 15-minute cooldown. Thirty failed attempts from one known client IP also trigger a cooldown. Vercel supplies the client IP in `x-forwarded-for` and overwrites that header to prevent spoofing; local requests without a trusted IP still get the per-username cooldown. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
-3. `login()` signs an HS256 JWT containing `{ id }` and sets it in the `s` cookie. Remember me is checked by default and keeps the browser signed in for 30 days; unchecked logins use a browser-session cookie and a 12-hour token:
+3. `login()` signs an HS256 JWT containing the user ID and current token version, then sets it in the `s` cookie. Remember me is checked by default and keeps the browser signed in for 30 days; unchecked logins use a browser-session cookie and a 12-hour token:
    - `httpOnly: true`
    - `sameSite: 'lax'`
    - `secure: true` in production
    - `path: '/'`
 4. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
 5. Pages call `me()` or `need()`:
-   - `me()` re-reads the user from the database, so deleted users and role changes take effect immediately.
+   - `me()` re-reads the user and token version from the database, so deleted users and role changes take effect immediately. A password change increments the token version and invalidates existing sessions on their next authenticated request.
    - `need()` redirects to `/login` when unauthenticated.
    - `need(true)` also redirects non-admins to `/sessions`.
 6. Logout is a server action in `app/layout.tsx` that deletes the cookie.
@@ -317,13 +328,13 @@ Manual checklist:
 - [ ] Unauthenticated `/sessions` redirects to `/login`.
 - [ ] Admin login lands on `/sessions` and the nav shows Manage sessions + Students.
 - [ ] Add a student; duplicate username shows an error.
-- [ ] Create a student invite, copy the link, and set a password before its 12-hour expiry; confirm the link cannot be reused.
+- [ ] Create a student invite, copy the link, set a password before its 24-hour expiry, and confirm it cannot be reused; verify admins can see status, revoke, and replace an unused invite.
 - [ ] Sign in with Remember me enabled, close and reopen the browser, and confirm the session persists.
 - [ ] Create a session with a date and links; assign the student.
 - [ ] Log in as the student; the track chooser appears, and Basic track shows only assigned sessions.
 - [ ] Student cannot open `/admin/sessions` or `/admin/students`.
 - [ ] Wrong session number / bad URL / bad date show friendly errors.
-- [ ] Student password change works and the old password fails.
+- [ ] Student password change works, the old password fails, and an already signed-in browser is sent back to login on its next request.
 - [ ] Deleting a student or session removes access and list entries.
 - [ ] Logout clears the cookie.
 
@@ -344,8 +355,7 @@ Manual checklist:
 
 ## Known limitations and next steps
 
-- **No self-service password reset.** Admins create one-time password setup links and share them manually; each link expires after 12 hours and can be used once.
-- **JWT revocation:** changing a password does not invalidate existing JWTs. `me()` only checks that the user still exists and their role. Consider a token version column or shorter expiry.
+- **No self-service password reset or automated invitation email.** Admins create one-time password setup links and share them manually; each link expires after 24 hours and can be used once. Admins can see invite status, revoke an active link, and create a replacement.
 - **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
 - **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.backend.md`).
 - **Production demo data audit:** run with `npx vercel@latest env run -e production -- node scripts/audit-production-demo.mjs`. The optional `--cleanup` flag removes only the documented demo account/session; a session assigned to other students is preserved.

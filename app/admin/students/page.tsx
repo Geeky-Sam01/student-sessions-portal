@@ -8,6 +8,8 @@ import { fail, isUniqueViolation, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
 import { extendStudentAccess } from './actions';
 import { fmtDate } from '@/lib/validate';
+import { revokeStudentInvite } from './actions';
+import { ReplacementInviteForm } from './replacement-invite-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   await need(true);
   const { err, ok } = await searchParams;
   const st = await sql`select id,username,name,email,onboarded_at,access_until from users where role='student' order by name`;
+  const inviteRows = await sql`select user_id,expires_at,used_at,revoked_at from password_setup_tokens order by expires_at desc`;
+  const latestInvite = new Map<number, any>();
+  for (const invite of inviteRows) if (!latestInvite.has(Number(invite.user_id))) latestInvite.set(Number(invite.user_id), invite);
   const access = await sql`
     select a.user_id,s.id as session_id,s.session_number,s.title
     from session_access a join sessions s on a.session_id=s.id
@@ -84,6 +89,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             <tr>
               <th scope="col">Student</th>
               <th scope="col">Access until</th>
+              <th scope="col">Invite</th>
               <th scope="col">Assigned sessions</th>
               <th scope="col">Actions</th>
             </tr>
@@ -99,6 +105,16 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                   </div>
                 </td>
                 <td data-label="Access until" className="muted whitespace-nowrap">{fmtDate(s.access_until)}</td>
+                <td data-label="Invite" className="muted whitespace-nowrap">
+                  {s.onboarded_at ? 'Accepted' : (() => {
+                    const invite = latestInvite.get(Number(s.id));
+                    if (!invite) return 'No invite';
+                    if (invite.used_at) return 'Accepted';
+                    if (invite.revoked_at) return 'Revoked';
+                    if (Number(invite.expires_at) <= Date.now()) return 'Expired';
+                    return `Pending · expires ${new Date(Number(invite.expires_at)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`;
+                  })()}
+                </td>
                 <td data-label="Assigned sessions">
                   {sessionsByStudent.get(Number(s.id))?.length ? (
                     <div className="student-access-list">
@@ -114,6 +130,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 </td>
                 <td data-label="Actions">
                   <div className="flex flex-wrap items-start gap-2">
+                    {!s.onboarded_at && <>
+                      <ReplacementInviteForm id={Number(s.id)} />
+                      {latestInvite.get(Number(s.id)) && !latestInvite.get(Number(s.id)).used_at && !latestInvite.get(Number(s.id)).revoked_at && Number(latestInvite.get(Number(s.id)).expires_at) > Date.now() && <form action={revokeStudentInvite}><input type="hidden" name="id" value={s.id} /><FormButton className="btn-secondary" pendingLabel="Revoking…" confirmation="Revoke the active invite link?">Revoke invite</FormButton></form>}
+                    </>}
                     <form action={extendStudentAccess}>
                       <input type="hidden" name="id" value={s.id} />
                       <FormButton className="btn-secondary" pendingLabel="Extending…">Add 90 days</FormButton>

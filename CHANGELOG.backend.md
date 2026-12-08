@@ -9,6 +9,38 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-08 - Persist Advance track progress
+
+### Added
+- Added a portable track_progress table for SQLite and Postgres and seed the Advance track at 0% when absent.
+- Added an admin-gated save action that accepts only 10-point increments from 10% through 100%; the student track chooser reads the saved value.
+
+### Verified
+- npm run typecheck and npm run build passed.
+
+> Admin and student UI details are logged in CHANGELOG.frontend.md.
+
+## 2026-12-08 - 24-hour student invites and invite management
+
+### Added
+- Invite tokens now expire after 24 hours. Admins can view each student's invite status, revoke an active unused invite, and create a replacement link; previous unused links are revoked when a replacement is issued.
+- The invite setup page welcomes students to Sam's Classroom before the existing password form.
+- Added a portable revoked_at migration for SQLite and Postgres while preserving hashed, one-time token storage.
+
+### Verified
+- Typecheck and production build.
+
+## 2026-12-08 - Align handoff docs with current app behavior
+
+### Changed
+- Updated the README route map and feature overview for shared Resources, admin resource management, student access expiry, and protected resource previews/files.
+- Corrected login duration and password-change session revocation details to match lib/auth.ts and the token-version implementation.
+- Updated project status and milestones to mark password-change revocation and the resource library as implemented.
+- Replaced the outdated claim that the app has no route handlers with the current description of protected resource and upload handlers.
+
+### Verified
+- Compared documentation against current routes, auth helpers, and resource/access checks.
+
 
 ## 2026-12-08 - Persist resource display order
 
@@ -261,3 +293,11 @@ Manual HTTP/browser tests:
 ### Changed
 - Documented the required local dev -> GitHub dev -> reviewed PR with passing CI -> main workflow, with Vercel production deployment triggered automatically from main.
 - Prohibited manual production deployments through the Vercel CLI; restore the Git integration if automatic deployment stops working.
+
+## 2026-12-08 - Preserve uploaded resource files on metadata edits
+
+### Fixed
+- The admin save-file endpoint now accepts metadata-only updates for existing file resources and preserves their blob path and type when no replacement upload is selected.
+
+### Verified
+- Typecheck passed. Production build was blocked by an EPERM error creating .next/types/app/admin/students in the OneDrive checkout.
