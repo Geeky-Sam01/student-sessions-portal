@@ -57,6 +57,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 8. **Keep middleware DB-free.** `middleware.ts` runs on the Edge runtime. It only verifies the JWT signature. Database authorization belongs in `me()` / `need()`.
 9. **Never commit secrets or local data.** `.env.local`, `.env.*`, `data/`, `*.db*`, `.next`, `*.tsbuildinfo` are ignored.
 10. **Preserve the current UI conventions.** Tailwind utility classes, server components by default, colocated server actions, no client state unless necessary.
+11. **Production deploys go through Git only.** Make changes locally on `dev`, keep the local checkout synced with `origin/dev`, and promote through GitHub pull requests with CI passing before merging to `main`. Vercel deploys production automatically from `main`. Never run a manual production deploy (including `vercel --prod`); repair the Git integration if it stops working.
 
 ## File map
 

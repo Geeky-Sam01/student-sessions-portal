@@ -255,3 +255,9 @@ Manual HTTP/browser tests:
 
 ### Verified
 - Local SQLite seed migration, typecheck, production build, seven smoke checks, and expired-student route checks passed.
+
+## 2026-12-08 - Require Git-only production deployments
+
+### Changed
+- Documented the required local dev -> GitHub dev -> reviewed PR with passing CI -> main workflow, with Vercel production deployment triggered automatically from main.
+- Prohibited manual production deployments through the Vercel CLI; restore the Git integration if automatic deployment stops working.
