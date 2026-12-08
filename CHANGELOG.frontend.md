@@ -9,6 +9,13 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-08 — Keep uploaded files when editing resource details
+
+### Fixed
+- Editing an uploaded PNG/SVG resource without selecting a replacement now saves metadata while keeping the current file.
+
+> The save endpoint change is logged in [CHANGELOG.backend.md](CHANGELOG.backend.md).
+
 ## 2026-12-08 — Resource controls and sidebar groups
 
 ### Added
