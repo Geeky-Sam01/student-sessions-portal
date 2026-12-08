@@ -51,6 +51,8 @@ p { text-wrap: pretty; }
 .brand-name { display: block; font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
 .brand-sub { display: block; margin-top: 1px; color: var(--color-soft); font-size: 10px; }
 .portal-nav { display: grid; gap: 4px; }
+.nav-heading { padding: 10px 10px 2px; color: var(--color-muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.nav-heading-spaced { margin-top: 12px; }
 .nav-link {
   min-height: 42px; display: flex; align-items: center; gap: 11px; padding: 0 11px; border-radius: var(--radius-sm);
   color: var(--color-muted); font-size: 13px; font-weight: 550; transition: color 160ms var(--ease), background 160ms var(--ease);

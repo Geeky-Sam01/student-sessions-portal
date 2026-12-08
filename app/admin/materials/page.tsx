@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
-import { ExternalLink } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { cleanUrl, fail, succeed } from '@/lib/validate';
 import { del as deleteBlob } from '@vercel/blob';
-import { FileUploadForm } from './file-upload-form';
+import { ResourceForm } from './resource-form';
+import { ResourceTable } from './resource-table';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,19 +20,24 @@ async function save(f: FormData) {
   const description = String(f.get('description') ?? '').trim();
   const rawUrl = String(f.get('url') ?? '').trim();
   const url = cleanUrl(f.get('url'));
+  const kind = String(f.get('kind') ?? 'link');
 
   if (!title) fail('/admin/materials', 'Resource title is required.');
   if (title.length > 200) fail('/admin/materials', 'Title must be 200 characters or fewer.');
   if (category.length > 80) fail('/admin/materials', 'Type must be 80 characters or fewer.');
   if (description.length > 1000) fail('/admin/materials', 'Description must be 1,000 characters or fewer.');
+  if (kind !== 'link') fail('/admin/materials', 'Choose Link or use the file upload control.');
   if (rawUrl.length > 2048 || !url) fail('/admin/materials', 'Enter a valid http(s) resource URL of 2,048 characters or fewer.');
 
   if (id) {
     const exists = await sql`select id from resources where id=${id}`;
     if (!exists.length) fail('/admin/materials', 'That resource no longer exists.');
-    await sql`update resources set title=${title},category=${category || null},description=${description || null},url=${url} where id=${id}`;
+    const old = (await sql`select blob_path from resources where id=${id}`)[0];
+    await sql`update resources set title=${title},category=${category || null},description=${description || null},url=${url},blob_path=${null},file_type=${null} where id=${id}`;
+    if (old?.blob_path) await deleteBlob(old.blob_path);
   } else {
-    await sql`insert into resources(title,category,description,url) values (${title},${category || null},${description || null},${url})`;
+    const max = Number((await sql`select max(sort_order) as value from resources`)[0]?.value ?? 0);
+    await sql`insert into resources(title,category,description,url,sort_order) values (${title},${category || null},${description || null},${url},${max + 1})`;
   }
 
   revalidatePath('/admin/materials');
@@ -54,35 +59,6 @@ async function del(f: FormData) {
   succeed('/admin/materials', 'Resource deleted.');
 }
 
-function ResourceForm({ resource }: { resource?: any }) {
-  return (
-    <form action={save} className="form-grid">
-      <input type="hidden" name="id" value={resource?.id ?? ''} />
-      <label className="field-label form-grid-full">
-        Title
-        <input className="field-input" name="title" maxLength={200} defaultValue={resource?.title ?? ''} required />
-      </label>
-      <label className="field-label">
-        Type (optional)
-        <span className="field-help">For example: article, video, or tool.</span>
-        <input className="field-input" name="category" maxLength={80} defaultValue={resource?.category ?? ''} />
-      </label>
-      <label className="field-label">
-        Link
-        <input className="field-input" name="url" type="url" maxLength={2048} defaultValue={resource?.url ?? ''} required />
-      </label>
-      <label className="field-label form-grid-full">
-        Description (optional)
-        <textarea className="field-input field-textarea" name="description" rows={3} maxLength={1000} defaultValue={resource?.description ?? ''} />
-      </label>
-      <div className="form-grid-full flex flex-wrap items-center gap-2">
-        <FormButton pendingLabel="Saving…">{resource ? 'Save material' : 'Add material'}</FormButton>
-        {resource && <Link className="btn-secondary" href="/admin/materials">Cancel</Link>}
-      </div>
-    </form>
-  );
-}
-
 export default async function ManageMaterialsPage({
   searchParams,
 }: {
@@ -90,7 +66,7 @@ export default async function ManageMaterialsPage({
 }) {
   await need(true);
   const params = await searchParams;
-  const resources = await sql`select id,title,category,description,url,blob_path from resources order by title`;
+  const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order from resources order by sort_order,id`;
   const editingId = Number(params.edit) || 0;
   const editing = resources.find((resource) => Number(resource.id) === editingId);
 
@@ -98,7 +74,7 @@ export default async function ManageMaterialsPage({
     <div>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Manage materials</h1>
+          <h1 className="page-title">Manage Resources</h1>
           <p className="page-subtitle">Add useful links and learning materials for all students.</p>
         </div>
       </header>
@@ -113,56 +89,16 @@ export default async function ManageMaterialsPage({
               <h2 className="font-semibold wrap-anywhere">Edit {editing.title}</h2>
               <Link className="btn-secondary" href="/admin/materials">Cancel</Link>
             </div>
-            {editing.blob_path && <FileUploadForm key={`file-${editing.id}`} id={String(editing.id)} />}
-            <ResourceForm key={editing.id} resource={editing} />
+            <ResourceForm key={editing.id} resource={editing} save={save} />
           </section>
         )}
 
         <details className="editor-panel" open={params.err && !editing ? true : undefined}>
-          <summary className="editor-summary">Add material</summary>
-          <div className="editor-body"><ResourceForm /></div>
+          <summary className="editor-summary">Add resource</summary>
+          <div className="editor-body"><ResourceForm save={save} /></div>
         </details>
 
-        <details className="editor-panel"><summary className="editor-summary">Upload PNG or SVG</summary><div className="editor-body"><p className="field-help mb-3">Private file preview with zoom and pan. Maximum size: 10 MB.</p><FileUploadForm /></div></details>
-
-        <div className="table-panel" role="region" aria-label="Materials management" tabIndex={0}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Material</th>
-                <th scope="col">Type</th>
-                <th scope="col">Description</th>
-                <th scope="col">Link</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {resources.map((resource) => {
-                const url = cleanUrl(resource.url);
-                return (
-                  <tr key={resource.id}>
-                    <td data-label="Material" className="font-medium wrap-anywhere">{resource.title}</td>
-                    <td data-label="Type" className="muted">{resource.category || '—'}</td>
-                    <td data-label="Description" className="muted min-w-40">{resource.description || '—'}</td>
-                    <td data-label="Link">
-                      {resource.blob_path ? <Link className="text-link" href={`/resources/${resource.id}`}>Preview file</Link> : url ? <a className="text-link inline-flex items-center gap-1.5" href={url} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} aria-hidden="true" /></a> : '—'}
-                    </td>
-                    <td data-label="Actions">
-                      <div className="flex items-center gap-2">
-                        <Link className="btn-secondary" href={`/admin/materials?edit=${resource.id}#edit-material`} aria-label={`Edit ${resource.title}`}>Edit</Link>
-                        <form action={del}>
-                          <input type="hidden" name="id" value={resource.id} />
-                          <FormButton className="btn-danger" pendingLabel="Deleting…" confirmation={`Delete “${resource.title}”?`}>Delete</FormButton>
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {resources.length === 0 && <p className="muted px-4 py-6">No materials yet. Add the first resource above.</p>}
-        </div>
+        <ResourceTable resources={resources} removeAction={del} />
       </div>
     </div>
   );

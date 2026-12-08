@@ -1,4 +1,4 @@
-# Front-end changelog
+﻿# Front-end changelog
 
 Dated record of UI work on the Student Sessions Portal: layout, styling, motion, components,
 navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
@@ -9,6 +9,14 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-08 — Resource controls and sidebar groups
+
+### Added
+- Combined link and PNG/SVG upload into one resource form; added admin reorder controls and matching public resource order.
+- Grouped admin navigation under View and Admin headings and renamed Manage materials to Manage Resources.
+
+### Verified
+- Typecheck, production build, smoke, and CI security checks.
 ## 2026-12-08 — Card contrast and hover polish
 
 ### Changed
