@@ -10,6 +10,13 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 Sections that touched both areas are filed under the one that dominated the change.
 
 
+## 2026-12-08 - Keep access-check fixtures active
+
+### Fixed
+- The CI student fixture now receives an explicit active access window. This keeps the assigned-session, link, and Cal.com checks on the Basic Track after student expiry enforcement was added.
+
+### Verified
+- Typecheck, production build, local smoke checks, and the CI security-check suite.
 ## 2026-12-07 - Remove booking URL configuration
 
 ### Changed
