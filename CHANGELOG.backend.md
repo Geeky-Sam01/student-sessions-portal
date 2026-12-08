@@ -10,6 +10,10 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 Sections that touched both areas are filed under the one that dominated the change.
 
 
+## 2026-12-08 - Persist resource display order
+
+### Added
+- Added portable SQLite and Postgres `sort_order` migrations; new link and uploaded-file resources append to the end of the list.
 ## 2026-12-08 - Keep access-check fixtures active
 
 ### Fixed

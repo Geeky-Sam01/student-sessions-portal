@@ -12,7 +12,10 @@ export async function POST(request: Request) {
   const old = id ? (await sql`select blob_path from resources where id=${Number(id)}`)[0] : null;
   if (id && !old) return NextResponse.json({ error: 'Resource not found.' }, { status: 404 });
   if (id) await sql`update resources set title=${title.trim()},category=${category || null},description=${description || null},url=${''},blob_path=${pathname},file_type=${type} where id=${Number(id)}`;
-  else await sql`insert into resources(title,category,description,url,blob_path,file_type) values (${title.trim()},${category || null},${description || null},${''},${pathname},${type})`;
+  else {
+    const max = Number((await sql`select max(sort_order) as value from resources`)[0]?.value ?? 0);
+    await sql`insert into resources(title,category,description,url,blob_path,file_type,sort_order) values (${title.trim()},${category || null},${description || null},${''},${pathname},${type},${max + 1})`;
+  }
   if (old?.blob_path) await del(old.blob_path);
   return NextResponse.json({ ok: true });
 }

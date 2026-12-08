@@ -34,9 +34,11 @@ if (isPostgres) {
     `create table if not exists sessions(id serial primary key, session_number int unique not null, title text not null, description text, session_date date not null, presentation_url text, material_url text)`,
   );
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
-  await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text)`);
+  await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
   try { await sql.query(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { await sql.query(`alter table resources add column file_type text`); } catch { /* already exists */ }
+  try { await sql.query(`alter table resources add column sort_order integer not null default 0`); } catch { /* already exists */ }
+  await sql.query(`update resources set sort_order=id where sort_order=0`);
   await sql.query(
     `create table if not exists session_access(session_id int references sessions(id) on delete cascade, user_id int references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
@@ -77,9 +79,11 @@ if (isPostgres) {
     `create table if not exists sessions(id integer primary key autoincrement, session_number integer unique not null, title text not null, description text, session_date text not null, presentation_url text, material_url text)`,
   );
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
-  db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text)`);
+  db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
   try { db.exec(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { db.exec(`alter table resources add column file_type text`); } catch { /* already exists */ }
+  try { db.exec(`alter table resources add column sort_order integer not null default 0`); } catch { /* already exists */ }
+  db.prepare(`update resources set sort_order=id where sort_order=0`).run();
   db.exec(
     `create table if not exists session_access(session_id integer not null references sessions(id) on delete cascade, user_id integer not null references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
