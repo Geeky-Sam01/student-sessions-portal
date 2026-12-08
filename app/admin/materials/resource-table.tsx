@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FormButton } from '@/app/form-button';
 import { cleanUrl } from '@/lib/validate';
 import { reorderResource } from './actions';
@@ -15,6 +15,7 @@ type Resource = {
   url: string | null;
   blob_path: string | null;
 };
+const pageSizes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 export function ResourceTable({ resources, removeAction }: {
   resources: Resource[];
@@ -24,6 +25,19 @@ export function ResourceTable({ resources, removeAction }: {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
+  useEffect(() => setItems(resources), [resources]);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return query ? items.filter((resource) => [resource.title, resource.category, resource.description, resource.url]
+      .some((value) => String(value ?? '').toLocaleLowerCase().includes(query))) : items;
+  }, [items, search]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
 
   async function move(id: number, direction: 'up' | 'down') {
     if (saving) return;
@@ -52,9 +66,20 @@ export function ResourceTable({ resources, removeAction }: {
   }
 
   return <>
+    <div className="resource-table-controls">
+      <label className="field-label resource-search-label">Search resources
+        <input className="field-input" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Title, type, description…" />
+      </label>
+      <label className="field-label resource-page-size">Rows per page
+        <select className="field-input" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
+          {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+        </select>
+      </label>
+    </div>
     <div className="table-panel" role="region" aria-label="Resources management" tabIndex={0} aria-busy={saving}>
       {message && <p role="alert" className="alert-error m-3">{message}</p>}
       {saving && <p className="muted px-4 pt-3 text-xs">Saving order…</p>}
+      {(search.trim() || visible.length < items.length) && <p className="muted px-4 pt-3 text-xs">Clear search to reorder. Items at page boundaries stay in place while another page is hidden.</p>}
       <table className="data-table">
         <thead>
           <tr>
@@ -67,10 +92,11 @@ export function ResourceTable({ resources, removeAction }: {
           </tr>
         </thead>
         <tbody>
-          {items.map((resource, index) => {
+          {visible.map((resource, index) => {
             const url = cleanUrl(resource.url);
+            const itemIndex = items.findIndex((item) => Number(item.id) === Number(resource.id));
             return <tr key={resource.id}>
-              <td data-label="#" className="muted tabular-nums">{index + 1}</td>
+              <td data-label="#" className="muted tabular-nums">{start + index + 1}</td>
               <td data-label="Material" className="font-medium wrap-anywhere">{resource.title}</td>
               <td data-label="Type" className="muted">{resource.category || '—'}</td>
               <td data-label="Description" className="muted min-w-40">{resource.description || '—'}</td>
@@ -79,8 +105,8 @@ export function ResourceTable({ resources, removeAction }: {
               </td>
               <td data-label="Actions">
                 <div className="flex items-center gap-2">
-                  <button type="button" className="btn-secondary" disabled={saving || index === 0} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
-                  <button type="button" className="btn-secondary" disabled={saving || index === items.length - 1} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
+                  <button type="button" className="btn-secondary" disabled={saving || !!search.trim() || itemIndex === 0 || (index === 0 && currentPage > 1)} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
+                  <button type="button" className="btn-secondary" disabled={saving || !!search.trim() || itemIndex === items.length - 1 || (index === visible.length - 1 && currentPage < pageCount)} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
                   <Link className="btn-secondary" href={`/admin/materials?edit=${resource.id}#edit-material`} aria-label={`Edit ${resource.title}`}>Edit</Link>
                   <form action={removeAction}>
                     <input type="hidden" name="id" value={resource.id} />
@@ -92,7 +118,11 @@ export function ResourceTable({ resources, removeAction }: {
           })}
         </tbody>
       </table>
-      {items.length === 0 && <p className="muted px-4 py-6">No resources yet. Add the first resource above.</p>}
+      {filtered.length === 0 && <p className="muted px-4 py-6">{items.length ? 'No resources match your search.' : 'No resources yet. Add the first resource above.'}</p>}
+    </div>
+    <div className="resource-pagination" aria-label="Resource table pagination">
+      <span className="muted" aria-live="polite">{filtered.length ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}` : 'Showing 0 resources'}</span>
+      <div className="flex items-center gap-2"><button className="btn-secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span className="muted">Page {currentPage} of {pageCount}</span><button className="btn-secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div>
     </div>
     <p className="sr-only" role="status" aria-live="polite">{status}</p>
   </>;

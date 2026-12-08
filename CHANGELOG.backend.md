@@ -9,6 +9,8 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+> Student and admin resource table search/pagination plus the shared logout dialog are documented in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
+
 ## 2026-12-08 - Persist Advance track progress
 
 ### Added
