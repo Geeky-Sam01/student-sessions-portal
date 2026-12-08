@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Link2, Settings, Users, Wrench } from 'lucide-react';
+import { BookOpen, Link2, Settings, Users, Wrench, Layers3 } from 'lucide-react';
 import { studentAccessIsActive } from '@/lib/student-access';
 
 export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; accessUntil?: unknown }) {
@@ -38,6 +38,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
           {[
             { href: '/admin/sessions', label: 'Manage sessions', icon: Settings },
             { href: '/admin/materials', label: 'Manage Resources', icon: Wrench },
+            { href: '/admin/tracks', label: 'Tracks', icon: Layers3 },
             { href: '/admin/students', label: 'Students', icon: Users },
           ].map((link) => {
             const active = pathname === link.href || pathname.startsWith(link.href + '/');

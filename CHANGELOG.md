@@ -19,9 +19,10 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | UI | Complete | Monochrome Sam's Classroom branding and student track flow. |
 | Local app | ✅ Working | Next.js dev server on <http://localhost:3000> (`npm run dev`). |
 | Local database | ✅ SQLite | `data/student-portal.db`; seed creates schema + admin. |
-| Auth | ✅ Working | JWT cookie, bcrypt login, role gates, logout, deleted-user handling. |
+| Auth | ✅ Working | JWT cookie, bcrypt login, role gates, logout, deleted-user handling, and password-change session revocation via token version. |
 | Admin CRUD | ✅ Working | Students, passwords, sessions, per-session access. |
 | Student view | ✅ Working | Only assigned sessions and their links are shown. |
+| Resources | ✅ Working | Shared links and uploaded images, ordered by the admin; students need active access. |
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
 | Build | ✅ Passing | `npm run build` (Next 15.5.29). |
 | Typecheck | ✅ Passing | `npm run typecheck`. |
@@ -29,7 +30,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Neon/Postgres path | ⚠️ Deploy smoke pending | Production Neon is reachable; exact demo audit found no demo student/session. |
 | Vercel deployment | Live | GitHub-connected; production deploys automatically from `main`. |
 | Automated security integration checks | ✅ Passing | CI checks student isolation, admin gates, resource links, and login throttling on disposable SQLite. |
-| Rate limiting / token revocation | ⚠️ Partial | Login cooldowns implemented; password-change JWT revocation remains open. |
+| Rate limiting / token revocation | ✅ Working | Login cooldowns and password-change JWT revocation are implemented. |
 
 ### Milestones
 
@@ -46,11 +47,12 @@ This file holds the cross-cutting status, milestones, and local demo data.
 - [x] Read-only smoke test
 - [x] Dark responsive UI overhaul
 - [x] Login throttling + CI security checks
+- [x] Password-change session revocation via token version
+- [x] Shared resource library with access expiry enforcement
 - [x] Production demo-data audit (no demo records present)
 - [ ] Neon smoke after deployment of these changes
 - [x] Vercel production auto-deployment from GitHub `main`
 - [ ] Broader CRUD mutation test suite
-- [ ] JWT revocation on password change
 
 ### Current local demo data (not committed)
 

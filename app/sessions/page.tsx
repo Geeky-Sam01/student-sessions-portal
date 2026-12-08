@@ -13,6 +13,8 @@ export default async function SessionsPage() {
 
   if (user.role === 'student') {
     const accessActive = studentAccessIsActive(user.access_until);
+    const progressRow = (await sql`select progress from track_progress where track_key='advance'`)[0];
+    const advanceProgress = Math.max(0, Math.min(100, Number(progressRow?.progress ?? 0)));
     return (
       <div>
         <header className="page-header">
@@ -48,6 +50,10 @@ export default async function SessionsPage() {
               <span className="track-kicker">MORE TO COME</span>
               <span className="track-title">Advance track</span>
               <span className="track-description">A deeper learning path will be available here soon.</span>
+              <span className="track-progress-label">In progress <span>{advanceProgress}%</span></span>
+              <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={advanceProgress}>
+                <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />
+              </span>
             </span>
             <span className="coming-soon-badge">Coming soon</span>
           </article>

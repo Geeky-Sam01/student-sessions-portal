@@ -15,7 +15,7 @@ export function InviteStudentForm() {
     </form>
     {result.error && <p role="alert" className="alert-error mt-3">{result.error}</p>}
     {result.url && <div className="mt-4 grid gap-2" role="status">
-      <p className="alert-success">Student created. Copy this link and send it to the student within 12 hours.</p>
+      <p className="alert-success">Student created. Copy this one-time link and send it to the student within 24 hours.</p>
       <input className="field-input" aria-label="One-time invite link" readOnly value={result.url} onFocus={(e) => e.currentTarget.select()} />
     </div>}
   </>;

@@ -9,6 +9,17 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-08 — Advance track progress
+
+### Added
+- Added an admin Tracks page with an empty Basic section and a 10%-step Advance progress selector from 10% to 100%.
+- The student Advance track card now displays the saved progress bar and percentage while remaining marked Coming soon.
+
+### Verified
+- Typecheck and production build.
+
+> Persistent progress storage is logged in [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+
 ## 2026-12-08 — Keep uploaded files when editing resource details
 
 ### Fixed

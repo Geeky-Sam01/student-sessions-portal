@@ -189,6 +189,7 @@ Flows previously tested manually (2026-12-07): add student, duplicate username e
 - `AUTH_SECRET` must exist at runtime for middleware; `DATABASE_URL` is only needed when a query runs.
 - The local DB is locked while the dev server runs; stop it before deleting `data/*.db`.
 - OneDrive can be slow for `node_modules`/`.next`; if file locks appear, move the project to a non-synced folder (e.g. `C:\Users\admin\Projects\student-portal`).
+- **Next build `EPERM` under OneDrive:** errors such as `EPERM: operation not permitted, mkdir '.next\\static\\chunks\\app\\...'` are usually OneDrive/file-lock interference, not a code failure. Stop all `next dev`/`next start` processes, close any tool holding `.next`, and retry `npm run build` once. If it recurs, stop retrying in the synced checkout and use a non-synced working copy for local builds. Keep deployment on the required Git flow: push the change through the `dev` branch and PR, let CI and the Vercel preview build it, then merge to `main` for production. Do not work around this by running a manual Vercel production deploy.
 
 ## Current status / next steps
 

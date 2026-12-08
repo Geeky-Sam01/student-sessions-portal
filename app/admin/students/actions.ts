@@ -4,12 +4,43 @@ import bcrypt from 'bcryptjs';
 import { headers } from 'next/headers';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
-import { createPasswordInvite } from '@/lib/password-invites';
+import { createPasswordInvite, revokePasswordInvites } from '@/lib/password-invites';
 import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
 import { fail, fmtDate, succeed } from '@/lib/validate';
 import { revalidatePath } from 'next/cache';
 
 export type InviteResult = { url?: string; error?: string };
+
+async function inviteUrl(userId: number) {
+  const token = await createPasswordInvite(userId);
+  const h = await headers();
+  const host = h.get('x-forwarded-host') || h.get('host');
+  const protocol = h.get('x-forwarded-proto') || 'http';
+  const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
+  return `${base.replace(/\/$/, '')}/invite?token=${encodeURIComponent(token)}`;
+}
+
+export async function replaceStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) return { error: 'Invalid student.' };
+  const student = (await sql`select id from users where id=${id} and role='student'`)[0];
+  if (!student) return { error: 'That student no longer exists.' };
+  const url = await inviteUrl(id);
+  revalidatePath('/admin/students');
+  return { url };
+}
+
+export async function revokeStudentInvite(f: FormData) {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
+  const student = (await sql`select id from users where id=${id} and role='student'`)[0];
+  if (!student) fail('/admin/students', 'That student no longer exists.');
+  await revokePasswordInvites(id);
+  revalidatePath('/admin/students');
+  succeed('/admin/students', 'Active invite links revoked.');
+}
 
 export async function extendStudentAccess(f: FormData) {
   await need(true);
@@ -40,12 +71,7 @@ export async function createStudentInvite(_prev: InviteResult, f: FormData): Pro
     const secret = crypto.randomUUID() + crypto.randomUUID();
     const hash = await bcrypt.hash(secret, 10);
     const rows = await sql`insert into users(username,name,email,password_hash,role) values (${username},${name},${email},${hash},'student') returning id`;
-    const token = await createPasswordInvite(Number(rows[0].id));
-    const h = await headers();
-    const host = h.get('x-forwarded-host') || h.get('host');
-    const protocol = h.get('x-forwarded-proto') || 'http';
-    const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
-    return { url: `${base.replace(/\/$/, '')}/invite?token=${encodeURIComponent(token)}` };
+    return { url: await inviteUrl(Number(rows[0].id)) };
   } catch (e: any) {
     if (String(e?.message ?? '').toLowerCase().includes('unique')) return { error: 'That username or email is already in use.' };
     throw e;
