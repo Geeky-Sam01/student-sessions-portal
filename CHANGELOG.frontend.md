@@ -9,6 +9,19 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-08 — Searchable resource tables and logout confirmation
+
+### Added
+- Added search across resource title, type, description, and URL plus 10–100 rows-per-page pagination to the student and admin resource tables.
+- Added a shared React confirmation dialog for logout, with explicit stay and confirm actions for both students and admins.
+
+### Changed
+- Kept admin resource ordering available while filtering and paging the table; disabled moves that would swap with hidden search or off-page rows.
+
+### Verified
+- `npm run typecheck` passed.
+- Production build passed from an isolated non-OneDrive working copy after repeated `.next` `EPERM` errors in the synced checkout.
+
 ## 2026-12-08 — Advance track progress
 
 ### Added

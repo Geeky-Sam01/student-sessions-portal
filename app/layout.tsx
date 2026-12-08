@@ -5,13 +5,19 @@ import Image from 'next/image';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
-import { LogOut } from 'lucide-react';
 import { me } from '@/lib/auth';
 import { SideNav } from './side-nav';
 import { SidebarToggle } from './sidebar-toggle';
 import { Breadcrumbs } from './breadcrumbs';
 import { NavigationProgress } from './navigation-progress';
 import { StudentAccessStatus } from './student-access-status';
+import { LogoutButton } from './logout-button';
+
+async function logoutAction() {
+  'use server';
+  (await cookies()).delete('s');
+  redirect('/login');
+}
 
 export const metadata = {
   title: "Sam's Classroom",
@@ -65,18 +71,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     {user.role === 'admin' ? 'Administrator' : 'Student account'}
                   </span>
                 </div>
-                <form
-                  action={async () => {
-                    'use server';
-                    (await cookies()).delete('s');
-                    redirect('/login');
-                  }}
-                >
-                  <button className="logout-btn" title="Log out">
-                    <LogOut size={15} aria-hidden="true" />
-                    <span>Log out</span>
-                  </button>
-                </form>
+                <LogoutButton action={logoutAction} />
               </div>
             </aside>
 
