@@ -35,9 +35,9 @@ export function SessionListView({
         <div>
           {isStudent && <Link href="/sessions" className="back-link"><ArrowLeft size={15} aria-hidden="true" /> All tracks</Link>}
           <h1 className="page-title">{isStudent ? 'Basic track' : 'Sessions'}</h1>
-          <p className="page-subtitle">
+          {!isStudent && <p className="page-subtitle">
             {isStudent ? 'Your sessions and the materials shared for each one.' : 'Browse the class schedule and shared resources.'}
-          </p>
+          </p>}
         </div>
         {isStudent && <CalBookingButton />}
       </header>

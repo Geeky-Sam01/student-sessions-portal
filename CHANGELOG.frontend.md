@@ -9,6 +9,17 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Track and resource page polish
+
+### Changed
+- Removed the student Basic Track and Resources helper text, aligned session resource buttons side by side, and reduced the booking button size.
+- Added a time based greeting with the student's first name above the breadcrumbs on Basic Track and Resources.
+- Moved resource page sizing into the footer with 10, 20, and All options; moved and narrowed search to the right, and shortened link actions to “Open”.
+- Updated Advance Track copy and refined sidebar collapse motion and active/toggle contrast.
+
+### Verified
+- `npm run typecheck` and `git diff --check` passed.
+
 ## 2026-12-14 — Center logout confirmation
 
 ### Fixed
