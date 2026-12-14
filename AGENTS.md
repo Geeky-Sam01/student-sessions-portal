@@ -68,6 +68,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `lib/login-rate-limit.ts` | HMAC-keyed, database-backed login cooldowns. |
 | `lib/env.ts` | `authSecret()` validates `AUTH_SECRET` (32+ chars). Edge-safe. |
 | `lib/validate.ts` | Date validation/formatting, URL parsing, unique-error detection, `fail`/`succeed` redirects. |
+| `lib/tracks.ts` | Fixed curriculum totals (8 Basic, 3 Advance), track keys, labels, and normalization. |
 | `middleware.ts` | JWT signature check for all non-static routes; `/login` always allowed. |
 | `app/layout.tsx` | HTML shell, collapsible sidebar, breadcrumbs, logout server action. Calls `me()`. |
 | `app/brand-logo.tsx` | Inline animated brand mark; geometry must stay in sync with `public/logo-mark.svg`. |
@@ -77,10 +78,14 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `app/login/page.tsx` | Login form + bcrypt check + throttling + `login()`. |
 | `app/sessions/page.tsx` | Admin sees all sessions; students see the Basic/Advance track chooser. |
 | `app/sessions/basic/page.tsx` | Student-only assigned session list plus the shared Cal.com booking CTA. |
+| `app/sessions/basic/actions.ts` | Student-only, insert-only completion action (date-gated). |
+| `app/sessions/complete-session-form.tsx` | Client Mark complete form with confirmation and inline errors. |
 | `app/sessions/session-list-view.tsx` | Shared session card grid for the admin and student views. |
 | `app/sessions/session-grid.tsx` | Client wrapper for reduced-motion-aware card reveal. |
 | `app/admin/student-access-picker.tsx` | Client checkbox picker with a live assignment summary. |
 | `app/admin/sessions/page.tsx` | Session create/update/delete, student access checkboxes, validation. |
+| `app/admin/sessions/actions.ts` | Admin-only mark/unmark completion override. |
+| `app/admin/sessions/admin-completion-form.tsx` | Client roster form for admin completion overrides. |
 | `app/admin/students/page.tsx` | Add student, change password, delete student, validation. |
 | `app/error.tsx`, `app/not-found.tsx` | Friendly error/404 UI. |
 | `scripts/seed.mjs` | Both DDL variants, admin upsert (bcrypt hash). |
@@ -95,15 +100,18 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 
 ```text
 users(id, username unique, name, password_hash, role)
-sessions(id, session_number unique, title, description, session_date, presentation_url, material_url)
+sessions(id, session_number unique, track, title, description, session_date, presentation_url, material_url)
 session_access(session_id -> sessions.id, user_id -> users.id, PK(session_id, user_id))
+session_completions(user_id -> users.id, session_id -> sessions.id, completed_at, PK(user_id, session_id))
 login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, updated_at)
 ```
 
 - `role` is `admin` or `student` (default).
 - `session_date` is ISO `YYYY-MM-DD`; SQLite stores text, Postgres stores `date`.
+- `sessions.track` is `basic` or `advance` and defaults to `basic`. `lib/tracks.ts` fixes the curriculum at 8 Basic and 3 Advance sessions; the admin save action rejects a ninth Basic or fourth Advance session. Existing sessions default to Basic when the column is added.
 - The Basic Track always offers the same Cal.com embed (`samannway-sil-ai-learning-session/90min`) to every student. Booking is not configured per session or through an admin setting.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
+- `session_completions` stores `completed_at` milliseconds. Student marking is insert-only and date-gated to assigned Basic sessions dated today or earlier in Asia/Kolkata; admins use `need(true)` and can mark or unmark any assigned session. Basic progress counts only `track='basic'` completions against the fixed total of 8; Advance completions are kept separate. Unassigned completion rows are ignored until reassigned.
 - `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.
 
@@ -173,7 +181,7 @@ Set `DATABASE_URL` in `.env.local` to the Neon URL, run `npm run seed`, then `np
 - `/sessions`, `/admin/sessions`, `/admin/students` render for admin
 - custom 404 page
 
-It does **not** mutate data. The CI-only `npm run security-check` adds 16 checks on a disposable SQLite DB: wrong-password handling, pair/IP throttling, student assignment isolation, resource links, the shared booking CTA, and admin page gates.
+It does **not** mutate data. The CI-only `npm run security-check` adds checks on a disposable SQLite DB: wrong-password handling, pair/IP throttling, student assignment isolation, resource links, the shared booking CTA, admin page gates, and completion date/assignment gating.
 
 Flows previously tested manually (2026-12-07): add student, duplicate username error, create/edit/delete session, assign/unassign students, student visibility, role gate, password change, delete student/session, logout.
 

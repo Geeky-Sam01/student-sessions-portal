@@ -21,6 +21,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Per-session access list: students see only sessions assigned to them.
 - Persistent login throttling: repeated attempts for a username/IP pair trigger a 15-minute cooldown; an IP is also cooled down after 30 failed logins.
 - Student access overview in the admin Students page, with links to each assigned session.
+- Students can mark assigned Basic sessions complete and see progress toward the fixed 8-session Basic curriculum; admins can mark or unmark attendance per session. The 3-session Advance curriculum is tracked separately.
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
 - Shared Resources page for links and uploaded PNG/SVG files, with in-app image previews and admin-controlled ordering.
 - Student access lasts 45 days from invite acceptance; admins can add 90 days after confirming renewal payment.
@@ -107,12 +108,12 @@ Never commit `.env.local`. `.gitignore` excludes `.env`, `.env.*`, `data/`, SQLi
 | `npm start` | Serve the production build. Run `npm run build` first. |
 | `npm run seed` | Create missing tables and upsert the admin account, using `.env.local`. |
 | `npm run smoke` | Read-only HTTP smoke test against a running server. Requires `.env.local` with admin credentials. |
-| `npm run security-check` | CI-only integration checks for student access isolation and login throttling. Requires the disposable CI SQLite fixtures. |
+| `npm run security-check` | CI-only integration checks for student access isolation, completion gating, and login throttling. Requires the disposable CI SQLite fixtures. |
 | `npm run typecheck` | Run `tsc --noEmit`. |
 
 `npm run smoke` checks unauthenticated redirects, admin login, the three authenticated pages, and the custom 404 page. It does not change student/session records. It logs in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env.local`, so keep those in sync with the seeded account. Wrong-password and rate-limit cases are covered by the CI-only `security-check` on a disposable database.
 
-The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm run security-check`. That check confirms the fixture student sees only the assigned session, gets its presentation/material links and shared booking CTA, cannot open admin pages, and is throttled after repeated failures. It never runs against production.
+The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm run security-check`. That check confirms the fixture student sees only the assigned sessions, gets their presentation/material links and shared booking CTA, cannot open admin pages, is throttled after repeated failures, and can mark only eligible sessions complete. It never runs against production.
 
 ## Routes
 
@@ -122,7 +123,7 @@ The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm
 | `/login` | Public | Username/password login with Remember me. |
 | `/invite` | Public | One-time password setup link for invited students. |
 | `/sessions` | Any logged-in user | Admin sees all sessions; students see the Basic/Advance track chooser. |
-| `/sessions/basic` | Student | Shows only sessions assigned to the student, with presentation/material links. |
+| `/sessions/basic` | Student | Shows only assigned Basic-track sessions, with presentation/material links. |
 | `/resources` | Logged-in user | Browse shared links and uploaded resources; students need active access. |
 | `/resources/[id]` | Logged-in user | Preview an uploaded image; students need active access. |
 | `/api/resources/[id]/file` | Logged-in user | Serve an uploaded resource file; students need active access. |
@@ -188,6 +189,7 @@ data/                     Local SQLite database (gitignored)
 | --- | --- | --- |
 | `id` | integer / serial | Primary key |
 | `session_number` | integer | Unique, positive |
+| `track` | text | `basic` or `advance`, defaults to `basic`; limits are 8 Basic and 3 Advance sessions |
 | `title` | text | Required, max 200 characters in the UI/actions |
 | `session_date` | text in SQLite / `date` in Postgres | Always passed as `YYYY-MM-DD`; display with `fmtDate()` |
 | `presentation_url` | text, nullable | http(s) only |
@@ -201,6 +203,10 @@ The Basic Track button opens the shared `samannway-sil-ai-learning-session/90min
 ### `session_access`
 
 Join table with a composite primary key `(session_id, user_id)` and cascading foreign keys to `sessions` and `users`. It defines which students can see which sessions.
+
+### `session_completions`
+
+Join table with a composite primary key `(user_id, session_id)`, cascading foreign keys, and a millisecond `completed_at` timestamp. Students can mark only assigned Basic sessions dated today or earlier in the portal timezone, and the action is insert-only; admins can mark or unmark any assigned session. Basic progress uses the fixed 8-session curriculum total and ignores Advance sessions. Completion rows are ignored when the session is no longer assigned and persist across access renewal.
 
 ### `login_rate_limits`
 
@@ -320,7 +326,7 @@ npm run typecheck
 npm run build
 npm run dev        # in one terminal
 npm run smoke      # in another terminal: 7 read-only checks
-npm run security-check  # CI-only: 16 checks against a disposable SQLite DB
+npm run security-check  # CI-only: access, completion, and throttling checks on a disposable SQLite DB
 ```
 
 Manual checklist:
@@ -335,6 +341,11 @@ Manual checklist:
 - [ ] Student cannot open `/admin/sessions` or `/admin/students`.
 - [ ] Wrong session number / bad URL / bad date show friendly errors.
 - [ ] Student password change works, the old password fails, and an already signed-in browser is sent back to login on its next request.
+- [ ] Student marks a past or today Basic session complete; the Completed badge replaces the button, progress updates toward 8, and reload keeps it.
+- [ ] Future and unassigned Basic sessions have no completion control, and direct POSTs are rejected.
+- [ ] Assigned Advance sessions do not appear on the Basic track or count toward Basic progress.
+- [ ] Admin marks and unmarks a session, including a future date; counts agree on both admin pages and the student view.
+- [ ] Admin saves Basic/Advance tracks; a ninth Basic or fourth Advance session is rejected, and Basic progress stays `x of 8`.
 - [ ] Deleting a student or session removes access and list entries.
 - [ ] Logout clears the cookie.
 
@@ -356,8 +367,10 @@ Manual checklist:
 ## Known limitations and next steps
 
 - **No self-service password reset or automated invitation email.** Admins create one-time password setup links and share them manually; each link expires after 24 hours and can be used once. Admins can see invite status, revoke an active link, and create a replacement.
+- **Student completion is one-way.** Students cannot undo a completion; admins correct mistakes from the session attendance roster while the session remains assigned.
+- **Track migration defaults existing sessions to Basic.** Reclassify any Advance sessions on `/admin/sessions`; the admin form enforces 8 Basic and 3 Advance sessions. Basic progress always uses a denominator of 8, even if fewer sessions are assigned.
 - **Access-list replacement is not transactional:** it deletes existing rows and inserts the new list one by one. A crash in between can leave a session shared with fewer students. Acceptable for one admin; wrap in a transaction if this grows.
-- **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.backend.md`).
+- **No broad automated unit/E2E suite.** `npm run smoke` covers the admin read-only flow; the CI-only `security-check` covers student visibility, completion gating, and login throttling. CRUD mutation flows were tested manually (see `CHANGELOG.backend.md`).
 - **Production demo data audit:** run with `npx vercel@latest env run -e production -- node scripts/audit-production-demo.mjs`. The optional `--cleanup` flag removes only the documented demo account/session; a session assigned to other students is preserved.
 - **SQLite is single-writer and local-only.** Production must use Neon/Postgres.
 - **Admin credentials are seeded, not managed in-app.** `admin/admin` is for local development only.

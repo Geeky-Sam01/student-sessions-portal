@@ -9,6 +9,43 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Track-aware 8 + 3 curriculum totals
+
+### Added
+- Added a Track selector to the admin session form and a Track column to the admin session list.
+- Basic track progress now shows a fixed denominator of 8 sessions; the track chooser, progress strip, and expired-access summary all agree.
+- Added Basic/Advance progress lines to every student row and track labels to the assigned-session chips on `/admin/students`.
+- The admin Tracks page now shows `x of 8` Basic and `x of 3` Advance sessions created.
+
+### Changed
+- The Basic track page lists only `basic` sessions, so assigned Advance sessions no longer appear there.
+- The Basic progress helper now distinguishes sessions still to mark from curriculum sessions still to be scheduled.
+- Advance sessions remain outside student completion until that track launches.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- `npm run smoke`: 7/7.
+- `npm run security-check`: 32/32, including fixed Basic totals, Advance exclusion, and Advance completion isolation.
+- Manual HTTP/DB checks: the 9th Basic and 4th Advance session are rejected; 8 Basic and 3 Advance are accepted; admin counts and student counts agree.
+
+## 2026-12-14 — Student session completion tracking
+
+### Added
+- Added a Basic track progress strip with completed/total sessions, percentage, and helper copy.
+- Added one-way Mark complete forms with confirmation, inline errors, and static Completed badges; future sessions show `Available from <date>` instead of a control.
+- Added progress to the Basic track chooser card and the expired-access renewal summary.
+- Added an admin attendance roster on `/admin/sessions` to mark or undo any assigned session, plus `x of y complete` under the assigned-session chips on `/admin/students`.
+
+### Changed
+- “Next up” now selects the first incomplete upcoming session, skipping completed sessions.
+- Student date comparisons now use the Asia/Kolkata portal date instead of UTC.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- `npm run smoke`: 7/7 on a disposable SQLite server.
+- `npm run security-check`: 27/27 on disposable SQLite, including student progress, date/assignment rejection, and admin override.
+- Manual HTTP/DB checks: today's session is markable; expired access shows progress but rejects POSTs; admin undo/redo updates the student view and both admin pages; future and unassigned sessions cannot be marked by students.
+
 ## 2026-12-14 — Animated brand logo and favicon
 
 ### Added

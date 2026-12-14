@@ -32,9 +32,11 @@ if (isPostgres) {
   await sql.query(`update users set onboarded_at=$1 where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [today]);
   await sql.query(`update users set access_until=$1 where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [defaultAccessUntil]);
   await sql.query(
-    `create table if not exists sessions(id serial primary key, session_number int unique not null, title text not null, description text, session_date date not null, presentation_url text, material_url text)`,
+    `create table if not exists sessions(id serial primary key, session_number int unique not null, track text not null default 'basic', title text not null, description text, session_date date not null, presentation_url text, material_url text)`,
   );
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
+  try { await sql.query(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
+  await sql.query(`create index if not exists sessions_track_idx on sessions(track)`);
   await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
   await sql.query(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
   await sql.query(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`);
@@ -45,6 +47,10 @@ if (isPostgres) {
   await sql.query(
     `create table if not exists session_access(session_id int references sessions(id) on delete cascade, user_id int references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
+  await sql.query(
+    `create table if not exists session_completions(user_id int not null references users(id) on delete cascade, session_id int not null references sessions(id) on delete cascade, completed_at bigint not null, primary key(user_id,session_id))`,
+  );
+  await sql.query(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
   await sql.query(
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at bigint not null, attempts int not null, blocked_until bigint not null, updated_at bigint not null)`,
   );
@@ -80,9 +86,11 @@ if (isPostgres) {
   db.prepare(`update users set onboarded_at=? where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(today);
   db.prepare(`update users set access_until=? where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(defaultAccessUntil);
   db.exec(
-    `create table if not exists sessions(id integer primary key autoincrement, session_number integer unique not null, title text not null, description text, session_date text not null, presentation_url text, material_url text)`,
+    `create table if not exists sessions(id integer primary key autoincrement, session_number integer unique not null, track text not null default 'basic', title text not null, description text, session_date text not null, presentation_url text, material_url text)`,
   );
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
+  try { db.exec(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
+  db.exec(`create index if not exists sessions_track_idx on sessions(track)`);
   db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
   db.exec(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
   db.prepare(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`).run();
@@ -93,6 +101,10 @@ if (isPostgres) {
   db.exec(
     `create table if not exists session_access(session_id integer not null references sessions(id) on delete cascade, user_id integer not null references users(id) on delete cascade, primary key(session_id,user_id))`,
   );
+  db.exec(
+    `create table if not exists session_completions(user_id integer not null references users(id) on delete cascade, session_id integer not null references sessions(id) on delete cascade, completed_at integer not null, primary key(user_id,session_id))`,
+  );
+  db.exec(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
   db.exec(
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at integer not null, attempts integer not null, blocked_until integer not null, updated_at integer not null)`,
   );

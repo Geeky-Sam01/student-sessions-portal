@@ -9,6 +9,34 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+> Track-aware UI totals, admin track labels, and the 8/3 progress copy are documented in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
+
+## 2026-12-14 - Track-scoped sessions and fixed curriculum totals
+
+### Added
+- Added `sessions.track` (`basic`/`advance`, default `basic`) to both seed branches, plus a migration and `sessions_track_idx`; existing sessions become Basic.
+- Added `lib/tracks.ts` with the fixed 8 Basic and 3 Advance totals and shared track helpers.
+- The admin session save action now validates the track and rejects a ninth Basic or fourth Advance session.
+- Student completion queries now require `track = 'basic'`; Basic progress aggregates filter by track and use the fixed 8-session denominator.
+- CI fixtures add an assigned Advance session and cover Basic exclusion, student rejection, admin marking, and progress isolation.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- `npm run security-check`: 32/32 against the disposable SQLite database.
+- Manual HTTP/DB checks: Basic 8/8 and Advance 3/3 limits enforced; ninth Basic and fourth Advance redirect with friendly errors.
+
+## 2026-12-14 - Student session completion tracking
+
+### Added
+- Added the portable `session_completions` table and `session_id` index to both seed branches; `completed_at` is `bigint` in Postgres and `integer` in SQLite.
+- Added a student-only, insert-only completion action gated by active access, assignment, and the portal date.
+- Added an admin-only completion override action gated by `need(true)` and a current student assignment; it allows future sessions.
+- Extended the CI fixtures and `security-check` with completion progress, future/unassigned rejection, and admin mark/undo coverage.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- `npm run security-check`: 27/27 against the disposable SQLite database.
+
 > Student and admin resource table search/pagination plus the shared logout dialog are documented in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
 
 ## 2026-12-08 - Persist Advance track progress
@@ -72,7 +100,7 @@ Sections that touched both areas are filed under the one that dominated the chan
 
 > Booking button and invite-screen UI details are logged in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
 
-## 2026-12-07 — Password invitations and remembered sessions
+## 2026-12-07 â€” Password invitations and remembered sessions
 
 ### Added
 - Added email and token-version fields plus one-time password setup tokens to both SQLite and Postgres schemas, with migrations for existing databases.

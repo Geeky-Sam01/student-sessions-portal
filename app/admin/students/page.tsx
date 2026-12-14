@@ -10,6 +10,7 @@ import { extendStudentAccess } from './actions';
 import { fmtDate } from '@/lib/validate';
 import { revokeStudentInvite } from './actions';
 import { ReplacementInviteForm } from './replacement-invite-form';
+import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack, trackLabel } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,15 +54,18 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const latestInvite = new Map<number, any>();
   for (const invite of inviteRows) if (!latestInvite.has(Number(invite.user_id))) latestInvite.set(Number(invite.user_id), invite);
   const access = await sql`
-    select a.user_id,s.id as session_id,s.session_number,s.title
-    from session_access a join sessions s on a.session_id=s.id
+    select a.user_id,s.id as session_id,s.session_number,s.track,s.title,
+           case when c.user_id is null then 0 else 1 end as completed
+    from session_access a
+    join sessions s on a.session_id=s.id
+    left join session_completions c on c.session_id=a.session_id and c.user_id=a.user_id
     order by s.session_number
   `;
-  const sessionsByStudent = new Map<number, { id: number; number: number; title: string }[]>();
+  const sessionsByStudent = new Map<number, { id: number; number: number; track: string; title: string; completed: boolean }[]>();
   for (const row of access) {
     const userId = Number(row.user_id);
     const entries = sessionsByStudent.get(userId) ?? [];
-    entries.push({ id: Number(row.session_id), number: Number(row.session_number), title: String(row.title) });
+    entries.push({ id: Number(row.session_id), number: Number(row.session_number), track: normalizeTrack(row.track), title: String(row.title), completed: Boolean(Number(row.completed)) });
     sessionsByStudent.set(userId, entries);
   }
 
@@ -95,7 +99,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             </tr>
           </thead>
           <tbody>
-            {st.map((s) => (
+            {st.map((s) => {
+              const assigned = sessionsByStudent.get(Number(s.id)) ?? [];
+              const basicAssigned = assigned.filter((session) => session.track === 'basic');
+              const advanceAssigned = assigned.filter((session) => session.track === 'advance');
+              const basicCompleted = Math.min(BASIC_TRACK_TOTAL, basicAssigned.filter((session) => session.completed).length);
+              const advanceCompleted = Math.min(ADVANCE_TRACK_TOTAL, advanceAssigned.filter((session) => session.completed).length);
+              return (
               <tr key={s.id}>
                 <td data-label="Student" className="w-1/2 wrap-anywhere">
                   <div className="student-table-identity">
@@ -116,17 +126,24 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                   })()}
                 </td>
                 <td data-label="Assigned sessions">
-                  {sessionsByStudent.get(Number(s.id))?.length ? (
-                    <div className="student-access-list">
-                      {sessionsByStudent.get(Number(s.id))!.map((session) => (
-                        <Link key={session.id} className="student-session-chip" href={`/admin/sessions?edit=${session.id}#edit-session`}>
-                          <span className="muted">#{session.number}</span> {session.title}
-                        </Link>
-                      ))}
+                  <div className="grid gap-2">
+                    {assigned.length ? (
+                      <div className="student-access-list">
+                        {assigned.map((session) => (
+                          <Link key={session.id} className="student-session-chip" href={`/admin/sessions?edit=${session.id}#edit-session`}>
+                            <span className="muted">#{session.number}</span> {session.title}
+                            <span className="muted">· {trackLabel(session.track)}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="access-empty">No sessions assigned</span>
+                    )}
+                    <div className="grid gap-1">
+                      <p className="assigned-progress">{`Basic: ${basicCompleted} of ${BASIC_TRACK_TOTAL} complete`}</p>
+                      <p className="assigned-progress">{`Advance: ${advanceCompleted} of ${ADVANCE_TRACK_TOTAL} complete`}</p>
                     </div>
-                  ) : (
-                    <span className="access-empty">No sessions assigned</span>
-                  )}
+                  </div>
                 </td>
                 <td data-label="Actions">
                   <div className="flex flex-wrap items-start gap-2">
@@ -158,7 +175,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         {st.length === 0 && (

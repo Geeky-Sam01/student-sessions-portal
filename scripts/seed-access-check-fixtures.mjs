@@ -28,16 +28,23 @@ db.prepare(`
 const user = db.prepare(`select id from users where username=?`).get('access-check-student');
 
 const saveSession = db.prepare(`
-  insert into sessions(session_number,title,session_date,presentation_url,material_url)
-  values (?,?,?,?,?)
-  on conflict(session_number) do update set title=excluded.title,session_date=excluded.session_date,
+  insert into sessions(session_number,track,title,session_date,presentation_url,material_url)
+  values (?,?,?,?,?,?)
+  on conflict(session_number) do update set track=excluded.track,title=excluded.title,session_date=excluded.session_date,
     presentation_url=excluded.presentation_url,material_url=excluded.material_url
 `);
-saveSession.run(9901, 'Assigned access check session', '2026-12-07', 'https://example.com/access-check-presentation', 'https://example.com/access-check-material');
-saveSession.run(9902, 'Unassigned access check session', '2026-12-08', 'https://example.com/unassigned-presentation', 'https://example.com/unassigned-material');
+saveSession.run(9901, 'basic', 'Assigned access check session', '2020-01-01', 'https://example.com/access-check-presentation', 'https://example.com/access-check-material');
+saveSession.run(9902, 'basic', 'Unassigned access check session', '2020-01-02', 'https://example.com/unassigned-presentation', 'https://example.com/unassigned-material');
+saveSession.run(9903, 'basic', 'Future access check session', '2099-01-01', null, null);
+saveSession.run(9904, 'advance', 'Advance access check session', '2020-01-03', 'https://example.com/advance-presentation', null);
 const assigned = db.prepare(`select id from sessions where session_number=?`).get(9901);
 const unassigned = db.prepare(`select id from sessions where session_number=?`).get(9902);
-db.prepare(`delete from session_access where user_id=? and session_id in (?,?)`).run(user.id, assigned.id, unassigned.id);
+const future = db.prepare(`select id from sessions where session_number=?`).get(9903);
+const advance = db.prepare(`select id from sessions where session_number=?`).get(9904);
+db.prepare(`delete from session_completions where user_id=?`).run(user.id);
+db.prepare(`delete from session_access where user_id=? and session_id in (?,?,?,?)`).run(user.id, assigned.id, unassigned.id, future.id, advance.id);
 db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(assigned.id, user.id);
+db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(future.id, user.id);
+db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(advance.id, user.id);
 db.close();
 console.log('Seeded the isolated student access-check fixture.');
