@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Center logout confirmation
+
+### Fixed
+- Explicitly center the logout dialog in the viewport on desktop and mobile webviews.
+- Limit the dialog height and allow scrolling on short screens.
+
+### Verified
+- `npm run typecheck` passed. The local build hit the documented OneDrive `.next` `EPERM`, and the local smoke command could not reach the dev server; GitHub CI must pass before merge.
+
 ## 2026-12-08 — Searchable resource tables and logout confirmation
 
 ### Added
