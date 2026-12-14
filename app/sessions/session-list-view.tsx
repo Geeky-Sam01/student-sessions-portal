@@ -4,7 +4,6 @@ import { todayInPortalTimezone } from '@/lib/student-access';
 import { trackLabel } from '@/lib/tracks';
 import { SessionGrid } from './session-grid';
 import { CalBookingButton } from './cal-booking-button';
-import { CompleteSessionForm } from './complete-session-form';
 
 type Audience = 'admin' | 'student';
 
@@ -12,10 +11,12 @@ export function SessionListView({
   sessions,
   audience,
   progressTotal,
+  progressCompleted,
 }: {
   sessions: any[];
   audience: Audience;
   progressTotal?: number;
+  progressCompleted?: number;
 }) {
   const isStudent = audience === 'student';
   const today = isStudent ? todayInPortalTimezone() : '';
@@ -37,7 +38,7 @@ export function SessionListView({
   const assignedTotal = sessions.length;
   const completedAssigned = sessions.filter(isComplete).length;
   const total = progressTotal ?? assignedTotal;
-  const completed = Math.min(completedAssigned, total);
+  const completed = Math.min(progressCompleted ?? completedAssigned, total);
   const remaining = Math.max(0, total - completed);
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
   const missing = Math.max(0, total - assignedTotal);
@@ -71,17 +72,17 @@ export function SessionListView({
       {isStudent && total > 0 && (
         <section className="session-progress" aria-label="Session progress">
           <div className="session-progress-head">
-            <span>{`${completed} of ${total} sessions complete`}</span>
+            <span>{`${completed} of ${total} course sessions complete`}</span>
             <span className="tabular-nums">{percent}%</span>
           </div>
           <div
             className="session-progress-track"
             role="progressbar"
-            aria-label="Basic track session progress"
+            aria-label="Overall course progress"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            aria-valuetext={`${completed} of ${total} sessions complete`}
+            aria-valuetext={`${completed} of ${total} course sessions complete`}
           >
             <span className="session-progress-fill" style={{ width: `${percent}%` }} />
           </div>
@@ -103,7 +104,6 @@ export function SessionListView({
             if (session.material_url) links.push({ label: isStudent ? 'Materials' : 'Material', url: session.material_url, icon: FileText });
             const sessionDate = isoDate(session.session_date);
             const completedSession = isComplete(session);
-            const canMarkComplete = isStudent && !completedSession && sessionDate <= today;
             const linkList = (
               <div className={`session-links${isStudent ? ' student-session-links' : ''}`}>
                 {links.map((link) => (
@@ -143,8 +143,6 @@ export function SessionListView({
                     <div className="session-completion">
                       {completedSession ? (
                         <span className="completion-badge"><Check size={13} strokeWidth={2.2} aria-hidden="true" /> Completed</span>
-                      ) : canMarkComplete ? (
-                        <CompleteSessionForm sessionId={session.id} sessionNumber={session.session_number} />
                       ) : (
                         <span className="completion-locked">{`Available from ${fmtDate(session.session_date)}`}</span>
                       )}
