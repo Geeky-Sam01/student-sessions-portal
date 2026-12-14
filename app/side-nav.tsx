@@ -15,7 +15,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
   ].filter((l) => studentHasAccess || l.href !== '/resources');
 
   return (
-    <nav id="portal-navigation" className="portal-nav" aria-label="Main navigation">
+    <nav id="portal-navigation" className={`portal-nav${role === 'student' ? ' student-primary-nav' : ''}`} aria-label="Main navigation">
         {role === 'admin' && <div className="nav-heading">View</div>}
         {links.map((link) => {
           const active = pathname === link.href || pathname.startsWith(link.href + '/');

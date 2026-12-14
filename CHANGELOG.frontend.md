@@ -9,6 +9,20 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Student progress display and completion controls
+
+### Changed
+- Increased the student greeting size above the page title.
+- Removed student-facing completion controls; admins manage completion from the attendance roster.
+- Student course progress counts assigned completions across Basic and Advance against all 11 curriculum sessions, so Basic completion alone is 8/11.
+- Removed the duplicate Completed footer badge; the status beside the date remains the single completion indicator.
+- Added a phone-only floating shortcut bar for Tracks, Resources, and confirmed logout; hid duplicate student sidebar shortcuts on phones and reserved bottom space for the bar.
+- Tightened phone-only page, breadcrumb, greeting/access-date, and track-card spacing; shortened the Advance description on phones while preserving desktop copy and layout.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- GitHub CI and the Vercel preview passed for the progress-control update.
+
 ## 2026-12-14 — Track-aware 8 + 3 curriculum totals
 
 ### Added
@@ -55,11 +69,12 @@ Sections that touched both areas are filed under the one that dominated the chan
 
 ### Changed
 - Pointed the page metadata at the new SVG and PNG favicon set, including the Apple touch icon.
-- Matched the sidebar/login brand tile to the favicon tile (`#f3f3f3`) so the logo's white seams and page gutter stay invisible.
+- Removed the light brand tile from the sidebar/login: the mark now renders as a bare white glyph with transparent seams, so it sits quietly on the all-black shell.
+- Switched the favicon and Apple icon to a dark tile with the white glyph, so the tab icon matches the shell and stays visible on both light and dark browser tabs.
 
 ### Verified
 - `npm run typecheck`, `npm run build`, and `git diff --check` passed.
-- Browser checks: the logo renders at 34px in the sidebar and login hero, the head/page animations run, no console errors, and every icon URL returns 200.
+- Browser checks: the bare white mark renders at 34px in the sidebar/login (30px in the compact header), the head/page animations run, no console errors, and every icon URL returns 200. The dark favicon was checked on light and dark tab backgrounds at 16px.
 - `npm run smoke`: 6 of 7 checks passed. `/admin/students` returned 500 from `no such column: revoked_at` in the local demo DB, which is pre-existing schema drift unrelated to this change (`npm run seed` applies the documented migration).
 
 ## 2026-12-14 — Restore original sidebar behavior

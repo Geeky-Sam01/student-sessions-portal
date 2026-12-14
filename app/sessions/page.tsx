@@ -66,7 +66,10 @@ export default async function SessionsPage() {
             <span className="track-copy">
               <span className="track-kicker">YOUR NEXT TRACK</span>
               <span className="track-title">Advance track</span>
-              <span className="track-description">{`A deeper ${ADVANCE_TRACK_TOTAL}-session track covering AI workflows, Agentic RAG, Multi Agent Research System.`}</span>
+              <span className="track-description">
+                <span className="track-description-full">{`A deeper ${ADVANCE_TRACK_TOTAL}-session track covering AI workflows, Agentic RAG, Multi Agent Research System.`}</span>
+                <span className="track-description-mobile">AI workflows, Agentic RAG, and multi-agent research.</span>
+              </span>
               <span className="track-progress-label">In progress <span>{advanceProgress}%</span></span>
               <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={advanceProgress}>
                 <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />

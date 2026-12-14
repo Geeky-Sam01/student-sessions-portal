@@ -5,6 +5,8 @@
 **Area:** Student Basic track, admin session attendance, schema
 **Estimated effort:** 1–2 focused sessions
 
+> **Current behavior update (2026-12-14):** The initial student self-marking flow below was superseded. Students see completion status only; admins mark or undo assigned sessions. Overall progress counts assigned completions across Basic and Advance against 11 curriculum sessions. The session card shows one Completed status beside its date.
+
 This document is self-contained so another agent session can implement it without the
 original conversation. Read `AGENTS.md` first, then this file, then the relevant files
 listed under **Implementation order**.

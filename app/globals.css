@@ -45,8 +45,8 @@ p { text-wrap: pretty; }
 }
 .brand-lockup { display: flex; align-items: center; gap: 11px; padding: 4px 10px 28px; }
 .brand-mark {
-  width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px;
-  color: #080808; background: #f3f3f3; font-size: 17px; font-weight: 800; letter-spacing: -.06em;
+  width: 34px; height: 34px; flex: 0 0 auto; display: block;
+  color: var(--color-ink);
 }
 .brand-name { display: block; font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
 .brand-sub { display: block; margin-top: 1px; color: var(--color-soft); font-size: 10px; }
@@ -67,6 +67,7 @@ p { text-wrap: pretty; }
 .account-role { display: block; margin-top: 1px; color: var(--color-soft); font-size: 10px; }
 .logout-btn { min-height: 40px; padding: 6px 7px; border: 0; color: var(--color-soft); background: transparent; cursor: pointer; font-size: 11px; }
 .logout-btn:hover { color: var(--color-ink); }
+.mobile-student-nav { display: none; }
 .portal-main { min-width: 0; }
 .page-container { width: min(100%, 1240px); margin: 0 auto; padding: clamp(24px, 4vw, 48px); }
 .skip-link { position: fixed; z-index: 10; top: 8px; left: 8px; padding: 10px 13px; transform: translateY(-150%); border-radius: var(--radius-sm); color: #080808; background: var(--color-accent); font-weight: 700; }
@@ -160,6 +161,7 @@ p { text-wrap: pretty; }
 .track-copy { display: grid; gap: 8px; padding: 2px 24px 0 0; }
 .track-title { color: var(--color-ink); font-size: 21px; font-weight: 680; letter-spacing: -.03em; }
 .track-description { max-width: 34ch; color: var(--color-muted); font-size: 13px; }
+.track-description-mobile { display: none; }
 .track-arrow { position: absolute; right: 22px; bottom: 22px; color: var(--color-muted); transition: transform 180ms var(--ease); }
 .track-card-upcoming { border-style: dashed; background: #101010; }
 .track-card-upcoming .track-icon, .track-card-upcoming .track-title { color: #aaa; }
@@ -235,11 +237,36 @@ p { text-wrap: pretty; }
 @media (max-width: 680px) {
   .app-shell { display: block; }
   .portal-sidebar { position: static; height: auto; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 12px 14px 10px; border-right: 0; border-bottom: 1px solid var(--color-border); }
-  .brand-lockup { padding: 0 2px; } .brand-mark { width: 30px; height: 30px; border-radius: 8px; }
+  .brand-lockup { padding: 0 2px; } .brand-mark { width: 30px; height: 30px; }
   .portal-nav { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
   .nav-link { min-height: 40px; padding: 0 10px; } .nav-icon { display: none; }
   .account-row { margin: 0; padding: 0; border: 0; } .account-row .avatar, .account-info { display: none; }
-  .page-container { padding: 24px 16px 36px; } .page-header { align-items: flex-start; margin-bottom: 20px; }
+  .student-primary-nav, .portal-sidebar .account-row .logout-btn { display: none; }
+  .mobile-student-nav {
+    position: fixed; z-index: 30; left: 50%; bottom: max(12px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 24px);
+    padding: 6px; transform: translateX(-50%); border: 1px solid #ffffff24; border-radius: 999px;
+    background: #171717ed; box-shadow: 0 10px 35px #0009; backdrop-filter: blur(16px);
+  }
+  .mobile-student-nav-link { min-width: 88px; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border-radius: 999px; color: var(--color-muted); font-size: 12px; font-weight: 600; }
+  .mobile-student-nav-link[aria-current="page"] { color: #090909; background: #f3f3f3; }
+  .mobile-student-nav-logout .logout-btn { min-width: 76px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 3px 8px; color: var(--color-muted); font-size: 10px; }
+  .mobile-student-nav-logout .logout-btn svg { width: 17px; height: 17px; }
+  .page-container { padding: 14px 14px 104px; }
+  .page-header { align-items: flex-start; margin-bottom: 14px; }
+  .breadcrumbs { gap: 5px; margin-bottom: 12px; font-size: 11px; }
+  .student-access-status { justify-content: flex-start; gap: 3px 6px; margin: 0 0 8px; }
+  .student-greeting { flex: 1 0 100%; margin: 0 0 2px; font-size: 21px; line-height: 1.15; letter-spacing: -.025em; }
+  .track-card { min-height: 0; gap: 11px; padding: 16px; }
+  .track-card .track-icon { width: 36px; height: 36px; flex: 0 0 36px; }
+  .track-copy { gap: 6px; padding: 0 8px 0 0; }
+  .track-title { font-size: 18px; }
+  .track-description { font-size: 12px; line-height: 1.4; }
+  .track-description-mobile { display: block; }
+  .track-description-full { display: none; }
+  .track-card-upcoming .coming-soon-badge { top: 14px; right: 14px; }
+  .track-progress-label { font-size: 10px; }
+  .track-card .track-kicker { font-size: 9px; }
   .session-grid { grid-template-columns: 1fr; } .track-grid { grid-template-columns: 1fr; } .form-grid { grid-template-columns: 1fr; }
   .form-grid-full, .student-picker { grid-column: auto; }
   .login-layout { padding: 12px; } .login-shell { grid-template-columns: 1fr; min-height: auto; border-radius: 14px; }

@@ -9,6 +9,8 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+> Students cannot mark sessions complete; only admins can mark or correct assigned completions. Overall progress counts assigned completions across both tracks (11 total). See [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
+
 > Track-aware UI totals, admin track labels, and the 8/3 progress copy are documented in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
 
 ## 2026-12-14 - Track-scoped sessions and fixed curriculum totals
