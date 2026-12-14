@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Repair sidebar and student header
+
+### Fixed
+- Keep the brand mark visible in collapsed navigation, align the compact account controls, and use a person icon for the avatar.
+- Put the larger time-based greeting on the access-date row and remove the redundant All tracks link.
+
+### Verified
+- `npm run typecheck` and `git diff --check` passed.
+
 ## 2026-12-14 — Track and resource page polish
 
 ### Changed

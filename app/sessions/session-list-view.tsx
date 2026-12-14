@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight, BookOpen, Calendar, FileText, Video } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Calendar, FileText, Video } from 'lucide-react';
 import { fmtDate, isoDate } from '@/lib/validate';
 import { SessionGrid } from './session-grid';
 import { CalBookingButton } from './cal-booking-button';
@@ -33,7 +33,6 @@ export function SessionListView({
     <div>
       <header className="page-header session-page-header">
         <div>
-          {isStudent && <Link href="/sessions" className="back-link"><ArrowLeft size={15} aria-hidden="true" /> All tracks</Link>}
           <h1 className="page-title">{isStudent ? 'Basic track' : 'Sessions'}</h1>
           {!isStudent && <p className="page-subtitle">
             {isStudent ? 'Your sessions and the materials shared for each one.' : 'Browse the class schedule and shared resources.'}

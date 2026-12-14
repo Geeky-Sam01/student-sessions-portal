@@ -12,6 +12,7 @@ import { Breadcrumbs } from './breadcrumbs';
 import { NavigationProgress } from './navigation-progress';
 import { StudentAccessStatus } from './student-access-status';
 import { LogoutButton } from './logout-button';
+import { UserRound } from 'lucide-react';
 
 async function logoutAction() {
   'use server';
@@ -27,15 +28,6 @@ export const metadata = {
     shortcut: ['/logo-mark.svg'],
   },
 };
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('') || 'S';
-}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await me();
@@ -64,7 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <SideNav role={user.role} accessUntil={user.access_until} />
 
               <div className="account-row">
-                <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
+                <span className="avatar" aria-hidden="true"><UserRound size={17} strokeWidth={1.8} /></span>
                 <div className="account-info">
                   <span className="account-name">{user.name}</span>
                   <span className="account-role">
@@ -77,8 +69,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
             <div className="portal-main">
               <main className="page-container" id="main-content">
-                {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} />}
-                <Breadcrumbs role={user.role} name={user.name} />
+                {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
+                <Breadcrumbs role={user.role} />
                 {children}
               </main>
             </div>

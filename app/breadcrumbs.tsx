@@ -6,11 +6,8 @@ import { ChevronRight } from 'lucide-react';
 
 type Role = 'admin' | 'student';
 
-export function Breadcrumbs({ role, name }: { role: Role; name: string }) {
+export function Breadcrumbs({ role }: { role: Role }) {
   const pathname = usePathname();
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const firstName = name.trim().split(/\s+/)[0] || name;
   const crumbs = pathname === '/sessions/basic'
     ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Basic track' }]
     : pathname === '/admin/sessions'
@@ -31,7 +28,6 @@ export function Breadcrumbs({ role, name }: { role: Role; name: string }) {
 
   return (
     <>
-    {(pathname === '/sessions/basic' || pathname === '/resources') && <p className="page-greeting">{greeting}, {firstName}</p>}
     <nav className="breadcrumbs" aria-label="Breadcrumb">
       <Link className="breadcrumb-home" href="/sessions">Home</Link>
       {crumbs.map((crumb, index) => (

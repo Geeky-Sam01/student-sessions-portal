@@ -284,6 +284,7 @@ p { text-wrap: pretty; }
 .skeleton-table-link { width: 92px; height: 14px; }
 @keyframes skeleton-shimmer { to { background-position: -220% 0; } }
 .student-access-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin: -12px 0 12px; color: var(--color-muted); font-size: 11px; }
+.student-greeting { margin-right: auto; color: var(--color-ink); font-size: 17px; font-weight: 650; }
 .student-access-status time { color: var(--color-ink); font-weight: 650; }
 .student-access-status.is-expired time { color: #fca5a5; }
 .student-renewal-link { margin-left: 6px; color: var(--color-ink); text-decoration: underline; text-underline-offset: 2px; }
