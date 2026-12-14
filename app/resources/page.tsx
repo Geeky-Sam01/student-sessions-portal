@@ -16,7 +16,6 @@ export default async function ResourcesPage() {
       <header className="page-header">
         <div>
           <h1 className="page-title">Resources</h1>
-          <p className="page-subtitle">Helpful links, articles, and materials shared for everyone.</p>
         </div>
       </header>
 

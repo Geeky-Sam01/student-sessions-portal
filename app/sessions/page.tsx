@@ -47,9 +47,9 @@ export default async function SessionsPage() {
           <article className="track-card track-card-upcoming" aria-disabled="true">
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy">
-              <span className="track-kicker">MORE TO COME</span>
+              <span className="track-kicker">YOUR NEXT TRACK</span>
               <span className="track-title">Advance track</span>
-              <span className="track-description">A deeper learning path will be available here soon.</span>
+              <span className="track-description">A deeper track covering AI workflows, Agentic RAG, Multi Agent Research System.</span>
               <span className="track-progress-label">In progress <span>{advanceProgress}%</span></span>
               <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={advanceProgress}>
                 <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />
