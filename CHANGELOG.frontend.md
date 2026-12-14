@@ -9,6 +9,16 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Fix collapsed sidebar alignment
+
+### Fixed
+- Keep the brand mark centered and visible in collapsed navigation.
+- Give every collapsed nav item the same full-width hit area and center its icon independently of the hidden label.
+- Widen the compact rail enough to fit the avatar and logout control without clipping or separating them.
+
+### Verified
+- Pending typecheck and GitHub CI.
+
 ## 2026-12-14 — Repair sidebar and student header
 
 ### Fixed
