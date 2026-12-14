@@ -1,7 +1,6 @@
 import './globals.css';
 import './ui-enhancements.css';
 import Link from 'next/link';
-import Image from 'next/image';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
@@ -12,6 +11,7 @@ import { Breadcrumbs } from './breadcrumbs';
 import { NavigationProgress } from './navigation-progress';
 import { StudentAccessStatus } from './student-access-status';
 import { LogoutButton } from './logout-button';
+import { BrandLogo } from './brand-logo';
 import { UserRound } from 'lucide-react';
 
 async function logoutAction() {
@@ -24,8 +24,13 @@ export const metadata = {
   title: "Sam's Classroom",
   description: "Sam's Classroom: your sessions and shared learning materials.",
   icons: {
-    icon: [{ url: '/logo-mark.svg', type: 'image/svg+xml' }],
-    shortcut: ['/logo-mark.svg'],
+    icon: [
+      { url: '/logo-mark.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16.png', sizes: '16x16', type: 'image/png' },
+    ],
+    shortcut: ['/favicon-32.png'],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
@@ -44,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <aside className="portal-sidebar">
               <div className="sidebar-brand-row">
                 <Link href="/sessions" className="brand-lockup" aria-label="Sam's Classroom home">
-                  <Image className="brand-mark" src="/logo-mark.svg" alt="" width={34} height={34} priority />
+                  <BrandLogo className="brand-mark" />
                   <span className="brand-copy">
                     <span className="brand-name">Sam's Classroom</span>
                     <span className="brand-sub">Your learning space</span>

@@ -70,6 +70,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `lib/validate.ts` | Date validation/formatting, URL parsing, unique-error detection, `fail`/`succeed` redirects. |
 | `middleware.ts` | JWT signature check for all non-static routes; `/login` always allowed. |
 | `app/layout.tsx` | HTML shell, collapsible sidebar, breadcrumbs, logout server action. Calls `me()`. |
+| `app/brand-logo.tsx` | Inline animated brand mark; geometry must stay in sync with `public/logo-mark.svg`. |
 | `app/side-nav.tsx` | Client nav with active-route highlighting; filters admin links by role. |
 | `app/sidebar-toggle.tsx`, `app/breadcrumbs.tsx` | Collapsible sidebar control and role-aware route breadcrumbs. |
 | `app/form-button.tsx` | Client submit button: pending label and optional delete confirmation. |
