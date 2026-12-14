@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Restore original sidebar behavior
+
+### Changed
+- Restored the collapsed sidebar rules to the version from commit `1f2fdc0`, before the recent sizing and alignment overrides.
+- Kept concurrent, uncommitted branding edits out of this restoration.
+
+### Verified
+- `npm run typecheck` and `git diff --check` passed.
+
 ## 2026-12-14 — Fix collapsed sidebar alignment
 
 ### Fixed
