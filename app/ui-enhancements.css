@@ -41,6 +41,32 @@
 .sidebar-collapsed .account-row { flex-direction: column; gap: 5px; padding-inline: 0; }
 .sidebar-collapsed .logout-btn { display: grid; place-items: center; }
 
+/* Brand logo: one-time settle, then a slow reading motion. */
+.brand-logo { transition: transform 200ms var(--ease); }
+.brand-lockup:hover .brand-logo,
+.brand-lockup:focus-visible .brand-logo { transform: translateY(-1px) scale(1.04); }
+.brand-logo__figure { transform-origin: 32px 32px; transform-box: view-box; animation: brand-logo-settle 560ms var(--ease) both; }
+.brand-logo__head { transform-origin: 32px 12.4px; transform-box: view-box; animation: brand-logo-bob 7s ease-in-out infinite; }
+.brand-logo__page { transform-origin: 32px 58.2px; transform-box: view-box; }
+.brand-logo__page--left { animation: brand-logo-page-left 7s ease-in-out infinite; }
+.brand-logo__page--right { animation: brand-logo-page-right 7s ease-in-out infinite; }
+@keyframes brand-logo-settle {
+  from { opacity: 0; transform: translateY(2px) scale(.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes brand-logo-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-.7px); }
+}
+@keyframes brand-logo-page-left {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-1.1deg); }
+}
+@keyframes brand-logo-page-right {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(1.1deg); }
+}
+
 .breadcrumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; color: var(--color-soft); font-size: 12px; }
 .breadcrumb-home, .breadcrumb-link { color: var(--color-muted); transition: color 150ms cubic-bezier(.2,.8,.2,1); }
 .breadcrumb-home:hover, .breadcrumb-link:hover { color: var(--color-ink); }
@@ -93,6 +119,14 @@
   .card::after, .track-card::after { animation: none !important; }
   .animate-in,
   .login-layout::before { animation: none; }
+
+  .brand-logo__figure,
+  .brand-logo__head,
+  .brand-logo__page--left,
+  .brand-logo__page--right { animation: none; }
+  .brand-logo { transition: none; }
+  .brand-lockup:hover .brand-logo,
+  .brand-lockup:focus-visible .brand-logo { transform: none; }
 
   .login-layout::before { will-change: auto; }
 

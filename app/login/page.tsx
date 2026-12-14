@@ -1,5 +1,4 @@
 import bcrypt from 'bcryptjs';
-import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { ArrowRight, BookOpen } from 'lucide-react';
@@ -7,6 +6,7 @@ import { sql } from '@/lib/db';
 import { login, me } from '@/lib/auth';
 import { allowLoginAttempt, clearLoginBucket, isLoginIpBlocked, loginBucketKeys, recordFailedLogin } from '@/lib/login-rate-limit';
 import { FormButton } from '@/app/form-button';
+import { BrandLogo } from '@/app/brand-logo';
 
 async function signIn(f: FormData) {
   'use server';
@@ -42,7 +42,7 @@ export default async function LoginPage({
     <section className="login-shell animate-in" aria-labelledby="sign-in-title">
       <div className="login-hero">
         <div className="brand-lockup">
-          <Image className="brand-mark" src="/logo-mark.svg" alt="" width={34} height={34} priority />
+          <BrandLogo className="brand-mark" />
           <span>
             <span className="brand-name">Sam's Classroom</span>
             <span className="brand-sub">Your learning space</span>

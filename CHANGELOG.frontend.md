@@ -9,6 +9,22 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-14 — Animated brand logo and favicon
+
+### Added
+- Replaced the book-only mark with the person-over-open-book logo in the sidebar and login hero, rendered inline by `app/brand-logo.tsx` so its parts can move.
+- Animated the mark: a one-time settle on load, a slow head bob, gently breathing pages, and a small lift on hover/focus. All motion stops under `prefers-reduced-motion`.
+- Added static icon assets generated from the same artwork: `logo-mark.svg`, `favicon-16.png`, `favicon-32.png`, and `apple-touch-icon.png`.
+
+### Changed
+- Pointed the page metadata at the new SVG and PNG favicon set, including the Apple touch icon.
+- Matched the sidebar/login brand tile to the favicon tile (`#f3f3f3`) so the logo's white seams and page gutter stay invisible.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and `git diff --check` passed.
+- Browser checks: the logo renders at 34px in the sidebar and login hero, the head/page animations run, no console errors, and every icon URL returns 200.
+- `npm run smoke`: 6 of 7 checks passed. `/admin/students` returned 500 from `no such column: revoked_at` in the local demo DB, which is pre-existing schema drift unrelated to this change (`npm run seed` applies the documented migration).
+
 ## 2026-12-14 — Restore original sidebar behavior
 
 ### Changed
