@@ -13,6 +13,7 @@ import { StudentAccessStatus } from './student-access-status';
 import { LogoutButton } from './logout-button';
 import { BrandLogo } from './brand-logo';
 import { UserRound } from 'lucide-react';
+import { MobileStudentNav } from './mobile-student-nav';
 
 async function logoutAction() {
   'use server';
@@ -79,6 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {children}
               </main>
             </div>
+            {user.role === 'student' && <MobileStudentNav accessUntil={user.access_until} logoutAction={logoutAction} />}
           </div>
         ) : (
           <main className="login-layout" id="main-content">{children}</main>

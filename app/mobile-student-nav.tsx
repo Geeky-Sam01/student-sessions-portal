@@ -1,0 +1,27 @@
+'use client';
+
+import Link from 'next/link';
+import { BookOpen, Link2 } from 'lucide-react';
+import { studentAccessIsActive } from '@/lib/student-access';
+import { usePathname } from 'next/navigation';
+import { LogoutButton } from './logout-button';
+
+export function MobileStudentNav({ accessUntil, logoutAction }: { accessUntil?: unknown; logoutAction: () => void }) {
+  const pathname = usePathname();
+  const hasAccess = studentAccessIsActive(accessUntil);
+  const links = [
+    { href: '/sessions', label: 'Tracks', icon: BookOpen },
+    ...(hasAccess ? [{ href: '/resources', label: 'Resources', icon: Link2 }] : []),
+  ];
+
+  return <nav className="mobile-student-nav" aria-label="Student shortcuts">
+    {links.map(({ href, label, icon: Icon }) => {
+      const active = pathname === href || pathname.startsWith(`${href}/`);
+      return <Link key={href} href={href} className="mobile-student-nav-link" aria-current={active ? 'page' : undefined}>
+        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+        <span>{label}</span>
+      </Link>;
+    })}
+    <div className="mobile-student-nav-logout"><LogoutButton action={logoutAction} /></div>
+  </nav>;
+}

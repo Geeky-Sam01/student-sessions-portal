@@ -73,13 +73,13 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | `app/layout.tsx` | HTML shell, collapsible sidebar, breadcrumbs, logout server action. Calls `me()`. |
 | `app/brand-logo.tsx` | Inline animated brand mark; geometry must stay in sync with `public/logo-mark.svg`. |
 | `app/side-nav.tsx` | Client nav with active-route highlighting; filters admin links by role. |
+| `app/mobile-student-nav.tsx` | Phone-only floating Tracks, Resources, and logout shortcuts for students. |
 | `app/sidebar-toggle.tsx`, `app/breadcrumbs.tsx` | Collapsible sidebar control and role-aware route breadcrumbs. |
 | `app/form-button.tsx` | Client submit button: pending label and optional delete confirmation. |
 | `app/login/page.tsx` | Login form + bcrypt check + throttling + `login()`. |
 | `app/sessions/page.tsx` | Admin sees all sessions; students see the Basic/Advance track chooser. |
 | `app/sessions/basic/page.tsx` | Student-only assigned session list plus the shared Cal.com booking CTA. |
-| `app/sessions/basic/actions.ts` | Student-only, insert-only completion action (date-gated). |
-| `app/sessions/complete-session-form.tsx` | Client Mark complete form with confirmation and inline errors. |
+| `app/sessions/basic/actions.ts` | Rejects student completion mutations; only admins may mark completion. |
 | `app/sessions/session-list-view.tsx` | Shared session card grid for the admin and student views. |
 | `app/sessions/session-grid.tsx` | Client wrapper for reduced-motion-aware card reveal. |
 | `app/admin/student-access-picker.tsx` | Client checkbox picker with a live assignment summary. |
@@ -111,7 +111,7 @@ login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, update
 - `sessions.track` is `basic` or `advance` and defaults to `basic`. `lib/tracks.ts` fixes the curriculum at 8 Basic and 3 Advance sessions; the admin save action rejects a ninth Basic or fourth Advance session. Existing sessions default to Basic when the column is added.
 - The Basic Track always offers the same Cal.com embed (`samannway-sil-ai-learning-session/90min`) to every student. Booking is not configured per session or through an admin setting.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
-- `session_completions` stores `completed_at` milliseconds. Student marking is insert-only and date-gated to assigned Basic sessions dated today or earlier in Asia/Kolkata; admins use `need(true)` and can mark or unmark any assigned session. Basic progress counts only `track='basic'` completions against the fixed total of 8; Advance completions are kept separate. Unassigned completion rows are ignored until reassigned.
+- `session_completions` stores `completed_at` milliseconds. Students cannot mark sessions complete; admins use `need(true)` and can mark or unmark any assigned session, including future and Advance sessions. Overall student progress counts assigned completions across Basic and Advance against the fixed total of 11. Unassigned completion rows are ignored until reassigned.
 - `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.
 

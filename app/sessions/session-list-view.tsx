@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Calendar, Check, FileText, Video } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Calendar, FileText, Video } from 'lucide-react';
 import { fmtDate, isoDate } from '@/lib/validate';
 import { todayInPortalTimezone } from '@/lib/student-access';
 import { trackLabel } from '@/lib/tracks';
@@ -141,9 +141,7 @@ export function SessionListView({
                 {isStudent ? (
                   <div className="student-session-footer">
                     <div className="session-completion">
-                      {completedSession ? (
-                        <span className="completion-badge"><Check size={13} strokeWidth={2.2} aria-hidden="true" /> Completed</span>
-                      ) : (
+                      {!completedSession && (
                         <span className="completion-locked">{`Available from ${fmtDate(session.session_date)}`}</span>
                       )}
                     </div>

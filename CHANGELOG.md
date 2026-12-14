@@ -22,7 +22,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Auth | ✅ Working | JWT cookie, bcrypt login, role gates, logout, deleted-user handling, and password-change session revocation via token version. |
 | Admin CRUD | ✅ Working | Students, passwords, sessions with Basic/Advance tracks, per-session access. |
 | Student view | ✅ Working | Only assigned sessions and their links are shown. |
-| Student progress | ✅ Working | Fixed 8-session Basic curriculum; students mark assigned Basic sessions complete and admins override per session. Advance's 3 sessions are tracked separately. |
+| Student progress | ✅ Working | Overall progress counts assigned Basic and Advance completions across 11 sessions; only admins can mark or correct completion. |
 | Resources | ✅ Working | Shared links and uploaded images, ordered by the admin; students need active access. |
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
 | Build | ✅ Passing | `npm run build` (Next 15.5.29). |

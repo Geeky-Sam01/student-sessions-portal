@@ -23,6 +23,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Student access overview in the admin Students page, with links to each assigned session.
 - Students can mark assigned Basic sessions complete and see progress toward the fixed 8-session Basic curriculum; admins can mark or unmark attendance per session. The 3-session Advance curriculum is tracked separately.
 - Student track chooser: Basic track is available; Advance is marked Coming soon.
+- On phones, students get a floating Tracks/Resources/logout shortcut bar; the desktop sidebar remains unchanged.
 - Shared Resources page for links and uploaded PNG/SVG files, with in-app image previews and admin-controlled ordering.
 - Student access lasts 45 days from invite acceptance; admins can add 90 days after confirming renewal payment.
 - Session fields: number, title, date, presentation URL, and material URL.
