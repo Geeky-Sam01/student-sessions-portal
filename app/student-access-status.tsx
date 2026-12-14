@@ -18,20 +18,21 @@ export function StudentAccessStatus({ accessUntil, username, name }: { accessUnt
   </div>;
 }
 
-export function AccessRenewalNotice({ accessUntil, username }: { accessUntil: unknown; username: string }) {
+export function AccessRenewalNotice({ accessUntil, username, completed = 0, total = 0 }: { accessUntil: unknown; username: string; completed?: number; total?: number }) {
   const body = encodeURIComponent(`Username: ${username}\nPlease extend my access by 90 days for Rs 199.`);
   const renewalHref = `mailto:samannway1@gmail.com?subject=Access%20extension&body=${body}`;
   return <section id="access-renewal" className="access-renewal" aria-labelledby="access-renewal-title">
     <p className="eyebrow">CONTINUE YOUR LEARNING</p>
     <h2 id="access-renewal-title">Your 45-day access period has ended</h2>
     <p>Your access ended on {fmtDate(accessUntil)}. Request another 90 days of sessions and resources for ₹199.</p>
+    {total > 0 && <p>{`You completed ${completed} of ${total} sessions before your access ended.`}</p>}
     <a className="btn-primary" href={renewalHref}>Request 90-day extension · ₹199</a>
   </section>;
 }
 
-export function AccessRestrictedPage({ accessUntil, username }: { accessUntil: unknown; username: string }) {
+export function AccessRestrictedPage({ accessUntil, username, completed = 0, total = 0 }: { accessUntil: unknown; username: string; completed?: number; total?: number }) {
   return <div className="access-restricted-page">
-    <AccessRenewalNotice accessUntil={accessUntil} username={username} />
+    <AccessRenewalNotice accessUntil={accessUntil} username={username} completed={completed} total={total} />
     <Link className="back-link" href="/sessions">Return to tracks</Link>
   </div>;
 }

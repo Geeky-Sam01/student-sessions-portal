@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { FormButton } from '@/app/form-button';
 import { StudentAccessPicker } from '@/app/admin/student-access-picker';
+import { AdminCompletionForm } from './admin-completion-form';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { cleanUrl, fail, fmtDate, isIsoDate, isUniqueViolation, isoDate, succeed } from '@/lib/validate';
+import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, isTrackKey, trackLabel } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +16,7 @@ async function save(f: FormData) {
 
   const id = Number(f.get('id')) || 0;
   const n = Number(f.get('n'));
+  const track = String(f.get('track') ?? 'basic');
   const t = String(f.get('t') ?? '').trim();
   const description = String(f.get('desc') ?? '').trim();
   const d = String(f.get('d') ?? '').trim();
@@ -21,12 +24,17 @@ async function save(f: FormData) {
   const m = cleanUrl(f.get('m'));
 
   if (!Number.isInteger(n) || n < 1) fail('/admin/sessions', 'Session number must be a positive whole number.');
+  if (!isTrackKey(track)) fail('/admin/sessions', 'Choose Basic or Advance for the track.');
   if (!t) fail('/admin/sessions', 'Title is required.');
   if (t.length > 200) fail('/admin/sessions', 'Title must be 200 characters or fewer.');
   if (description.length > 1000) fail('/admin/sessions', 'Description must be 1,000 characters or fewer.');
   if (!isIsoDate(d)) fail('/admin/sessions', 'Enter a valid session date.');
   if (p === false) fail('/admin/sessions', 'Presentation link must be a valid http(s) URL.');
   if (m === false) fail('/admin/sessions', 'Material link must be a valid http(s) URL.');
+
+  const trackLimit = track === 'advance' ? ADVANCE_TRACK_TOTAL : BASIC_TRACK_TOTAL;
+  const trackCount = Number((await sql`select count(*) as n from sessions where track=${track} and id<>${id}`)[0]?.n ?? 0);
+  if (trackCount >= trackLimit) fail('/admin/sessions', `${trackLabel(track)} track already has ${trackLimit} sessions.`);
 
   if (id) {
     const exists = await sql`select id from sessions where id=${id}`;
@@ -39,9 +47,9 @@ async function save(f: FormData) {
   let sid = id;
   try {
     if (id) {
-      await sql`update sessions set session_number=${n},title=${t},description=${description},session_date=${d},presentation_url=${p},material_url=${m} where id=${id}`;
+      await sql`update sessions set session_number=${n},track=${track},title=${t},description=${description},session_date=${d},presentation_url=${p},material_url=${m} where id=${id}`;
     } else {
-      const inserted = await sql`insert into sessions(session_number,title,description,session_date,presentation_url,material_url) values (${n},${t},${description},${d},${p},${m}) returning id`;
+      const inserted = await sql`insert into sessions(session_number,track,title,description,session_date,presentation_url,material_url) values (${n},${track},${t},${description},${d},${p},${m}) returning id`;
       sid = Number(inserted[0].id);
     }
     await sql`delete from session_access where session_id=${sid}`;
@@ -76,6 +84,13 @@ function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
       <label className="field-label">
         Session number
         <input className="field-input" name="n" type="number" min={1} step={1} defaultValue={s?.session_number} required />
+      </label>
+      <label className="field-label">
+        Track
+        <select className="field-input" name="track" defaultValue={s?.track ?? 'basic'} required>
+          <option value="basic">{`Basic track (${BASIC_TRACK_TOTAL} sessions)`}</option>
+          <option value="advance">{`Advance track (${ADVANCE_TRACK_TOTAL} sessions)`}</option>
+        </select>
       </label>
       <label className="field-label">
         Session date
@@ -117,21 +132,26 @@ export default async function ManageSessionsPage({
   const editId = Number(sp.edit) || 0;
 
   const st = await sql`select id,name from users where role='student' order by name`;
-  const ss: any[] = (await sql`select id,session_number,title,description,session_date,presentation_url,material_url from sessions order by session_number`).map((s) => ({
+  const ss: any[] = (await sql`select id,session_number,track,title,description,session_date,presentation_url,material_url from sessions order by session_number`).map((s) => ({
     ...s,
     iso: isoDate(s.session_date),
   }));
-  const ac = await sql`select session_id,user_id from session_access`;
+  const ac = await sql`
+    select a.session_id, a.user_id, u.name,
+           case when c.user_id is null then 0 else 1 end as completed
+    from session_access a
+    join users u on u.id = a.user_id
+    left join session_completions c on c.session_id = a.session_id and c.user_id = a.user_id
+    where u.role = 'student'
+    order by u.name
+  `;
   const editing = editId ? ss.find((s) => Number(s.id) === editId) : undefined;
-  const studentName = new Map(st.map((x) => [Number(x.id), String(x.name)]));
-  const namesBySession = new Map<number, string[]>();
-  for (const a of ac) {
-    const sid = Number(a.session_id);
-    const name = studentName.get(Number(a.user_id));
-    if (!name) continue;
-    const list = namesBySession.get(sid) ?? [];
-    list.push(name);
-    namesBySession.set(sid, list);
+  const studentsBySession = new Map<number, { id: number; name: string; completed: boolean }[]>();
+  for (const row of ac) {
+    const sid = Number(row.session_id);
+    const list = studentsBySession.get(sid) ?? [];
+    list.push({ id: Number(row.user_id), name: String(row.name), completed: Boolean(Number(row.completed)) });
+    studentsBySession.set(sid, list);
   }
 
   return (
@@ -150,7 +170,7 @@ export default async function ManageSessionsPage({
         <section id="edit-session" className="editor-panel p-4 animate-in">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="font-semibold wrap-anywhere">
-              Edit session {editing.session_number}: {editing.title}
+              Edit {trackLabel(editing.track)} session {editing.session_number}: {editing.title}
             </h2>
             <Link href="/admin/sessions" className="btn-secondary">
               Cancel
@@ -177,6 +197,7 @@ export default async function ManageSessionsPage({
           <thead>
             <tr>
               <th scope="col">#</th>
+              <th scope="col">Track</th>
               <th scope="col">Title</th>
               <th scope="col">Date</th>
               <th scope="col">Links</th>
@@ -186,11 +207,13 @@ export default async function ManageSessionsPage({
           </thead>
           <tbody>
             {ss.map((s) => {
-              const names = namesBySession.get(Number(s.id)) ?? [];
+              const students = studentsBySession.get(Number(s.id)) ?? [];
+              const completedCount = students.filter((student) => student.completed).length;
               const noLinks = !s.presentation_url && !s.material_url;
               return (
                 <tr key={s.id}>
                   <td data-label="#" className="muted tabular-nums">{s.session_number}</td>
+                  <td data-label="Track" className="muted whitespace-nowrap">{trackLabel(s.track)}</td>
                   <td data-label="Session" className="min-w-28 font-medium wrap-anywhere">{s.title}</td>
                   <td data-label="Date" className="muted whitespace-nowrap">{fmtDate(s.session_date)}</td>
                   <td data-label="Resources">
@@ -208,11 +231,25 @@ export default async function ManageSessionsPage({
                       {noLinks && <span className="session-status session-status-missing">No links</span>}
                     </div>
                   </td>
-                  <td data-label="Assigned to" className="whitespace-nowrap">
-                    {names.length ? (
-                      <span title={names.join(', ')}>
-                        {names.length === 1 ? '1 student' : `${names.length} students`}
-                      </span>
+                  <td data-label="Assigned to">
+                    {students.length ? (
+                      <div className="admin-progress">
+                        <span className="admin-progress-count" title={students.map((student) => student.name).join(', ')}>
+                          {`${students.length} ${students.length === 1 ? 'student' : 'students'} · ${completedCount} completed`}
+                        </span>
+                        <details className="admin-progress-details">
+                          <summary className="admin-progress-summary">Manage progress</summary>
+                          <div className="admin-progress-roster">
+                            {students.map((student) => (
+                              <div key={student.id} className="admin-progress-row">
+                                <span className="admin-progress-name">{student.name}</span>
+                                {student.completed && <span className="completion-badge">✓ Completed</span>}
+                                <AdminCompletionForm sessionId={s.id} userId={student.id} completed={student.completed} />
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      </div>
                     ) : (
                       <span className="session-status session-status-missing">No students</span>
                     )}

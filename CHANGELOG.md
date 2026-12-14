@@ -20,8 +20,9 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Local app | ✅ Working | Next.js dev server on <http://localhost:3000> (`npm run dev`). |
 | Local database | ✅ SQLite | `data/student-portal.db`; seed creates schema + admin. |
 | Auth | ✅ Working | JWT cookie, bcrypt login, role gates, logout, deleted-user handling, and password-change session revocation via token version. |
-| Admin CRUD | ✅ Working | Students, passwords, sessions, per-session access. |
+| Admin CRUD | ✅ Working | Students, passwords, sessions with Basic/Advance tracks, per-session access. |
 | Student view | ✅ Working | Only assigned sessions and their links are shown. |
+| Student progress | ✅ Working | Fixed 8-session Basic curriculum; students mark assigned Basic sessions complete and admins override per session. Advance's 3 sessions are tracked separately. |
 | Resources | ✅ Working | Shared links and uploaded images, ordered by the admin; students need active access. |
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
 | Build | ✅ Passing | `npm run build` (Next 15.5.29). |
@@ -29,7 +30,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Smoke test | ✅ Passing | `npm run smoke`: 7/7 read-only checks. |
 | Neon/Postgres path | ⚠️ Deploy smoke pending | Production Neon is reachable; exact demo audit found no demo student/session. |
 | Vercel deployment | Live | GitHub-connected; production deploys automatically from `main`. |
-| Automated security integration checks | ✅ Passing | CI checks student isolation, admin gates, resource links, and login throttling on disposable SQLite. |
+| Automated security integration checks | ✅ Passing | CI checks student isolation, completion gating, admin gates, resource links, and login throttling on disposable SQLite. |
 | Rate limiting / token revocation | ✅ Working | Login cooldowns and password-change JWT revocation are implemented. |
 
 ### Milestones
@@ -49,6 +50,8 @@ This file holds the cross-cutting status, milestones, and local demo data.
 - [x] Login throttling + CI security checks
 - [x] Password-change session revocation via token version
 - [x] Shared resource library with access expiry enforcement
+- [x] Student session completion tracking
+- [x] Track-scoped 8-session Basic + 3-session Advance curriculum
 - [x] Production demo-data audit (no demo records present)
 - [ ] Neon smoke after deployment of these changes
 - [x] Vercel production auto-deployment from GitHub `main`
