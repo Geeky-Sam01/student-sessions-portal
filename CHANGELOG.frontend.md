@@ -9,6 +9,12 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-19 — Simplify Basic track layout
+
+### Changed
+- Removed progress bars from Basic track; course progress remains on the Progress page.
+- Moved breadcrumbs above the student greeting.
+
 ## 2026-12-19 — Dedicated course progress page
 
 ### Changed
