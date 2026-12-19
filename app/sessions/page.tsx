@@ -56,7 +56,8 @@ export default async function SessionsPage() {
             <span className="coming-soon-badge">Renew to unlock</span>
           </article>}
 
-          <article className="track-card track-card-upcoming" aria-disabled="true">
+          <details className="advance-preview">
+          <summary className="track-card track-card-upcoming">
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy">
               <span className="track-kicker">YOUR NEXT TRACK</span>
@@ -70,8 +71,21 @@ export default async function SessionsPage() {
                 <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />
               </span>
             </span>
-            <span className="coming-soon-badge">Coming soon</span>
-          </article>
+            <span className="coming-soon-badge">Explore preview</span>
+          </summary>
+          <div className="advance-preview-content">
+            <h2>Advance track preview</h2>
+            <p className="muted">Planned for the last week of December. Sessions remain locked until launch.</p>
+            {[
+              { title: 'AI workflows', detail: 'Explore how to connect model calls and tools into a repeatable workflow.' },
+              { title: 'Agentic RAG', detail: 'Explore retrieval that adapts to a question and gathers supporting context.' },
+              { title: 'Multi-agent research systems', detail: 'Explore how multiple agents can share research tasks and combine findings.' },
+            ].map((topic, index) => <details className="preview-topic" key={topic.title}>
+              <summary><LockKeyhole size={16} aria-hidden="true" /> Session {index + 1} · {topic.title}</summary>
+              <p className="muted">{topic.detail}</p>
+            </details>)}
+          </div>
+          </details>
         </section>
       </div>
     );

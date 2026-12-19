@@ -49,6 +49,26 @@
 .breadcrumbs + .student-access-status { margin-top: 0; }
 .progress-track-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .progress-track-title { margin: 0; font-size: 17px; font-weight: 650; }
+.learning-section { margin: 24px 0; }
+.learning-section > h2, .advance-preview-content h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.milestone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-top: 12px; }
+.milestone-badge { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius); color: var(--color-muted); background: var(--color-card); }
+.milestone-badge h3, .topic-group h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.milestone-badge span, .topic-state { font-size: 12px; }
+.milestone-badge.is-earned { color: #f5dd98; border-color: #75643c; }
+.graduation-notice { padding: 12px; border: 1px solid #75643c; border-radius: var(--radius-sm); color: #f5dd98; }
+.topic-group { margin-top: 16px; }
+.topic-checklist { list-style: none; padding: 0; margin: 8px 0 0; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+.topic-checklist li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--color-card); }
+.topic-checklist li + li { border-top: 1px solid var(--color-border); }
+.topic-status { display: grid; place-items: center; width: 20px; height: 20px; flex: 0 0 auto; color: #9bd5af; }
+.topic-circle { width: 12px; height: 12px; border: 1px solid var(--color-muted); border-radius: 50%; }
+.topic-state { margin-left: auto; text-align: right; }
+.advance-preview > summary, .preview-topic > summary { cursor: pointer; list-style: none; }
+.advance-preview-content { padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius); margin-top: 10px; }
+.preview-topic { margin-top: 8px; padding: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.preview-topic summary { display: flex; align-items: center; gap: 8px; }
+.preview-topic p { margin: 8px 0 0; }
 @media (max-width: 680px) {
   .student-greeting { font-size: 21px; }
   .progress-track-list { grid-template-columns: 1fr; }

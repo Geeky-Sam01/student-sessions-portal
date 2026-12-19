@@ -7,6 +7,7 @@ import { studentAccessIsActive } from '@/lib/student-access';
 import { AccessRestrictedPage } from '../student-access-status';
 import { todayInPortalTimezone } from '@/lib/student-access';
 import { fmtDate, isoDate } from '@/lib/validate';
+import { Award, Check, LockKeyhole } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export default async function ProgressPage() {
   if (user.role !== 'student') redirect('/sessions');
 
   const rows = await sql`
-    select s.track, s.session_date,
+    select s.id, s.title, s.session_number, s.track, s.session_date,
            case when c.session_id is null then 0 else 1 end as completed
     from session_access a
     join sessions s on s.id=a.session_id
@@ -47,6 +48,14 @@ export default async function ProgressPage() {
     return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} completed={completed} total={total} />;
   }
 
+  const milestones = [
+    { label: 'First session', target: 1, value: completed },
+    { label: 'Halfway through Basic', target: Math.ceil(BASIC_TRACK_TOTAL / 2), value: tracks[0].completed },
+    { label: 'Basic graduate', target: BASIC_TRACK_TOTAL, value: tracks[0].completed },
+    { label: 'Course complete', target: total, value: completed },
+  ];
+  const nextMilestone = milestones.find((badge) => badge.value < badge.target);
+
   return <div>
     <header className="page-header">
       <h1 className="page-title">Course progress</h1>
@@ -54,6 +63,39 @@ export default async function ProgressPage() {
     <section className="session-progress" aria-label="Overall course progress">
       <ProgressBar label="Overall course progress" completed={completed} total={total} />
       {hint && <p className="session-progress-hint">{hint}</p>}
+    </section>
+    <section className="learning-section" aria-labelledby="milestones-title">
+      <h2 id="milestones-title">Milestone badges</h2>
+      {tracks[0].completed === BASIC_TRACK_TOTAL && <p className="graduation-notice">Basic track completed! You’ve earned your Basic graduate badge.</p>}
+      {nextMilestone ? <p className="muted">{`Complete ${nextMilestone.target - nextMilestone.value} more ${nextMilestone.target - nextMilestone.value === 1 ? 'session' : 'sessions'} to reach ${nextMilestone.label}.`}</p>
+        : <p className="muted">All milestones earned. Congratulations!</p>}
+      <div className="milestone-grid">
+        {milestones.map((badge) => {
+          const earned = badge.value >= badge.target;
+          return <article className={`milestone-badge${earned ? ' is-earned' : ''}`} key={badge.label}>
+            {earned ? <Award size={22} aria-hidden="true" /> : <LockKeyhole size={22} aria-hidden="true" />}
+            <h3>{badge.label}</h3>
+            <span>{earned ? 'Earned' : `${badge.value} / ${badge.target} sessions`}</span>
+          </article>;
+        })}
+      </div>
+    </section>
+    <section className="learning-section" aria-labelledby="checklist-title">
+      <h2 id="checklist-title">Topic checklist</h2>
+      {tracks.map((track, index) => {
+        const topics = rows.filter((row) => row.track === (index === 0 ? 'basic' : 'advance'))
+          .sort((a, b) => Number(a.session_number) - Number(b.session_number));
+        return <div className="topic-group" key={track.label}>
+          <h3>{track.label}</h3>
+          {topics.length ? <ul className="topic-checklist">{topics.map((topic) => <li key={topic.id}>
+            <span className={`topic-status${Number(topic.completed) ? ' is-complete' : ''}`}>
+              {Number(topic.completed) ? <Check size={15} aria-hidden="true" /> : <span className="topic-circle" aria-hidden="true" />}
+            </span>
+            <span>{topic.title}</span>
+            <span className="muted topic-state">{Number(topic.completed) ? 'Completed' : isoDate(topic.session_date) > today ? 'Scheduled' : 'Awaiting completion'}</span>
+          </li>)}</ul> : <p className="muted">No sessions assigned yet.</p>}
+        </div>;
+      })}
     </section>
     <section className="progress-track-list" aria-label="Progress by track">
       {tracks.map((track) => <article className="session-progress" key={track.label}>
