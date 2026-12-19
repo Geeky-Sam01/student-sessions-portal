@@ -12,15 +12,11 @@ export function SessionListView({
   audience,
   courseCompleted,
   courseTotal,
-  trackCompleted,
-  trackTotal,
 }: {
   sessions: any[];
   audience: Audience;
   courseCompleted?: number;
   courseTotal?: number;
-  trackCompleted?: number;
-  trackTotal?: number;
 }) {
   const isStudent = audience === 'student';
   const today = isStudent ? todayInPortalTimezone() : '';
@@ -50,25 +46,9 @@ export function SessionListView({
       </header>
 
       {isStudent && courseCompleted !== undefined && courseTotal !== undefined && (
-        <section className="session-progress" aria-label="Overall course progress">
-          <ProgressBar
-            label="Overall course progress"
-            completed={courseCompleted}
-            total={courseTotal}
-            text={`${courseCompleted} of ${courseTotal} course sessions complete`}
-          />
-        </section>
-      )}
-
-      {isStudent && trackCompleted !== undefined && trackTotal !== undefined && (
-        <section className="session-progress" aria-label="Basic track progress">
-          <ProgressBar
-            label="Basic track progress"
-            completed={trackCompleted}
-            total={trackTotal}
-            text={`${trackCompleted} of ${trackTotal} sessions complete`}
-          />
-        </section>
+        <p className="session-progress-summary" aria-label="Overall course progress">
+          {`${courseCompleted} of ${courseTotal} course sessions complete`}
+        </p>
       )}
 
       {sessions.length === 0 ? (
@@ -135,39 +115,6 @@ export function SessionListView({
         </SessionGrid>
       )}
     </div>
-  );
-}
-
-function ProgressBar({
-  label,
-  completed,
-  total,
-  text,
-}: {
-  label: string;
-  completed: number;
-  total: number;
-  text: string;
-}) {
-  const percent = total > 0 ? Math.round(completed / total * 100) : 0;
-  return (
-    <>
-      <div className="session-progress-head">
-        <span>{text}</span>
-        <span className="tabular-nums">{percent}%</span>
-      </div>
-      <div
-        className="session-progress-track"
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        aria-valuetext={text}
-      >
-        <span className="session-progress-fill" style={{ width: `${percent}%` }} />
-      </div>
-    </>
   );
 }
 

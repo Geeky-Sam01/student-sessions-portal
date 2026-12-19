@@ -370,6 +370,7 @@ p { text-wrap: pretty; }
 .session-progress-track { display: block; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: #292929; }
 .session-progress-fill { display: block; height: 100%; border-radius: inherit; background: #d8d8d8; transition: width 240ms ease; }
 .session-progress-hint { margin: 0; color: var(--color-muted); font-size: 12px; }
+.session-progress-summary { margin: 0 0 20px; color: var(--color-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .student-session-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .session-completion { display: flex; flex-wrap: wrap; align-items: center; min-height: 42px; }
 .completion-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
