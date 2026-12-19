@@ -45,6 +45,8 @@
 .portal-sidebar .nav-icon { width: 16px; height: 16px; }
 .student-greeting { font-size: clamp(24px, 2.5vw, 32px); }
 .student-track-title { font-size: clamp(23px, 2.4vw, 28px); }
+.breadcrumbs:has(+ .student-access-status) { margin-bottom: 12px; }
+.breadcrumbs + .student-access-status { margin-top: 0; }
 .progress-track-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .progress-track-title { margin: 0; font-size: 17px; font-weight: 650; }
 @media (max-width: 680px) {

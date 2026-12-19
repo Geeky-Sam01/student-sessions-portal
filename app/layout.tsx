@@ -75,8 +75,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
             <div className="portal-main">
               <main className="page-container" id="main-content">
-                {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
                 <Breadcrumbs role={user.role} />
+                {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
                 {children}
               </main>
             </div>

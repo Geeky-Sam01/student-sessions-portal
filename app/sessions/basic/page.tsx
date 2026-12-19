@@ -35,15 +35,12 @@ export default async function BasicTrackPage() {
   if (!studentAccessIsActive(user.access_until)) {
     return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} completed={completed} total={courseTotal} />;
   }
-  const basicCompleted = Math.min(BASIC_TRACK_TOTAL, sessions.filter((session) => session.completed).length);
   return (
     <SessionListView
       sessions={sessions}
       audience="student"
       courseCompleted={completed}
       courseTotal={courseTotal}
-      trackCompleted={basicCompleted}
-      trackTotal={BASIC_TRACK_TOTAL}
     />
   );
 }
