@@ -10,13 +10,17 @@ type Audience = 'admin' | 'student';
 export function SessionListView({
   sessions,
   audience,
-  progressTotal,
-  progressCompleted,
+  courseCompleted,
+  courseTotal,
+  trackCompleted,
+  trackTotal,
 }: {
   sessions: any[];
   audience: Audience;
-  progressTotal?: number;
-  progressCompleted?: number;
+  courseCompleted?: number;
+  courseTotal?: number;
+  trackCompleted?: number;
+  trackTotal?: number;
 }) {
   const isStudent = audience === 'student';
   const today = isStudent ? todayInPortalTimezone() : '';
@@ -35,58 +39,35 @@ export function SessionListView({
     ? orderedSessions.find((session) => !isComplete(session) && isoDate(session.session_date) >= today)?.id
     : undefined;
 
-  const assignedTotal = sessions.length;
-  const completedAssigned = sessions.filter(isComplete).length;
-  const total = progressTotal ?? assignedTotal;
-  const completed = Math.min(progressCompleted ?? completedAssigned, total);
-  const remaining = Math.max(0, total - completed);
-  const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-  const missing = Math.max(0, total - assignedTotal);
-  const incomplete = sessions.filter((session) => !isComplete(session));
-  const dueIncomplete = incomplete.filter((session) => isoDate(session.session_date) <= today);
-  const futureIncomplete = incomplete
-    .filter((session) => isoDate(session.session_date) > today)
-    .sort((a, b) => isoDate(a.session_date).localeCompare(isoDate(b.session_date)));
-  const progressHint = dueIncomplete.length > 0
-    ? `${dueIncomplete.length} ${dueIncomplete.length === 1 ? 'session' : 'sessions'} still to mark.`
-    : remaining === 0
-      ? 'All sessions complete'
-      : futureIncomplete.length > 0
-        ? missing > 0
-          ? `Next session ${fmtDate(futureIncomplete[0].session_date)} · ${missing} ${missing === 1 ? 'session' : 'sessions'} still to be scheduled.`
-          : `All caught up · next session ${fmtDate(futureIncomplete[0].session_date)}`
-        : missing > 0
-          ? `${missing} ${missing === 1 ? 'session' : 'sessions'} still to be scheduled.`
-          : `${remaining} ${remaining === 1 ? 'session' : 'sessions'} still to mark.`;
-
   return (
     <div>
       <header className="page-header session-page-header">
         <div>
-          <h1 className="page-title">{isStudent ? 'Basic track' : 'Sessions'}</h1>
+          <h1 className={`page-title${isStudent ? ' student-track-title' : ''}`}>{isStudent ? 'Basic track' : 'Sessions'}</h1>
           {!isStudent && <p className="page-subtitle">Browse the class schedule and shared resources.</p>}
         </div>
         {isStudent && <CalBookingButton />}
       </header>
 
-      {isStudent && total > 0 && (
-        <section className="session-progress" aria-label="Session progress">
-          <div className="session-progress-head">
-            <span>{`${completed} of ${total} course sessions complete`}</span>
-            <span className="tabular-nums">{percent}%</span>
-          </div>
-          <div
-            className="session-progress-track"
-            role="progressbar"
-            aria-label="Overall course progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-valuetext={`${completed} of ${total} course sessions complete`}
-          >
-            <span className="session-progress-fill" style={{ width: `${percent}%` }} />
-          </div>
-          <p className="session-progress-hint">{progressHint}</p>
+      {isStudent && courseCompleted !== undefined && courseTotal !== undefined && (
+        <section className="session-progress" aria-label="Overall course progress">
+          <ProgressBar
+            label="Overall course progress"
+            completed={courseCompleted}
+            total={courseTotal}
+            text={`${courseCompleted} of ${courseTotal} course sessions complete`}
+          />
+        </section>
+      )}
+
+      {isStudent && trackCompleted !== undefined && trackTotal !== undefined && (
+        <section className="session-progress" aria-label="Basic track progress">
+          <ProgressBar
+            label="Basic track progress"
+            completed={trackCompleted}
+            total={trackTotal}
+            text={`${trackCompleted} of ${trackTotal} sessions complete`}
+          />
         </section>
       )}
 
@@ -154,5 +135,38 @@ export function SessionListView({
         </SessionGrid>
       )}
     </div>
+  );
+}
+
+function ProgressBar({
+  label,
+  completed,
+  total,
+  text,
+}: {
+  label: string;
+  completed: number;
+  total: number;
+  text: string;
+}) {
+  const percent = total > 0 ? Math.round(completed / total * 100) : 0;
+  return (
+    <>
+      <div className="session-progress-head">
+        <span>{text}</span>
+        <span className="tabular-nums">{percent}%</span>
+      </div>
+      <div
+        className="session-progress-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={text}
+      >
+        <span className="session-progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+    </>
   );
 }

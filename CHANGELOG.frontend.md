@@ -9,6 +9,18 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-19 — Dedicated course progress page
+
+### Changed
+- Moved course progress to a dedicated page with overall and per-track totals and added student navigation shortcuts.
+- Reduced the student greeting, Basic track heading, and sidebar icon sizes.
+
+## 2026-12-19 — Compact Resources header
+
+### Changed
+- Placed the search field beside the Resources heading on wider screens to bring the table closer to the top.
+- Moved the search label into the field as placeholder text while retaining an accessible label.
+
 ## 2026-12-14 — Student progress display and completion controls
 
 ### Changed

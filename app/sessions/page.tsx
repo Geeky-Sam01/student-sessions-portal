@@ -25,7 +25,6 @@ export default async function SessionsPage() {
     `)[0];
     const courseTotal = BASIC_TRACK_TOTAL + ADVANCE_TRACK_TOTAL;
     const courseCompleted = Math.min(courseTotal, Number(courseProgressRow?.completed ?? 0));
-    const coursePercent = Math.round((courseCompleted / courseTotal) * 100);
     return (
       <div>
         <header className="page-header">
@@ -43,10 +42,6 @@ export default async function SessionsPage() {
               <span className="track-kicker">YOUR CURRENT TRACK</span>
               <span className="track-title">Basic track</span>
               <span className="track-description">Your 8-session core track with presentations and class materials.</span>
-              <span className="track-progress-label"><span>{`${courseCompleted} of ${courseTotal} course sessions complete`}</span><span className="tabular-nums">{coursePercent}%</span></span>
-              <span className="track-progress-track" role="progressbar" aria-label="Overall course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coursePercent} aria-valuetext={`${courseCompleted} of ${courseTotal} course sessions complete`}>
-                <span className="track-progress-fill" style={{ width: `${coursePercent}%` }} />
-              </span>
             </span>
             <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
           </Link> : <article className="track-card track-card-locked" aria-disabled="true">

@@ -23,11 +23,12 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
   const visible = filtered.slice(start, start + effectivePageSize);
 
   return <>
-    <div className="resource-table-controls">
-      <label className="field-label resource-search-label">Search resources
-        <input className="field-input" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Title, type, description…" />
+    <header className="resource-table-controls">
+      <h1 className="page-title">Resources</h1>
+      <label className="resource-search-label">
+        <input className="field-input" type="search" aria-label="Search resources" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search resources…" />
       </label>
-    </div>
+    </header>
     <div className="table-panel" role="region" aria-label="Shared resources" tabIndex={0}>
       <table className="data-table">
         <thead><tr><th scope="col">#</th><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Link</th></tr></thead>

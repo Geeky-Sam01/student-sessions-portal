@@ -346,7 +346,7 @@ p { text-wrap: pretty; }
   .data-table tbody td > div { justify-content: flex-end; }
 }
 
-.resource-table-controls { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 0 0 12px; }
+.resource-table-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .resource-search-label { width: min(100%, 300px); margin-left: auto; }
 .resource-page-size { width: 110px; flex: 0 0 auto; }
 .resource-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; font-size: 12px; }

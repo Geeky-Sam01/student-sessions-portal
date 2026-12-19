@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { BookOpen, Link2 } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumnIncreasing, Link2 } from 'lucide-react';
 import { studentAccessIsActive } from '@/lib/student-access';
 import { usePathname } from 'next/navigation';
 import { LogoutButton } from './logout-button';
@@ -12,6 +12,7 @@ export function MobileStudentNav({ accessUntil, logoutAction }: { accessUntil?: 
   const links = [
     { href: '/sessions', label: 'Tracks', icon: BookOpen },
     ...(hasAccess ? [{ href: '/resources', label: 'Resources', icon: Link2 }] : []),
+    { href: '/progress', label: 'Progress', icon: ChartNoAxesColumnIncreasing },
   ];
 
   return <nav className="mobile-student-nav" aria-label="Student shortcuts">
