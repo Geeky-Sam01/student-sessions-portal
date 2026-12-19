@@ -13,12 +13,6 @@ export default async function ResourcesPage() {
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Resources</h1>
-        </div>
-      </header>
-
       <ResourceTable resources={resources} />
     </div>
   );

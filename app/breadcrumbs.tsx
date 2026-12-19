@@ -20,6 +20,8 @@ export function Breadcrumbs({ role }: { role: Role }) {
           ? [{ label: role === 'admin' ? 'Sessions' : 'Tracks' }]
           : pathname === '/resources'
             ? [{ label: 'Resources' }]
+            : pathname === '/progress'
+              ? [{ label: 'Progress' }]
             : pathname.startsWith('/resources/')
               ? [{ label: 'Resources', href: '/resources' }, { label: 'Preview' }]
           : [];

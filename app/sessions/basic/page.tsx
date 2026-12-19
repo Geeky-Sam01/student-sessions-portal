@@ -35,5 +35,5 @@ export default async function BasicTrackPage() {
   if (!studentAccessIsActive(user.access_until)) {
     return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} completed={completed} total={courseTotal} />;
   }
-  return <SessionListView sessions={sessions} audience="student" progressTotal={courseTotal} progressCompleted={completed} />;
+  return <SessionListView sessions={sessions} audience="student" />;
 }
