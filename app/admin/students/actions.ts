@@ -4,12 +4,27 @@ import bcrypt from 'bcryptjs';
 import { headers } from 'next/headers';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
-import { createPasswordInvite, revokePasswordInvites } from '@/lib/password-invites';
+import { activePasswordInvite, createPasswordInvite, revokePasswordInvites } from '@/lib/password-invites';
 import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
 import { fail, fmtDate, succeed } from '@/lib/validate';
 import { revalidatePath } from 'next/cache';
 
 export type InviteResult = { url?: string; error?: string };
+export async function currentStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) return { error: 'Invalid student.' };
+  const invite = await activePasswordInvite(id);
+  return invite ? { url: await inviteUrlFromToken(invite.token) } : { error: 'No active invite link. Create a replacement invite.' };
+}
+
+async function inviteUrlFromToken(token: string) {
+  const h = await headers();
+  const host = h.get('x-forwarded-host') || h.get('host');
+  const protocol = h.get('x-forwarded-proto') || 'http';
+  const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
+  return `${base.replace(/\/$/, '')}/invite?token=${encodeURIComponent(token)}`;
+}
 
 async function inviteUrl(userId: number) {
   const token = await createPasswordInvite(userId);
@@ -17,7 +32,7 @@ async function inviteUrl(userId: number) {
   const host = h.get('x-forwarded-host') || h.get('host');
   const protocol = h.get('x-forwarded-proto') || 'http';
   const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
-  return `${base.replace(/\/$/, '')}/invite?token=${encodeURIComponent(token)}`;
+  return inviteUrlFromToken(token);
 }
 
 export async function replaceStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {

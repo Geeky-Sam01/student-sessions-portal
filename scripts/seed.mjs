@@ -25,8 +25,9 @@ if (isPostgres) {
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
-  await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint, revoked_at bigint)`);
+  await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint, revoked_at bigint, token_ciphertext text)`);
   try { await sql.query(`alter table password_setup_tokens add column revoked_at bigint`); } catch { /* already exists */ }
+  try { await sql.query(`alter table password_setup_tokens add column token_ciphertext text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
@@ -81,8 +82,9 @@ if (isPostgres) {
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
   try { db.exec(`alter table users add column token_version integer not null default 0`); } catch { /* already exists */ }
-  db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer, revoked_at integer)`);
+  db.exec(`create table if not exists password_setup_tokens(token_hash text primary key, user_id integer not null references users(id) on delete cascade, expires_at integer not null, used_at integer, revoked_at integer, token_ciphertext text)`);
   try { db.exec(`alter table password_setup_tokens add column revoked_at integer`); } catch { /* already exists */ }
+  try { db.exec(`alter table password_setup_tokens add column token_ciphertext text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column access_until text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
