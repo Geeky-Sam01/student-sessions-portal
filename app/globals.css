@@ -236,7 +236,7 @@ p { text-wrap: pretty; }
 @media (max-width: 1000px) { .track-grid { grid-template-columns: 1fr; } .track-card { min-height: 160px; } }
 @media (max-width: 680px) {
   .app-shell { display: block; }
-  .portal-sidebar { position: static; height: auto; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 12px 14px 10px; border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .portal-sidebar { position: static; height: auto; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px; padding: 7px 14px 6px; border-right: 0; border-bottom: 1px solid var(--color-border); }
   .brand-lockup { padding: 0 2px; } .brand-mark { width: 30px; height: 30px; }
   .portal-nav { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
   .nav-link { min-height: 40px; padding: 0 10px; } .nav-icon { display: none; }
@@ -336,9 +336,11 @@ p { text-wrap: pretty; }
   .table-panel { overflow: visible; border: 0; background: transparent; }
   .data-table, .data-table tbody { display: block; width: 100%; }
   .data-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-  .data-table tbody tr { display: grid; gap: 0; margin-bottom: 12px; padding: 8px 14px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); }
-  .data-table tbody td { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--color-border); text-align: right; white-space: normal; }
-  .data-table tbody td::before { content: attr(data-label); flex: 0 0 92px; color: var(--color-muted); font-size: 12px; font-weight: 600; text-align: left; }
+  .data-table tbody tr { display: grid; gap: 0; margin-bottom: 10px; padding: 5px 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: linear-gradient(145deg, #1b1b1b, #141414); }
+  .data-table tbody td { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--color-border); text-align: right; white-space: normal; line-height: 1.45; }
+  .data-table tbody td::before { content: attr(data-label); flex: 0 0 76px; color: var(--color-muted); font-size: 11px; font-weight: 600; text-align: left; }
+  .data-table tbody td.resource-title-cell { color: var(--color-ink); font-size: 14px; font-weight: 650; }
+  .data-table tbody td[data-label="Description"] { color: #bcbcbc; }
   .data-table tbody td:last-child { border-bottom: 0; }
   .data-table tbody td[data-label="Session"], .data-table tbody td[data-label="Student"] { font-size: 15px; font-weight: 650; }
   .data-table tbody td[data-label="Actions"] { justify-content: flex-start; flex-wrap: wrap; }
@@ -358,6 +360,10 @@ p { text-wrap: pretty; }
 .logout-dialog-content p { margin: 10px 0 22px; color: var(--color-muted); font-size: 14px; }
 .logout-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
 @media (max-width: 600px) {
+  .portal-sidebar { padding-top: 5px; padding-bottom: 4px; }
+  .sidebar-brand-row { padding-top: 0; padding-bottom: 0; }
+  .portal-nav { gap: 2px; }
+  .nav-link { min-height: 34px; }
   .resource-table-controls { align-items: stretch; flex-direction: column; gap: 10px; }
   .resource-search-label { width: 100%; }
   .resource-pagination { align-items: flex-start; flex-direction: column; }

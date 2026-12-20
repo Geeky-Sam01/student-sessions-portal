@@ -1,7 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { LogOut } from 'lucide-react';
+
+function LogoutSubmitButton() {
+  const { pending } = useFormStatus();
+  return <button type="submit" className="btn-primary" disabled={pending} aria-live="polite">
+    {pending ? 'Logging out…' : 'Yes, log out'}
+  </button>;
+}
 
 export function LogoutButton({ action }: { action: () => void }) {
   const [open, setOpen] = useState(false);
@@ -27,7 +35,7 @@ export function LogoutButton({ action }: { action: () => void }) {
         <p>Are you sure you want to log out of Sam&apos;s Classroom?</p>
         <div className="logout-dialog-actions">
           <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>No, stay</button>
-          <form action={action}><button type="submit" className="btn-primary">Yes, log out</button></form>
+          <form action={action}><LogoutSubmitButton /></form>
         </div>
       </div>
     </dialog>
