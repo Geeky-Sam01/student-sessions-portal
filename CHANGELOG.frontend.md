@@ -9,11 +9,23 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-20 — Advance Track popup layout refinements
+
+### Changed
+- Simplified the preview heading to the Advance Track course label, removed the separate footer, and placed slide navigation inside the preview card.
+- Removed the outer dialog card treatment and kept the course slide as the single card.
+- Kept the slide navigation visible without an inner scrollbar across desktop and mobile layouts.
+- Reduced and centered the desktop popup so it leaves clear space around the slide card.
+- Moved the track label and close control inside the slide card and shortened the modal again.
+- Replaced the abstract slide art with labeled workflow, retrieval, and multi-agent diagrams.
+- Refined the early-access slide art into an enrollment preview with the three session topics.
+- Changed the final slide title to “Be the first one to enroll” and removed the email field from its wait-list CTA.
+- Backend promo controls, wait-list recording, and 100% launch gating are documented in [CHANGELOG.backend.md](CHANGELOG.backend.md).
+
 ## 2026-12-19 — Restore Advance track launch badge
 
 ### Fixed
 - Restored the “Coming soon” badge on the locked Advance track so the student view matches the CI access-check expectation.
-
 ## 2026-12-19 — Learning milestones and Advance previews
 
 ### Added

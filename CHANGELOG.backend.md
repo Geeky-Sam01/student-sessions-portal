@@ -9,6 +9,21 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-20 — Advance launch controls and wait-list
+
+### Added
+- Added a global Advance promo switch on `/admin/tracks`; the preview is active for all students by default.
+- Added a student wait-list flag, a server action to join, and an Advance wait-list column on `/admin/students`.
+- Added `/sessions/advance`, which lists only assigned Advance sessions after progress reaches 100% and enforces active student access.
+- Added seed migrations for `users.advance_waitlist` and `track_progress.promo_active` to SQLite and Postgres.
+
+### Changed
+- At 100% progress, the student track chooser opens the launched Advance track instead of the promo.
+- Added the first-week-of-January-2027 start date to the final preview slide.
+
+### Verified
+- `npm run typecheck` and `git diff --check` passed.
+
 > Students cannot mark sessions complete; only admins can mark or correct assigned completions. Overall progress counts assigned completions across both tracks (11 total). See [CHANGELOG.frontend.md](CHANGELOG.frontend.md).
 
 > Track-aware UI totals, admin track labels, and the 8/3 progress copy are documented in [CHANGELOG.frontend.md](CHANGELOG.frontend.md).

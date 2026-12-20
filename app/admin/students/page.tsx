@@ -49,7 +49,7 @@ async function del(f: FormData) {
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
-  const st = await sql`select id,username,name,email,onboarded_at,access_until from users where role='student' order by name`;
+  const st = await sql`select id,username,name,email,onboarded_at,access_until,advance_waitlist from users where role='student' order by name`;
   const inviteRows = await sql`select user_id,expires_at,used_at,revoked_at from password_setup_tokens order by expires_at desc`;
   const latestInvite = new Map<number, any>();
   for (const invite of inviteRows) if (!latestInvite.has(Number(invite.user_id))) latestInvite.set(Number(invite.user_id), invite);
@@ -94,6 +94,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
               <th scope="col">Student</th>
               <th scope="col">Access until</th>
               <th scope="col">Invite</th>
+              <th scope="col">Advance wait-list</th>
               <th scope="col">Assigned sessions</th>
               <th scope="col">Actions</th>
             </tr>
@@ -125,6 +126,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     return `Pending · expires ${new Date(Number(invite.expires_at)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`;
                   })()}
                 </td>
+                <td data-label="Advance wait-list" className="muted whitespace-nowrap">{Number(s.advance_waitlist ?? 0) === 1 ? 'Joined' : 'Not joined'}</td>
                 <td data-label="Assigned sessions">
                   <div className="grid gap-2">
                     {assigned.length ? (
