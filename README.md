@@ -22,7 +22,8 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Persistent login throttling: repeated attempts for a username/IP pair trigger a 15-minute cooldown; an IP is also cooled down after 30 failed logins.
 - Student access overview in the admin Students page, with links to each assigned session.
 - Students can mark assigned Basic sessions complete and see progress toward the fixed 8-session Basic curriculum; admins can mark or unmark attendance per session. The 3-session Advance curriculum is tracked separately.
-- Student track chooser: Basic track is available; Advance is marked Coming soon.
+- Student track chooser: Basic is available; admins can activate/deactivate the Advance preview for everyone. At 100% Advance progress, students with active access can open their assigned Advance sessions.
+- Students can join the Advance wait-list from the preview; admins can see who joined on the Students page.
 - On phones, students get a floating Tracks/Resources/logout shortcut bar; the desktop sidebar remains unchanged.
 - Shared Resources page for links and uploaded PNG/SVG files, with in-app image previews and admin-controlled ordering.
 - Student access lasts 45 days from invite acceptance; admins can add 90 days after confirming renewal payment.
@@ -125,11 +126,13 @@ The GitHub Actions workflow seeds disposable access-check fixtures and runs `npm
 | `/invite` | Public | One-time password setup link for invited students. |
 | `/sessions` | Any logged-in user | Admin sees all sessions; students see the Basic/Advance track chooser. |
 | `/sessions/basic` | Student | Shows only assigned Basic-track sessions, with presentation/material links. |
+| `/sessions/advance` | Student | Opens assigned Advance sessions after admins set Advance progress to 100%; active student access is required. |
 | `/resources` | Logged-in user | Browse shared links and uploaded resources; students need active access. |
 | `/resources/[id]` | Logged-in user | Preview an uploaded image; students need active access. |
 | `/api/resources/[id]/file` | Logged-in user | Serve an uploaded resource file; students need active access. |
 | `/admin/sessions` | Admin | Create/edit/delete sessions and choose which students can see them. |
-| `/admin/students` | Admin | Create student invites, change passwords, delete students. |
+| `/admin/students` | Admin | Create student invites, change passwords, delete students, and see Advance wait-list signups. |
+| `/admin/tracks` | Admin | Set Advance progress and activate/deactivate the Advance preview promo for all students. |
 | `/admin/materials` | Admin | Add, edit, reorder, and delete shared links and uploaded image resources. |
 | `/api/admin/resources/upload-token` | Admin | Request an upload token for a resource image. |
 | `/api/admin/resources/save-file` | Admin | Save uploaded file metadata after upload. |
@@ -183,6 +186,7 @@ data/                     Local SQLite database (gitignored)
 | `name` | text | Display name |
 | `password_hash` | text | bcrypt hash |
 | `role` | text | `admin` or `student`, defaults to `student` |
+| `advance_waitlist` | integer | `1` when the student joins the Advance wait-list; otherwise `0` |
 
 ### `sessions`
 
@@ -208,6 +212,10 @@ Join table with a composite primary key `(session_id, user_id)` and cascading fo
 ### `session_completions`
 
 Join table with a composite primary key `(user_id, session_id)`, cascading foreign keys, and a millisecond `completed_at` timestamp. Students can mark only assigned Basic sessions dated today or earlier in the portal timezone, and the action is insert-only; admins can mark or unmark any assigned session. Basic progress uses the fixed 8-session curriculum total and ignores Advance sessions. Completion rows are ignored when the session is no longer assigned and persist across access renewal.
+
+### `track_progress`
+
+Stores Advance development progress and the global `promo_active` switch. At 100% progress, students with active access can open assigned Advance sessions. Both schema branches and the existing-database migration live in `scripts/seed.mjs`.
 
 ### `login_rate_limits`
 

@@ -21,7 +21,7 @@ const defaultAccessUntil = expiryDate.toISOString().slice(0, 10);
 if (isPostgres) {
   const sql = neon(url);
   await sql.query(
-    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text)`,
+    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0)`,
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
@@ -29,6 +29,7 @@ if (isPostgres) {
   try { await sql.query(`alter table password_setup_tokens add column revoked_at bigint`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
+  try { await sql.query(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
   await sql.query(`update users set onboarded_at=$1 where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [today]);
   await sql.query(`update users set access_until=$1 where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [defaultAccessUntil]);
   await sql.query(
@@ -38,7 +39,8 @@ if (isPostgres) {
   try { await sql.query(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
   await sql.query(`create index if not exists sessions_track_idx on sessions(track)`);
   await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
-  await sql.query(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
+  await sql.query(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0, promo_active integer not null default 1)`);
+  try { await sql.query(`alter table track_progress add column promo_active integer not null default 1`); } catch { /* already exists */ }
   await sql.query(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`);
   try { await sql.query(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { await sql.query(`alter table resources add column file_type text`); } catch { /* already exists */ }
@@ -74,7 +76,7 @@ if (isPostgres) {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(
-    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text)`,
+    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0)`,
   );
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
@@ -83,6 +85,7 @@ if (isPostgres) {
   try { db.exec(`alter table password_setup_tokens add column revoked_at integer`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column access_until text`); } catch { /* already exists */ }
+  try { db.exec(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
   db.prepare(`update users set onboarded_at=? where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(today);
   db.prepare(`update users set access_until=? where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(defaultAccessUntil);
   db.exec(
@@ -92,7 +95,8 @@ if (isPostgres) {
   try { db.exec(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
   db.exec(`create index if not exists sessions_track_idx on sessions(track)`);
   db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
-  db.exec(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0)`);
+  db.exec(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0, promo_active integer not null default 1)`);
+  try { db.exec(`alter table track_progress add column promo_active integer not null default 1`); } catch { /* already exists */ }
   db.prepare(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`).run();
   try { db.exec(`alter table resources add column blob_path text`); } catch { /* already exists */ }
   try { db.exec(`alter table resources add column file_type text`); } catch { /* already exists */ }

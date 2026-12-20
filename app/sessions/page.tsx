@@ -6,6 +6,7 @@ import { SessionListView } from './session-list-view';
 import { studentAccessIsActive } from '@/lib/student-access';
 import { AccessRenewalNotice } from '../student-access-status';
 import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
+import { AdvanceTrackPreview } from './advance-track-preview';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +15,10 @@ export default async function SessionsPage() {
 
   if (user.role === 'student') {
     const accessActive = studentAccessIsActive(user.access_until);
-    const advanceProgressRow = (await sql`select progress from track_progress where track_key='advance'`)[0];
+    const advanceProgressRow = (await sql`select progress,promo_active from track_progress where track_key='advance'`)[0];
     const advanceProgress = Math.max(0, Math.min(100, Number(advanceProgressRow?.progress ?? 0)));
+    const advancePromoActive = Number(advanceProgressRow?.promo_active ?? 1) === 1;
+    const waitlistRow = (await sql`select advance_waitlist from users where id=${user.id}`)[0];
     const courseProgressRow = (await sql`
       select count(*) as completed
       from session_access a
@@ -56,36 +59,23 @@ export default async function SessionsPage() {
             <span className="coming-soon-badge">Renew to unlock</span>
           </article>}
 
-          <details className="advance-preview">
-          <summary className="track-card track-card-upcoming">
-            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+          {advanceProgress >= 100 ? (accessActive ? <Link className="track-card track-card-available" href="/sessions/advance">
+            <span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy">
               <span className="track-kicker">YOUR NEXT TRACK</span>
               <span className="track-title">Advance track</span>
-              <span className="track-description">
-                <span className="track-description-full">{`A deeper ${ADVANCE_TRACK_TOTAL}-session track covering AI workflows, Agentic RAG, Multi Agent Research System.`}</span>
-                <span className="track-description-mobile">AI workflows, Agentic RAG, and multi-agent research.</span>
-              </span>
-              <span className="track-progress-label">In progress <span>{advanceProgress}%</span></span>
-              <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={advanceProgress}>
-                <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />
-              </span>
+              <span className="track-description">Your 3-session practical AI systems track. Sessions and materials are ready.</span>
             </span>
+            <span className="coming-soon-badge">Open Advance</span>
+          </Link> : <article className="track-card track-card-locked" aria-disabled="true">
+            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy"><span className="track-kicker">ACCESS ENDED</span><span className="track-title">Advance track</span><span className="track-description">Renew your student access to open the Advance sessions and materials.</span></span>
+            <span className="coming-soon-badge">Renew to unlock</span>
+          </article>) : advancePromoActive ? <AdvanceTrackPreview userId={user.id} progress={advanceProgress} total={ADVANCE_TRACK_TOTAL} joinedWaitlist={Number(waitlistRow?.advance_waitlist ?? 0) === 1} /> : <article className="track-card track-card-locked" aria-disabled="true">
+            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy"><span className="track-kicker">YOUR NEXT TRACK</span><span className="track-title">Advance track</span><span className="track-description">The Advance Track preview is currently unavailable.</span></span>
             <span className="coming-soon-badge">Coming soon</span>
-          </summary>
-          <div className="advance-preview-content">
-            <h2>Advance track preview</h2>
-            <p className="muted">Planned for the last week of December. Sessions remain locked until launch.</p>
-            {[
-              { title: 'AI workflows', detail: 'Explore how to connect model calls and tools into a repeatable workflow.' },
-              { title: 'Agentic RAG', detail: 'Explore retrieval that adapts to a question and gathers supporting context.' },
-              { title: 'Multi-agent research systems', detail: 'Explore how multiple agents can share research tasks and combine findings.' },
-            ].map((topic, index) => <details className="preview-topic" key={topic.title}>
-              <summary><LockKeyhole size={16} aria-hidden="true" /> Session {index + 1} · {topic.title}</summary>
-              <p className="muted">{topic.detail}</p>
-            </details>)}
-          </div>
-          </details>
+          </article>}
         </section>
       </div>
     );
