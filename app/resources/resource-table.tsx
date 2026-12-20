@@ -36,7 +36,7 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
           const url = cleanUrl(resource.url);
           return <tr key={resource.id}>
             <td data-label="#" className="muted tabular-nums">{start + index + 1}</td>
-            <td data-label="Resource" className="font-medium wrap-anywhere">{resource.title}</td>
+            <td data-label="Resource" className="resource-title-cell font-medium wrap-anywhere">{resource.title}</td>
             <td data-label="Type" className="muted">{resource.category || '—'}</td>
             <td data-label="Description" className="muted min-w-40">{resource.description || '—'}</td>
             <td data-label="Link">{resource.blob_path ? <a className="text-link inline-flex items-center gap-1.5" href={`/resources/${resource.id}`}><Eye size={13} aria-hidden="true" /> Preview</a> : url ? <a className="text-link inline-flex items-center gap-1.5" href={url} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} aria-hidden="true" /></a> : <span className="session-status session-status-missing">Unavailable</span>}</td>

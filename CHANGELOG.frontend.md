@@ -9,6 +9,13 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-20 — Tighten mobile resources and logout feedback
+
+### Changed
+- Reduced the phone sidebar header height and tightened navigation spacing.
+- Refined mobile resource cards with narrower label columns, clearer resource titles, and more compact row spacing.
+- Added a pending “Logging out…” label to the shared logout confirmation button for desktop and phone.
+
 ## 2026-12-20 — Add Advance booking and breadcrumb
 
 ### Added
