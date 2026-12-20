@@ -10,6 +10,8 @@ export function Breadcrumbs({ role }: { role: Role }) {
   const pathname = usePathname();
   const crumbs = pathname === '/sessions/basic'
     ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Basic track' }]
+    : pathname === '/sessions/advance'
+      ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Advance track' }]
     : pathname === '/admin/sessions'
       ? [{ label: 'Manage sessions' }]
       : pathname === '/admin/students'

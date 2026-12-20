@@ -5,21 +5,27 @@ import { getCalApi } from '@calcom/embed-react';
 import { Calendar } from 'lucide-react';
 
 const namespace = '90min';
-const calLink = 'samannway-sil-ai-learning-session/90min';
+const basicCalLink = 'samannway-sil-ai-learning-session/90min';
 
-export function CalBookingButton() {
+export function CalBookingButton({
+  calLink = basicCalLink,
+  namespace: calNamespace = namespace,
+}: {
+  calLink?: string;
+  namespace?: string;
+}) {
   useEffect(() => {
     void (async () => {
-      const cal = await getCalApi({ namespace });
+      const cal = await getCalApi({ namespace: calNamespace });
       cal('ui', { hideEventTypeDetails: false, layout: 'month_view' });
     })();
-  }, []);
+  }, [calNamespace]);
 
   return (
     <button
       type="button"
       className="book-next-button"
-      data-cal-namespace={namespace}
+      data-cal-namespace={calNamespace}
       data-cal-link={calLink}
       data-cal-config='{"layout":"month_view","useSlotsViewOnSmallScreen":"true"}'
       aria-label="Book next session"
