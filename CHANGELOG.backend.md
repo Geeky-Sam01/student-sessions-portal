@@ -20,6 +20,7 @@ Sections that touched both areas are filed under the one that dominated the chan
 ### Changed
 - At 100% progress, the student track chooser opens the launched Advance track instead of the promo.
 - Added the first-week-of-January-2027 start date to the final preview slide.
+- Updated the student-track CI assertion to match the active promo preview label.
 
 ### Verified
 - `npm run typecheck` and `git diff --check` passed.

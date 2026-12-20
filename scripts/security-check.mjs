@@ -131,7 +131,7 @@ try {
   if (cookie) {
     const home = await fetch(`${base}/sessions`, { headers: { cookie } });
     const homeHtml = await home.text();
-    check('student home shows Basic and Advance tracks', home.status === 200 && homeHtml.includes('Basic track') && homeHtml.includes('Advance track') && homeHtml.includes('Coming soon'));
+    check('student home shows Basic and Advance tracks', home.status === 200 && homeHtml.includes('Basic track') && homeHtml.includes('Advance track') && homeHtml.includes('COURSE PREVIEW'));
 
     const basic = await fetch(`${base}/sessions/basic`, { headers: { cookie } });
     const html = await basic.text();
