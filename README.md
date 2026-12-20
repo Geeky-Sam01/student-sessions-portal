@@ -29,7 +29,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 - Student access lasts 45 days from invite acceptance; admins can add 90 days after confirming renewal payment.
 - Session fields: number, title, date, presentation URL, and material URL.
 - Optional session descriptions give students context about what each class covered.
-- The Basic Track always shows one top-right "Book next session" button. Clicking it opens the shared Cal.com event in an embedded modal; booking links are not managed per session or by admins.
+- Basic and Advance tracks show a top-right "Book next session" button. Each opens its Cal.com event in an embedded modal; booking links are not managed per session or by admins.
 - Admin can add students, reset passwords, and delete students.
 - Server-side validation with friendly error messages.
 - Custom error and 404 pages.

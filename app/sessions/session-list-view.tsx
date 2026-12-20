@@ -13,14 +13,14 @@ export function SessionListView({
   courseCompleted,
   courseTotal,
   studentTrackLabel,
-  showBooking = true,
+  bookingLink,
 }: {
   sessions: any[];
   audience: Audience;
   courseCompleted?: number;
   courseTotal?: number;
   studentTrackLabel?: string;
-  showBooking?: boolean;
+  bookingLink?: string;
 }) {
   const isStudent = audience === 'student';
   const today = isStudent ? todayInPortalTimezone() : '';
@@ -46,7 +46,7 @@ export function SessionListView({
           <h1 className={`page-title${isStudent ? ' student-track-title' : ''}`}>{isStudent ? studentTrackLabel ?? 'Basic track' : 'Sessions'}</h1>
           {!isStudent && <p className="page-subtitle">Browse the class schedule and shared resources.</p>}
         </div>
-        {isStudent && showBooking && <CalBookingButton />}
+        {isStudent && <CalBookingButton calLink={bookingLink} namespace={bookingLink ? 'advance' : undefined} />}
       </header>
 
       {isStudent && courseCompleted !== undefined && courseTotal !== undefined && (

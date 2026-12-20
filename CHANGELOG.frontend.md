@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-20 — Add Advance booking and breadcrumb
+
+### Added
+- Added a Tracks → Advance track breadcrumb on the Advance session page.
+- Added the “Book next session” Cal.com button to Advance sessions using the dedicated Advance booking link.
+
+### Verified
+- `npm run typecheck` passed.
+
 ## 2026-12-20 — Advance Track popup layout refinements
 
 ### Changed

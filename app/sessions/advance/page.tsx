@@ -38,5 +38,12 @@ export default async function AdvanceTrackPage() {
   if (!studentAccessIsActive(user.access_until)) {
     return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} completed={courseCompleted} total={courseTotal} />;
   }
-  return <SessionListView sessions={sessions} audience="student" courseCompleted={courseCompleted} courseTotal={courseTotal} studentTrackLabel="Advance track" showBooking={false} />;
+  return <SessionListView
+    sessions={sessions}
+    audience="student"
+    courseCompleted={courseCompleted}
+    courseTotal={courseTotal}
+    studentTrackLabel="Advance track"
+    bookingLink="samannway-sil-ai-learning-session/advance-ai-learning-sessions"
+  />;
 }
