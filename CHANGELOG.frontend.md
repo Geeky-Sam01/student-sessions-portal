@@ -9,6 +9,11 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-19 — Restore Advance track launch badge
+
+### Fixed
+- Restored the “Coming soon” badge on the locked Advance track so the student view matches the CI access-check expectation.
+
 ## 2026-12-19 — Learning milestones and Advance previews
 
 ### Added

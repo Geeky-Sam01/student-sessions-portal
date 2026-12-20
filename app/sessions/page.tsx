@@ -71,7 +71,7 @@ export default async function SessionsPage() {
                 <span className="track-progress-fill" style={{ width: `${advanceProgress}%` }} />
               </span>
             </span>
-            <span className="coming-soon-badge">Explore preview</span>
+            <span className="coming-soon-badge">Coming soon</span>
           </summary>
           <div className="advance-preview-content">
             <h2>Advance track preview</h2>
