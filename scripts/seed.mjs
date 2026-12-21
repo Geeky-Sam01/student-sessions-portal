@@ -68,6 +68,8 @@ if (isPostgres) {
   await sql.query(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);
   await sql.query(`create unique index if not exists interview_attempts_active_idx on interview_attempts(student_id) where ended_at is null`);
   await sql.query(`alter table interview_attempts add column if not exists plan_json text`);
+  await sql.query(`alter table interview_attempts add column if not exists worker_claimed_at bigint`);
+  await sql.query(`create table if not exists interview_worker_status(agent_name text primary key, heartbeat_at bigint not null)`);
   await sql.query(
     `create table if not exists interview_questions(id serial primary key, level text not null default 'early_career', phase text not null default 'behavioral', question text not null, follow_ups text, required integer not null default 1, active integer not null default 1, sort_order integer not null default 0)`,
   );
@@ -143,6 +145,8 @@ if (isPostgres) {
   db.exec(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);
   db.exec(`create unique index if not exists interview_attempts_active_idx on interview_attempts(student_id) where ended_at is null`);
   try { db.exec(`alter table interview_attempts add column plan_json text`); } catch { /* already exists */ }
+  try { db.exec(`alter table interview_attempts add column worker_claimed_at integer`); } catch { /* already exists */ }
+  db.exec(`create table if not exists interview_worker_status(agent_name text primary key, heartbeat_at integer not null)`);
   db.exec(
     `create table if not exists interview_questions(id integer primary key autoincrement, level text not null default 'early_career', phase text not null default 'behavioral', question text not null, follow_ups text, required integer not null default 1, active integer not null default 1, sort_order integer not null default 0)`,
   );

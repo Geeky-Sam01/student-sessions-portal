@@ -9,6 +9,17 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - AI Interview worker readiness and orphan cleanup
+
+### Added
+- Registered AI Interview workers publish a database heartbeat; the token route returns a temporary unavailable response before inserting an attempt if the worker heartbeat is missing or older than 45 seconds.
+- Interview attempts record when a worker claims them. Unclaimed attempts are closed as non-counting errors after 60 seconds and replaced on the student's next start request; active worker-claimed attempts retain the existing maximum-duration cleanup.
+- Both SQLite and Postgres seed paths create/migrate the worker status table and claim timestamp. A dedicated `npm run migrate:interview-readiness` command applies only this schema change without touching user accounts or resetting the admin password. CI covers stale heartbeats and unclaimed attempt cleanup.
+
+### Verified
+- `npm run typecheck` and `npm run agent:typecheck` pass.
+- Production and existing local databases need `npm run migrate:interview-readiness` before the new route/worker code is deployed or run.
+
 ## 2026-12-21 - CI speed and stability audit
 
 ### Added

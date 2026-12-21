@@ -5,6 +5,7 @@ import {
   INTERVIEW_AGENT_NAME,
   INTERVIEW_LEVELS,
   INTERVIEW_ROOM_EMPTY_TIMEOUT_SECONDS,
+  INTERVIEW_WORKER_CLAIM_TIMEOUT_MS,
   WEEKLY_ATTEMPT_WINDOW_MS,
   getInterviewTiming,
   interviewParticipantIdentity,
@@ -14,6 +15,7 @@ import {
 } from '@/lib/interview';
 import { livekitConfig } from '@/lib/livekit';
 import { hasConfiguredQuestions } from '@/lib/interview-questions';
+import { interviewWorkerIsReady } from '@/lib/interview-worker';
 import { sanitizeCandidateName } from '@/lib/interview-prompt';
 import { studentAccessIsActive } from '@/lib/student-access';
 
@@ -50,7 +52,6 @@ export async function POST(request: Request) {
   if (!config) {
     return jsonError(503, 'not_configured', "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again.");
   }
-
   const timing = getInterviewTiming(process.env);
   const studentId = Number(user.id);
   const now = Date.now();
@@ -58,26 +59,35 @@ export async function POST(request: Request) {
   // An attempt left open by a crashed worker must not lock the student out forever.
   const staleAfterMs = timing.maxSeconds * 1000 + 5 * 60 * 1000;
   const openAttempts = await sql`
-    select id, started_at from interview_attempts
+    select id, started_at, worker_claimed_at from interview_attempts
     where student_id=${studentId} and ended_at is null
     order by started_at desc
   `;
   let hasActiveAttempt = false;
   for (const row of openAttempts) {
     const startedAt = Number(row.started_at ?? 0);
-    if (now - startedAt > staleAfterMs) {
+    const pendingTooLong = row.worker_claimed_at == null && now - startedAt >= INTERVIEW_WORKER_CLAIM_TIMEOUT_MS;
+    if (pendingTooLong || now - startedAt >= staleAfterMs) {
       const duration = Math.max(0, Math.round((now - startedAt) / 1000));
       await sql`
         update interview_attempts
         set ended_at=${now}, end_reason='error', duration_seconds=${duration}
         where id=${row.id} and ended_at is null
+          and (started_at <= ${now - staleAfterMs} or worker_claimed_at is null)
       `;
     } else {
       hasActiveAttempt = true;
     }
   }
+  if (!hasActiveAttempt && openAttempts.length) {
+    const remaining = await sql`select id from interview_attempts where student_id=${studentId} and ended_at is null limit 1`;
+    hasActiveAttempt = remaining.length > 0;
+  }
   if (hasActiveAttempt) {
     return jsonError(409, 'in_progress', 'You already have an interview in progress. Finish it before starting another.');
+  }
+  if (!(await interviewWorkerIsReady())) {
+    return jsonError(503, 'worker_unavailable', "AI Interview is temporarily unavailable. Please try again in a minute.");
   }
 
   // Weekly cap counts ended attempts except network/infrastructure failures.

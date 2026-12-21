@@ -272,7 +272,15 @@ function closeInterviewAttempt(attemptId, endReason, endedAt = Date.now(), durat
     db.close();
   }
 }
-async function postInterviewToken(cookie, body) {
+async function postInterviewToken(cookie, body, workerReady = true) {
+  const db = openDb();
+  try {
+    db.prepare(`insert into interview_worker_status(agent_name,heartbeat_at) values (?,?)
+      on conflict (agent_name) do update set heartbeat_at=excluded.heartbeat_at`)
+      .run('ai-interviewer', Date.now() - (workerReady ? 0 : 60_000));
+  } finally {
+    db.close();
+  }
   const headers = { origin };
   if (cookie) headers.cookie = cookie;
   const init = { method: 'POST', redirect: 'manual', headers };
@@ -628,6 +636,11 @@ try {
           }
 
           clearInterviewAttempts(interviewUserId);
+          const offline = await postInterviewToken(cookie, { level: 'early_career' }, false);
+          check(
+            'stale worker heartbeat blocks token minting without creating an attempt',
+            offline.response.status === 503 && offline.json?.code === 'worker_unavailable' && interviewAttempts(interviewUserId).length === 0,
+          );
           const invalidLevel = await postInterviewToken(cookie, { level: 'bogus' });
           check(
             'invalid interview level is rejected with invalid_level',
@@ -819,9 +832,9 @@ try {
             `status ${afterErrors.response.status}, code ${afterErrors.json?.code ?? 'none'}`,
           );
 
-          // A crashed/open attempt beyond maxSeconds + 5 minutes is auto-closed as error and superseded.
+          // An attempt that never reached the worker is auto-closed after the short startup window.
           clearInterviewAttempts(interviewUserId);
-          const staleStartedAt = Date.now() - (observedMaxSeconds + 300 + 60) * 1000;
+          const staleStartedAt = Date.now() - 61_000;
           const staleAttemptId = insertInterviewAttempt(interviewUserId, {
             roomName: `interview-check-stale-${randomUUID()}`,
             startedAt: staleStartedAt,
@@ -833,7 +846,7 @@ try {
           const staleReplacement = Number.isInteger(afterStale.json?.attemptId) ? interviewAttemptById(afterStale.json.attemptId) : null;
           const openAfterStale = interviewAttempts(interviewUserId).filter((row) => row.ended_at == null);
           check(
-            'stale open attempt is auto-closed as error and superseded',
+            'unclaimed open attempt is auto-closed after startup timeout and superseded',
             afterStale.response.status === 200 &&
               staleRow?.end_reason === 'error' &&
               staleRow?.ended_at != null &&
