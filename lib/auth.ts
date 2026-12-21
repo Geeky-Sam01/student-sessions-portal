@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from './db';
@@ -22,8 +23,10 @@ export async function login(id: number, remember = true) {
   (await cookies()).set('s', t, options);
 }
 
-// Re-checks the DB so deleted users / role changes take effect immediately
-export async function me() {
+// Re-checks the DB so deleted users / role changes take effect immediately.
+// React cache() dedupes the layout's me() call with each page's need() call in
+// the same render pass; Server Actions and Route Handlers still run it fresh.
+export const me = cache(async () => {
   const t = (await cookies()).get('s')?.value;
   if (!t) return null;
   try {
@@ -34,7 +37,7 @@ export async function me() {
   } catch {
     return null;
   }
-}
+});
 
 export async function need(admin = false) {
   const u = await me();

@@ -9,6 +9,7 @@ import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
 import { fail, fmtDate, succeed } from '@/lib/validate';
 import { revalidatePath } from 'next/cache';
 import { InterviewGradeError, gradeInterviewTranscript } from '@/lib/interview-grader';
+import { parseStoredGrade, type InterviewGrade } from '@/lib/interview';
 
 export type InviteResult = { url?: string; error?: string };
 export async function currentStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
@@ -86,6 +87,30 @@ export async function toggleAiInterview(f: FormData) {
   revalidatePath('/admin/students');
   revalidatePath('/interview');
   succeed('/admin/students', next === 1 ? 'AI Interview activated for this student.' : 'AI Interview deactivated for this student.');
+}
+
+export type AdminTranscriptMessage = { seq: number; role: string; text: string };
+export type AdminInterviewDetails = { messages: AdminTranscriptMessage[]; grade: InterviewGrade | null };
+
+/**
+ * Loads the expensive parts of one attempt only when an admin opens its details.
+ * The Students table used to select every transcript row and every grade blob on
+ * every page render, which grew without bound as interviews accumulated.
+ */
+export async function loadInterviewDetails(attemptId: number): Promise<AdminInterviewDetails> {
+  await need(true);
+  if (!Number.isInteger(attemptId) || attemptId < 1) return { messages: [], grade: null };
+  const attempt = (await sql`select grade_json from interview_attempts where id=${attemptId}`)[0];
+  if (!attempt) return { messages: [], grade: null };
+  const rows = await sql`select seq, role, text from interview_messages where attempt_id=${attemptId} order by seq`;
+  return {
+    messages: rows.map((row) => ({
+      seq: Number(row.seq ?? 0),
+      role: String(row.role ?? ''),
+      text: String(row.text ?? ''),
+    })),
+    grade: parseStoredGrade(attempt.grade_json),
+  };
 }
 
 export type GradeActionResult = { ok?: boolean; error?: string };

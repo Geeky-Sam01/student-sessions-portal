@@ -9,6 +9,23 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - SQL performance review: on-demand admin details and user_id index
+
+### Added
+- `loadInterviewDetails(attemptId)` in `app/admin/students/actions.ts`: an admin-gated server action that fetches one attempt's transcript rows and normalized grade only when the Details dialog is opened.
+- `parseStoredGrade()` moved from the Students page into `lib/interview.ts` so the page action and any other consumer normalize stored grade JSON identically.
+- `session_access(user_id, session_id)` index in **both** DDL branches of `scripts/seed.mjs`. Student pages filter `session_access` by `user_id`, which the `(session_id, user_id)` primary key cannot serve. Run `npm run seed` on existing databases to add it.
+
+### Changed
+- `/admin/students` no longer issues `select ... from interview_messages order by attempt_id, seq` on every render (that query loaded every transcript line of every interview ever), and no longer selects `grade_json` for every attempt. It now selects attempt metadata only; the dialog fetches the heavy fields on demand and refreshes them after Run/Re-grade.
+- The per-student session summary is aggregated with `group by a.user_id, s.track` (one row per student/track) instead of shipping one row per session assignment.
+- `me()` in `lib/auth.ts` is wrapped in React `cache()`, so the layout's `me()` and each page's `need()` share one user lookup per render pass. Server Actions and Route Handlers still run it fresh, so role/token-version checks remain immediate.
+
+### Verified
+- `npm run typecheck`, `npm run agent:typecheck`, `npm run build`, `npm run seed` (index confirmed on the local SQLite DB), and `npm run smoke` (7/7) pass.
+- Read-only HTTP check: `/admin/students` returns 200 with attempt metadata, and a stored transcript line is no longer present in the page payload.
+- Browser/dialog loading states: see [`CHANGELOG.frontend.md`](CHANGELOG.frontend.md) 2026-12-21 "Lazy AI Interview details in admin modal".
+
 ## 2026-12-21 - Friendlier AI Interview setup errors
 
 ### Changed

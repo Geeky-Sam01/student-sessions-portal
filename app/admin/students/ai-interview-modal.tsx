@@ -1,20 +1,15 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
+import { formatInterviewCostUsd, formatInterviewSeconds } from '@/lib/interview';
 import {
-  formatInterviewCostUsd,
-  formatInterviewSeconds,
-  type InterviewGrade,
-} from '@/lib/interview';
-import { runInterviewGrade, type GradeActionResult } from './actions';
-
-export type AdminInterviewTranscriptMessage = {
-  seq: number;
-  role: string;
-  text: string;
-};
+  loadInterviewDetails,
+  runInterviewGrade,
+  type AdminInterviewDetails,
+  type GradeActionResult,
+} from './actions';
 
 export type AdminInterviewAttempt = {
   id: number;
@@ -28,8 +23,6 @@ export type AdminInterviewAttempt = {
   llmOutputTokens: number;
   ttsCharacters: number;
   estCostUsd: number;
-  grade: InterviewGrade | null;
-  messages: AdminInterviewTranscriptMessage[];
 };
 
 type AiInterviewModalProps = {
@@ -63,9 +56,44 @@ function formatGradedAt(timestamp: number): string {
   }
 }
 
-function AttemptCard({ attempt, studentName }: { attempt: AdminInterviewAttempt; studentName: string }) {
+function AttemptCard({
+  attempt,
+  studentName,
+  loadDetails,
+}: {
+  attempt: AdminInterviewAttempt;
+  studentName: string;
+  loadDetails: boolean;
+}) {
   const [state, action] = useActionState(runInterviewGrade, {} as GradeActionResult);
-  const grade = attempt.grade;
+  const [details, setDetails] = useState<AdminInterviewDetails | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      setDetails(await loadInterviewDetails(attempt.id));
+    } catch {
+      setLoadError('Could not load this attempt’s details. Close and reopen the dialog to try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [attempt.id]);
+
+  // Transcripts and grades are fetched only when this dialog is actually opened.
+  useEffect(() => {
+    if (loadDetails && !details && !loading) void load();
+  }, [loadDetails, details, loading, load]);
+
+  // A successful (re)grade stores a new grade_json, so refresh the stored details.
+  useEffect(() => {
+    if (state.ok) void load();
+  }, [state.ok, load]);
+
+  const grade = details?.grade ?? null;
+  const messages = details?.messages ?? [];
   const totalCost = attempt.estCostUsd;
 
   return (
@@ -97,6 +125,11 @@ function AttemptCard({ attempt, studentName }: { attempt: AdminInterviewAttempt;
       {state.error && (
         <p role="alert" className="alert-error">
           {state.error}
+        </p>
+      )}
+      {loadError && (
+        <p role="alert" className="alert-error">
+          {loadError}
         </p>
       )}
 
@@ -187,17 +220,19 @@ function AttemptCard({ attempt, studentName }: { attempt: AdminInterviewAttempt;
             Graded {formatGradedAt(grade.gradedAt)} · {grade.model}
           </p>
         </section>
+      ) : loading ? (
+        <p className="ai-modal-hint">Loading interview details…</p>
       ) : (
         <p className="ai-modal-hint">
           No grade yet. Run the grader to evaluate {studentName}&apos;s answers from the transcript below.
         </p>
       )}
 
-      {attempt.messages.length > 0 ? (
+      {messages.length > 0 ? (
         <details className="ai-modal-transcript">
-          <summary>Transcript ({attempt.messages.length} turns)</summary>
+          <summary>Transcript ({messages.length} turns)</summary>
           <div className="ai-modal-transcript-body">
-            {attempt.messages.map((message) => (
+            {messages.map((message) => (
               <div
                 className={`ai-modal-turn ai-modal-turn-${message.role === 'user' ? 'student' : 'interviewer'}`}
                 key={message.seq}
@@ -209,7 +244,9 @@ function AttemptCard({ attempt, studentName }: { attempt: AdminInterviewAttempt;
           </div>
         </details>
       ) : (
-        <p className="ai-modal-hint">No transcript was recorded for this attempt.</p>
+        <p className="ai-modal-hint">
+          {loading ? 'Loading transcript…' : 'No transcript was recorded for this attempt.'}
+        </p>
       )}
     </article>
   );
@@ -289,7 +326,7 @@ export function AiInterviewModal({
                   </div>
                   <div className="ai-modal-attempts">
                     {attempts.map((attempt) => (
-                      <AttemptCard key={attempt.id} attempt={attempt} studentName={studentName} />
+                      <AttemptCard key={attempt.id} attempt={attempt} studentName={studentName} loadDetails={open} />
                     ))}
                   </div>
                 </>

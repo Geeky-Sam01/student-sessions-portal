@@ -25,6 +25,7 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Student progress | ✅ Working | Overall progress counts assigned Basic and Advance completions across 11 sessions; only admins can mark or correct completion. |
 | Resources | ✅ Working | Shared links and uploaded images, ordered by the admin; students need active access. |
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
+| Query efficiency | ✅ Working | Admin Students loads attempt metadata only (transcripts/grades on modal open); `session_access(user_id, session_id)` index; `me()` deduped per render pass. |
 | Build | ✅ Passing | `npm run build` (Next 16.5.3). |
 | Typecheck | ? Passing | `npm run typecheck` and `npm run agent:typecheck`. |
 | Smoke test | ✅ Passing | `npm run smoke`: 7/7 read-only checks. |

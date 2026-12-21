@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - Lazy AI Interview details in admin modal
+
+### Changed
+- The admin AI Interview Details dialog now fetches a selected attempt's transcript and grade when it opens instead of receiving them in the page payload. Attempt cards show a brief "Loading interview details…" / "Loading transcript…" state and surface a fetch error inline; a successful Run/Re-grade refreshes the stored grade.
+- Attempt metadata (date, level, end reason, usage, cost estimate) is still rendered immediately, so the table and modal summary are unchanged.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and `npm run smoke` (7/7) pass. SQL/schema/auth details: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md) 2026-12-21 "SQL performance review: on-demand admin details and user_id index".
+
 ## 2026-12-21 - Friendlier AI Interview setup errors
 
 ### Changed
