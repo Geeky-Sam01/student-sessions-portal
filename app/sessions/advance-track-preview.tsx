@@ -24,6 +24,12 @@ const previewSlides = [
     visual: 'agents',
   },
   {
+    kicker: 'AI Interview · Practise at your level',
+    title: 'Walk in ready for the conversation',
+    body: 'Meet Maya for a live voice mock interview. Choose Early career, Mid-level, or Senior — each level has its own admin-tuned question set, so the difficulty and follow-ups match where you are.',
+    visual: 'interview-levels',
+  },
+  {
     kicker: 'Get early access',
     title: 'Be the first one to enroll',
     body: 'Join the Advance Track wait-list for the launch date, full pricing, and first chance to reserve your place.',
@@ -100,6 +106,29 @@ function SessionDiagram({ visual }: { visual: string }) {
     <rect className="advance-diagram-node is-tool" x="144" y="299" width="112" height="49" rx="9" />
     <text className="advance-diagram-title" x="200" y="320">Synthesis</text><text className="advance-diagram-note" x="200" y="336">review + report</text>
     <text className="advance-diagram-edge-label" x="200" y="274">parallel findings</text>
+  </svg>;
+
+  if (visual === 'interview-levels') return <svg className="advance-diagram advance-diagram-interview-levels" viewBox="0 0 400 360" role="img" aria-label="AI Interview preview with three customized difficulty levels: Early career, Mid-level, and Senior, each with its own question set">
+    <rect className="advance-launch-card" x="40" y="32" width="320" height="296" rx="18" />
+    <rect className="advance-launch-chip" x="62" y="52" width="146" height="24" rx="12" />
+    <circle className="advance-launch-dot" cx="77" cy="64" r="3" />
+    <text className="advance-launch-chip-text" x="89" y="68">AI INTERVIEW</text>
+    <text className="advance-launch-title" x="62" y="111">Pick your level</text>
+    <text className="advance-launch-subtitle" x="62" y="132">Questions tuned for each stage.</text>
+    <path className="advance-launch-divider" d="M62 151 H338" />
+    <circle className="advance-launch-index" cx="77" cy="176" r="11" /><text className="advance-launch-number" x="77" y="179">01</text>
+    <text className="advance-launch-session" x="98" y="180">Early career</text>
+    <path className="advance-launch-arrow" d="M321 173 l5 4 -5 4" />
+    <path className="advance-launch-divider" d="M62 198 H338" />
+    <circle className="advance-launch-index" cx="77" cy="220" r="11" /><text className="advance-launch-number" x="77" y="223">02</text>
+    <text className="advance-launch-session" x="98" y="224">Mid-level</text>
+    <path className="advance-launch-arrow" d="M321 217 l5 4 -5 4" />
+    <path className="advance-launch-divider" d="M62 242 H338" />
+    <circle className="advance-launch-index" cx="77" cy="264" r="11" /><text className="advance-launch-number" x="77" y="267">03</text>
+    <text className="advance-launch-session" x="98" y="268">Senior</text>
+    <path className="advance-launch-arrow" d="M321 261 l5 4 -5 4" />
+    <rect className="advance-launch-button" x="62" y="288" width="276" height="28" rx="7" />
+    <text className="advance-launch-button-text" x="200" y="306">THREE LEVELS · YOUR CHOICE</text>
   </svg>;
 
   return <svg className="advance-diagram advance-diagram-launch" viewBox="0 0 400 360" role="img" aria-label="Advance Track enrollment preview with three sessions and an early access wait-list">
@@ -278,7 +307,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist }:
             </div>
             <div className="advance-preview-controls">
               <button type="button" className="advance-preview-back" onClick={() => setIndex((current) => Math.max(0, current - 1))} disabled={index === 0}><ArrowLeft size={15} aria-hidden="true" /> Back</button>
-              {index < previewSlides.length - 1 && <button type="button" className="advance-preview-next" onClick={() => setIndex((current) => Math.min(previewSlides.length - 1, current + 1))}>Next session <ArrowRight size={15} aria-hidden="true" /></button>}
+              {index < previewSlides.length - 1 && <button type="button" className="advance-preview-next" onClick={() => setIndex((current) => Math.min(previewSlides.length - 1, current + 1))}>Next <ArrowRight size={15} aria-hidden="true" /></button>}
             </div>
           </section>
         </div>

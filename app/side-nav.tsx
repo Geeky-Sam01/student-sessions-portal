@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, ChartNoAxesColumnIncreasing, Link2, Settings, Users, Wrench, Layers3 } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumnIncreasing, Link2, ListChecks, Mic, Settings, Users, Wrench, Layers3 } from 'lucide-react';
 import { studentAccessIsActive } from '@/lib/student-access';
 
 export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; accessUntil?: unknown }) {
@@ -12,7 +12,10 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
   const links = [
     { href: '/sessions', label: role === 'admin' ? 'Sessions' : 'Tracks', icon: BookOpen },
     { href: '/resources', label: 'Resources', icon: Link2 },
-    ...(role === 'student' ? [{ href: '/progress', label: 'Progress', icon: ChartNoAxesColumnIncreasing }] : []),
+    ...(role === 'student' ? [
+      { href: '/interview', label: 'AI Interview', icon: Mic },
+      { href: '/progress', label: 'Progress', icon: ChartNoAxesColumnIncreasing },
+    ] : []),
   ].filter((l) => studentHasAccess || l.href !== '/resources');
 
   return (
@@ -41,6 +44,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
             { href: '/admin/materials', label: 'Manage Resources', icon: Wrench },
             { href: '/admin/tracks', label: 'Tracks', icon: Layers3 },
             { href: '/admin/students', label: 'Students', icon: Users },
+            { href: '/admin/interview-questions', label: 'Interview questions', icon: ListChecks },
           ].map((link) => {
             const active = pathname === link.href || pathname.startsWith(link.href + '/');
             return <Link key={link.href} href={link.href} className="nav-link" aria-label={link.label} title={link.label} aria-current={active ? 'page' : undefined}>

@@ -23,11 +23,31 @@ const onboardedAt = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date());
 db.prepare(`
-  insert into users(username,name,password_hash,role,onboarded_at,access_until) values (?,?,?,'student',?,'2099-12-31')
+  insert into users(username,name,password_hash,role,onboarded_at,access_until,ai_interview_enabled,interview_level)
+  values (?,?,?,'student',?,'2099-12-31',0,'early_career')
   on conflict(username) do update set name=excluded.name,password_hash=excluded.password_hash,role='student',
-    onboarded_at=excluded.onboarded_at,access_until=excluded.access_until
+    onboarded_at=excluded.onboarded_at,access_until=excluded.access_until,
+    ai_interview_enabled=0,interview_level='early_career'
 `).run('access-check-student', 'Access Check Student', passwordHash, onboardedAt);
 const user = db.prepare(`select id from users where username=?`).get('access-check-student');
+// Interview attempts cascade to interview_messages (PRAGMA foreign_keys is ON above).
+db.prepare(`delete from interview_attempts where student_id=?`).run(user.id);
+
+// Admin-authored interview questions: the token route blocks a level without them.
+db.prepare(`delete from interview_questions`).run();
+const insertQuestion = db.prepare(`
+  insert into interview_questions(id,level,phase,question,follow_ups,required,active,sort_order)
+  values (?,?,?,?,?,?,?,?)
+`);
+const fixtureQuestions = [
+  [9901, 'early_career', 'background', 'Tell me about something you built and what you learned from it.', '[]', 1, 1, 1],
+  [9902, 'early_career', 'behavioral', 'Describe a time you learned something new quickly.', '[]', 1, 1, 2],
+  [9903, 'mid', 'behavioral', 'Tell me about a project you owned end to end.', '[]', 1, 1, 1],
+  [9904, 'mid', 'technical', 'Walk me through a technical trade-off you made recently.', '[]', 1, 1, 2],
+  [9905, 'senior', 'problemsolving', 'How would you design a reliable system for a problem you know well?', '[]', 1, 1, 1],
+  [9906, 'senior', 'closing', 'What impact do you want to have in your next role?', '[]', 1, 1, 2],
+];
+for (const row of fixtureQuestions) insertQuestion.run(...row);
 
 const saveSession = db.prepare(`
   insert into sessions(session_number,track,title,session_date,presentation_url,material_url)

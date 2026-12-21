@@ -9,7 +9,118 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
-## 2026-12-20 — Tighten mobile resources and logout feedback
+## 2026-12-21 - AI Interview slide in the Advance track promo
+
+### Added
+- Fourth slide in the Advance track promo popup introduces AI Interview with its three customized difficulty levels (Early career, Mid-level, Senior) and a matching three-level illustration. Admin-tuned questions are highlighted as the reason the levels differ.
+- The wait-list slide remains last, now fifth; slide navigation uses a generic "Next" label.
+
+### Verified
+- `npm run typecheck`, `npm run build`, and `npm run smoke` (7/7) pass. Backend/question changes for this release: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md) 2026-12-21 entries.
+
+## 2026-12-21 - Compact AI Interview setup card and voice wave
+
+### Changed
+- Restyled the idle/setup screen into one compact card matching the supplied mockup: header with mic icon and weekly-attempt pill, three-column level chooser, selected-level description with tag chips, microphone status row with a working permission **Test** button, full-width **Start interview** button, and collapsed **How it works** / **Recent attempts** disclosures.
+- Reduced upfront information overload: session cap, wrap-up, cap rules, and attempt history are now behind disclosures rather than always visible.
+- Kept the no-feedback-promise wording: the note now reads "This session is transcribed for your reviewer."
+- Added a subtle animated five-bar voice wave to the active interview header; the animation is disabled under `prefers-reduced-motion`.
+- Hidden radio inputs remain keyboard-accessible with a visible focus ring.
+
+### Verified
+- `npm run typecheck`, `npm run agent:typecheck`, `npm run build`, and `npm run smoke` (7/7) pass.
+- Browser check against the student `/interview` page: card, level chooser, mic row, start button, and both disclosures render correctly with no console errors. Server-side interview behavior is unchanged.
+
+## 2026-12-21 - Admin interview questions page
+
+### Added
+- New admin-only `/admin/interview-questions` page with a level/phase/sort-order form, exact question wording, one follow-up per line, required/active flags, an editable table, and per-level "0 active questions — students cannot start" warnings. Linked from the admin sidebar with breadcrumbs.
+- The student start-error fallback now explains that questions for the chosen level have not been set up yet.
+
+### Verified
+- `npm run build` and `npm run smoke` (7/7) pass; admin page renders for admins and redirects students in `npm run security-check`. Schema, prompt/worker, and CI details: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md) 2026-12-21 "Admin-authored interview questions and checkpoints".
+
+## 2026-12-21 - Smoother live transcript and delayed interview timer
+
+### Changed
+- `app/interview/interview-client.tsx` now batches transcript stream chunks into one React commit every 70ms instead of re-rendering on every token, and auto-scrolls via `requestAnimationFrame`. Smooth scrolling happens only when a new bubble appears; in-place text growth scrolls instantly.
+- Transcript bubbles get a short fade/slide-in and a smooth interim/final color transition, disabled under `prefers-reduced-motion`; removed the CSS `scroll-behavior: smooth` that was fighting programmatic scrolling.
+- The visible countdown no longer starts on room connect. It starts on Maya's first non-cue spoken transcript, with a 10-second fallback if transcription never produces a line. Server-side attempt/hard-cap timing is unchanged.
+- Cue-prefixed streams are filtered for both speakers in the client transcript path.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass; `npm run smoke` passes 7/7. Voice/TTS details: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md) 2026-12-21 "Aura-2 voice and speaking-rate controls".
+
+## 2026-12-21 - Students table simplification and interview outcome copy
+
+### Changed
+- Admin **Students** table is now deliberately compact: Student shows only `@username`; Access & invite shows only an Active/Inactive pill plus `N days left`; AI Interview shows only an Active/Inactive pill plus the rolling 7-day attempt count; **Advance wait-list** still shows `Joined` / `Not joined`; Sessions shows only `Basic x / 8` and `Advance x / 3`. Progress bars, session chips, per-row cost/level/warning text, and column-level buttons were removed.
+- All five actions now live in **Actions**: Change password, Add 90 days, Activate/Deactivate AI Interview, Details (AI Interview modal), and Delete. Invite status, replacement-invite, and revoke-invite controls were removed from the table per the agreed plan; their server actions remain available if they are later moved into Details.
+- Removed the now-unused student-table CSS classes (`student-access-list`, `student-session-chip`, `access-empty`, invite/inline/progress/chip styles) and added `.student-count-line` for the compact session counts.
+- `/interview` completed outcome copy now says scores and feedback are not shown in the portal, so no follow-up feedback is implied.
+
+### Verified
+- `npm run typecheck`, `npm run build`, `npm run smoke` (7/7), and `npm run security-check` pass; the relocated password/`data-ai-interview-form` forms are still found by the CI checks. Back-end/prompt details: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md) 2026-12-21 "AI Interview P1 voice-agent hardening".
+
+## 2026-12-21 - Admin students table redesign, details modal and grader UI
+
+### Added
+- Admin **Students** page reorganized for readability: summary stat strip, compact Student / Access & invite / AI Interview / Sessions / Actions columns, status pills, Basic/Advance mini progress bars, scrollable session chips, grouped account actions.
+- Per-student **AI Interview details** modal showing each ended attempt with duration, per-attempt estimated cost, token/STT/TTS usage, transcript, and a **Run interview Grader** button with score, verdict, dimension bars, strengths/improvements/next steps.
+
+### Changed
+- Student recent-attempt cost estimates (from the previous entry) remain on `/interview`.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass; admin students page returns 200.
+
+## 2026-12-21 - AI Interview transcript bubble merging and cost estimate visibility
+
+### Added
+- Rough cost estimate (`est_cost_usd`, labeled `~$X est.`) is now shown on the student `/interview` recent-attempts list and in the admin **Students** AI Interview cell as a rolling 7-day attempt count + estimated cost, via new `formatInterviewCostUsd()` helper in `lib/interview.ts`.
+
+### Fixed
+- Student live-transcript segments (one STT segment per detected phrase/pause) are now merged into a single bubble for consecutive segments from the same speaker, so one answer no longer appears as several bubbles; an interviewer reply still starts a new bubble.
+
+### Verified
+- `npm run typecheck` passes; local `student` attempts reset to 0.
+
+## 2026-12-21 - AI Interview remote audio playback fix
+
+### Fixed
+- `app/interview/interview-client.tsx`: remote interviewer audio was subscribed but never played in the browser because `livekit-client` does not auto-attach/play remote tracks. The client now attaches each subscribed audio track to a hidden `<audio>` element (routed through the room's Web Audio context), tracks the element, and detaches/removes it on `TrackUnsubscribed` and room teardown. `startAudio()` still resumes blocked browser playback and the **Enable audio** banner remains for autoplay blocks.
+- Cues (synthetic opening/silence/wrap-up user turns) are still hidden from the transcript; interviewer delta streams are finalized on stream close.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass.
+- Local live test diagnosis (attempt 4, `student_left` at 79s): the worker produced a clean greeting and follow-up reply and TTS synthesized 698 characters (`tts_characters=698`), confirming the agent/TTS path was healthy; the missing audio was client-side track attachment.
+
+## 2026-12-21 - AI Interview live transcript finality and cue hiding
+
+### Fixed
+- `app/interview/interview-client.tsx`: interviewer speech streams (delta streams whose header keeps `lk.transcription_final="false"`) are now marked final when the stream closes, so spoken interviewer turns no longer stay in the interim style. Synthetic interviewer cues (`INTERVIEW_CUE_PREFIX`) arriving on student-side streams are filtered out of the live transcript.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass. Live-call and worker details: see [CHANGELOG.backend.md](CHANGELOG.backend.md) 2026-12-21 "AI Interview Phase 1 live-call verification and turn fixes".
+
+## 2026-12-21 - AI Interview student page and navigation (Phase 1)
+
+### Added
+- `app/interview/page.tsx`: student-only AI Interview page. The sidebar entry is always visible, but the page shows a clear **Locked** state until an admin activates the student, an **expired** state when portal access has lapsed, and (when active) level chooser, weekly attempt count, recent attempts, and the live client.
+- `app/interview/interview-client.tsx`: live call client using `livekit-client` Room. Includes level cards (Early career / Mid-level / Senior), token POST, pre-connect `lk.transcription` text-stream handler with delta (interviewer) vs non-delta segmented (student) accumulation and finality from `lk.transcription_final`, live transcript with auto-scroll, mm:ss countdown and wrap-up indicator, mute toggle, explicit End interview (`interview.control` `{type:'end'}`), reconnect banners, agent status handling (`connecting`/`connected`/`listening`/`wrapping_up`/`ended`/`error`), outcome summary explaining reasons and that network-error attempts do not count, and cleanup on unmount.
+- AI Interview links/icons in `app/side-nav.tsx`, `app/mobile-student-nav.tsx`, and an `AI Interview` breadcrumb in `app/breadcrumbs.tsx`; interview styles added to `app/globals.css`.
+- Admin Students page AI Interview column with Activated/Locked badge, level label, Activate/Deactivate form, and warning chip for >2 error-exempt attempts in the last 7 days.
+
+### Changed
+- Locked/expired students can still open `/interview` to see status and return to Tracks; the student AI Interview page redirects admins to `/admin/students`.
+- Interview end/status copy avoids implying immediate grading or feedback; feedback is described as shared later.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass.
+- CI `security-check` verifies locked/unlocked/expired `/interview` states and admin toggle rendering on a disposable SQLite DB.
+- Browser/live-call verification pending real LiveKit/Deepgram/OpenRouter credentials and a running `npm run agent:dev` worker. Backend/worker/token details: see [CHANGELOG.backend.md](CHANGELOG.backend.md) 2026-12-21.
+
+## 2026-12-20 - Tighten mobile resources and logout feedback
 
 ### Changed
 - Reduced the phone sidebar header height and tightened navigation spacing.

@@ -115,8 +115,8 @@
 .advance-launch-button { fill: #f1f1f1; }
 .advance-launch-button-text { fill: #111; font-size: 8px; font-weight: 750; letter-spacing: .7px; text-anchor: middle; }
 .advance-launch-button-arrow { fill: none; stroke: #111; stroke-width: 1.2; }
-.advance-preview-slide-context .advance-preview-art, .advance-preview-slide-agents .advance-preview-art, .advance-preview-slide-early-access .advance-preview-art { background: linear-gradient(145deg, #191919, #080808); }
-.advance-preview-slide-early-access { grid-template-columns: minmax(0, 1.2fr) minmax(210px, .8fr); }
+.advance-preview-slide-context .advance-preview-art, .advance-preview-slide-agents .advance-preview-art, .advance-preview-slide-early-access .advance-preview-art, .advance-preview-slide-interview .advance-preview-art { background: linear-gradient(145deg, #191919, #080808); }
+.advance-preview-slide-early-access, .advance-preview-slide-interview { grid-template-columns: minmax(0, 1.2fr) minmax(210px, .8fr); }
 .advance-preview-waitlist { margin-top: 21px; }
 .advance-preview-join { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid #fff; border-radius: 8px; color: #090909; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
 .advance-preview-fine { margin: 9px 0 0; color: #858585; font-size: 10px; }
@@ -284,8 +284,7 @@
   .track-arrow,
   .book-next-button,
   .sidebar-toggle,
-  .student-check,
-  .student-session-chip { transition-property: color, background-color, border-color, opacity; }
+  .student-check { transition-property: color, background-color, border-color, opacity; }
 
   .loading-skeleton,
   .navigation-progress.is-active > span { animation: none; }
