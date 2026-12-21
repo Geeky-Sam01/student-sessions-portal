@@ -32,6 +32,7 @@ import {
   normalizeInterviewLevel,
   parseInterviewMessage,
   type InterviewLevel,
+  type InterviewCheckpointProgress,
   type InterviewStatusMessage,
 } from '@/lib/interview';
 
@@ -119,6 +120,24 @@ const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
 const TIME_UP_GRACE_SECONDS = 20;
 
+function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgress | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const total = Number(record.total);
+  const steps = record.checkpoints;
+  const allowed = ['upcoming', 'current', 'covered', 'skipped'];
+  if (!Number.isInteger(total) || total < 1 || total > 12 || !Array.isArray(steps) || steps.length !== total) return null;
+  if (!steps.every((step) => typeof step === 'string' && allowed.includes(step))) return null;
+  const completed = steps.filter((step) => step === 'covered').length;
+  const current = steps.indexOf('current');
+  return {
+    total,
+    completed,
+    current: current < 0 ? null : current + 1,
+    checkpoints: steps as InterviewCheckpointProgress['checkpoints'],
+  };
+}
+
 const SPEAKER_LABELS: Record<Speaker, string> = {
   interviewer: 'Maya · AI interviewer',
   student: 'You',
@@ -169,6 +188,8 @@ function endReasonLabel(reason: string): string {
   switch (reason) {
     case 'completed':
       return 'Completed';
+    case 'incomplete':
+      return 'Time ended before all required questions';
     case 'student_left':
       return 'Ended early';
     case 'silence_timeout':
@@ -195,6 +216,13 @@ function outcomeCopy(outcome: Outcome): {
         tone: 'success',
         title: 'Interview complete',
         body: 'The interview finished its wrap-up and ended normally. Scores and feedback are not shown in the portal.',
+        detail: custom || undefined,
+      };
+    case 'incomplete':
+      return {
+        tone: 'neutral',
+        title: 'Interview time ended',
+        body: 'The interview ended before all required questions were covered.',
         detail: custom || undefined,
       };
     case 'student_left':
@@ -299,6 +327,10 @@ export function InterviewClient({
   const [callMaxSeconds, setCallMaxSeconds] = useState(maxSeconds);
   const [callWrapupSeconds, setCallWrapupSeconds] = useState(wrapupSeconds);
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
+  const [checkpointProgress, setCheckpointProgress] = useState<InterviewCheckpointProgress | null>(null);
+  const questionsRemaining = checkpointProgress
+    ? checkpointProgress.total - checkpointProgress.completed - checkpointProgress.checkpoints.filter((step) => step === 'skipped').length
+    : 0;
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   const mountedRef = useRef(true);
@@ -490,6 +522,8 @@ export function InterviewClient({
 
   function handleAgentStatus(message: InterviewStatusMessage) {
     if (finishedRef.current) return;
+    const progress = normalizeCheckpointProgress(message.checkpointProgress);
+    if (progress && mountedRef.current) setCheckpointProgress(progress);
     const text = typeof message.message === 'string' ? message.message.trim() : '';
     const state = message.state;
     if (state === 'ended' || state === 'error') {
@@ -537,6 +571,7 @@ export function InterviewClient({
       setErrorMessage(null);
       setOutcome(null);
       setTranscript([]);
+      setCheckpointProgress(null);
       setEnding(false);
       setWrappingUp(false);
       setReconnecting(false);
@@ -740,7 +775,7 @@ export function InterviewClient({
           if (!current || current.streamId !== streamId) return; // superseded by a newer stream
           // Synthetic interviewer cues (opening/wrap-up/silence stage directions sent as
           // user turns for the LLM) must never render as the student's words.
-          if (isInterviewCueText(nextText)) {
+          if (speaker !== 'student' && isInterviewCueText(nextText)) {
             if (current.text) {
               map.delete(key);
               scheduleTranscriptSync(true);
@@ -992,6 +1027,7 @@ export function InterviewClient({
     if (!mountedRef.current) return;
     setOutcome(null);
     setTranscript([]);
+    setCheckpointProgress(null);
     setElapsedSeconds(0);
     setStatusMessage('');
     setErrorMessage(null);
@@ -1348,6 +1384,34 @@ export function InterviewClient({
                 </>
               )}
             </p>
+
+            {checkpointProgress && checkpointProgress.total > 0 && (
+              <section className="interview-checkpoint-progress" aria-label="Interview question progress">
+                <div className="interview-checkpoint-progress-head">
+                  <span>Questions</span>
+                  <strong>{checkpointProgress.completed} of {checkpointProgress.total} complete</strong>
+                </div>
+                <ol className="interview-checkpoint-rail">
+                  {checkpointProgress.checkpoints.map((status, index) => (
+                    <li
+                      key={index}
+                      className={`interview-checkpoint-step is-${status}`}
+                      aria-label={`Question ${index + 1}: ${status === 'covered' ? 'complete' : status === 'skipped' ? 'skipped' : status === 'current' ? 'in progress' : 'up next'}`}
+                      aria-current={status === 'current' ? 'step' : undefined}
+                    >
+                      <span className="interview-checkpoint-node">
+                        {status === 'covered' ? <CheckCircle2 size={16} aria-hidden="true" /> : status === 'skipped' ? '–' : index + 1}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="interview-checkpoint-progress-hint">
+                  {checkpointProgress.current === null
+                    ? 'No questions remain.'
+                    : `${questionsRemaining} ${questionsRemaining === 1 ? 'question' : 'questions'} to go`}
+                </p>
+              </section>
+            )}
 
             {reconnecting && (
               <div className="interview-banner interview-banner-warning" role="alert">

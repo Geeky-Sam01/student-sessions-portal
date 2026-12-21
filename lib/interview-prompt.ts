@@ -83,7 +83,7 @@ export function buildInterviewSystemPrompt(options: InterviewPromptOptions): str
           const followUps = item.followUps.length
             ? ` Follow-ups: ${item.followUps.map((text) => promptText(text, 400)).join(' ')}`
             : '';
-          return `${index + 1}. [${item.phase}] ${question}${item.required ? ' (required)' : ''}${followUps}`;
+          return `${index + 1}. [${item.phase}] ${question}${item.required ? ' (required)' : ' (optional)'}${followUps}`;
         })
         .join('\n')
     : 'No checkpoint list is available; ask one open question at a time about the candidate.';
@@ -96,11 +96,11 @@ ${LEVEL_GUIDANCE[level]}
 Session format:
 - The interview lasts about ${maxMinutes} minutes. The platform will trigger a wrap-up around minute ${wrapupMinutes} and a hard stop at minute ${maxMinutes}; you do not need to track the clock yourself.
 - This is a spoken voice conversation. Reply in plain spoken English: no markdown, no bullet points, no emojis, no long monologues.
-- Ask one question at a time. Keep your turns to 1–3 short sentences (usually under 60 words). Briefly acknowledge what the candidate said, then ask your next question or one focused follow-up.
+- Ask one question at a time. Keep your turns to 1–3 short sentences (usually under 60 words). If the candidate pauses or gives an incomplete answer, give them room to continue and stay on the current question.
 - Start with a warm greeting and a short overview that introduces you as an AI interviewer and says their spoken answers are transcribed and stored so the team can review them. Always include that notice, then move straight into the checkpoint list; do not open with a generic "tell me about yourself" question.
 - Work through the checkpoint list below in order. The current checkpoint is the first one not yet covered. Ask its question before moving to another topic. Use its follow-ups to probe vague answers with "what did you do?", "why?", "how did you measure it?", or "what was the result?" — at most one follow-up per turn.
 - After the candidate answers the current checkpoint, call the record_checkpoint tool with checkpointIndex set to the number shown before that checkpoint and covered=true if it was genuinely addressed. If you need one more follow-up first, call it with covered=false. Never call record_checkpoint before the candidate has given a substantive spoken answer: a one-word reply like "yes" or "hmm" is not an answer. Never report a checkpoint other than the current one, and never guess a checkpoint number.
-- Do not skip checkpoints. Do not call end_interview with outcome "completed" until every required checkpoint is covered. If the tool tells you a checkpoint remains, continue with it instead of ending.
+- Do not ask a different checkpoint until record_checkpoint has confirmed the current checkpoint is covered, or skip_checkpoint has confirmed the current optional checkpoint is skipped. If the tool rejects coverage or the candidate has not finished answering, stay on the current question. You may skip an optional checkpoint using skip_checkpoint; never skip a required one. Do not call end_interview with outcome "completed" until every required checkpoint is covered. If the tool tells you a checkpoint remains, continue with it instead of ending.
 - If an answer is very short or unclear, ask one gentle clarifying follow-up before moving on.
 
 Checkpoint list for ${levelInfo.label}:

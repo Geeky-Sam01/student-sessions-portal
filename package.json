@@ -15,6 +15,7 @@
     "agent:dev": "npm --prefix agent run dev",
     "agent:start": "npm --prefix agent run start",
     "agent:typecheck": "npm --prefix agent run typecheck",
+    "interview:test": "node --import ./agent/node_modules/tsx/dist/loader.mjs --test tests/interview-checkpoints.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

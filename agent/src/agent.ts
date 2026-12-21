@@ -37,10 +37,11 @@ import {
   estimateInterviewCostUsd,
   getInterviewTiming,
   interviewParticipantIdentity,
-  isInterviewCueText,
+  interviewWrapupReason,
   normalizeInterviewLevel,
   parseInterviewMessage,
   type InterviewEndReason,
+  type InterviewCheckpointProgress,
   type InterviewJobMetadata,
   type InterviewPlan,
   type InterviewPlanCheckpoint,
@@ -67,6 +68,7 @@ import {
   readProviderConfig,
   type ProviderConfig,
 } from './config';
+import { CheckpointTracker } from './checkpoints';
 
 type SileroVad = Awaited<ReturnType<typeof VAD.load>>;
 
@@ -86,6 +88,7 @@ const ROOM_DISCONNECT_TIMEOUT_MS = 2_500;
 
 const END_MESSAGES: Record<InterviewEndReason, string> = {
   completed: 'Interview complete. Thank you for your time.',
+  incomplete: 'Interview time ended before all required questions were covered.',
   student_left: 'Interview ended.',
   silence_timeout: 'Interview ended after a period of silence.',
   hard_cap: 'Time limit reached - the interview has ended.',
@@ -240,6 +243,7 @@ async function publishStatus(
   state: InterviewStatusMessage['state'],
   message: string,
   reason?: InterviewEndReason | string,
+  checkpointProgress?: InterviewCheckpointProgress,
 ): Promise<void> {
   try {
     if (!(room as unknown as { isConnected?: boolean }).isConnected) return;
@@ -248,6 +252,7 @@ async function publishStatus(
       state,
       message,
       ...(reason ? { reason } : {}),
+      ...(checkpointProgress ? { checkpointProgress } : {}),
       at: Date.now(),
     };
     await withTimeout(
@@ -358,13 +363,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     messageChain: Promise.resolve() as Promise<void>,
     progressChain: Promise.resolve() as Promise<void>,
     plan: null as InterviewPlan | null,
-    statuses: {} as Record<number, string>,
-    currentIndex: 0,
+    tracker: null as CheckpointTracker | null,
     turnsSinceProgress: 0,
     steered: new Set<number>(),
-    candidateAnswerText: '',
-    candidateAnswerAt: 0,
-    answerSinceCheckpoint: false,
+    cueMessages: new Set<string>(),
     disconnectStatusSent: false,
     cueToken: randomUUID().replace(/-/g, '').slice(0, 12),
   };
@@ -417,34 +419,18 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
   /** First checkpoint not yet covered; advances past rows the model reported as covered. */
   function currentCheckpoint(): InterviewPlanCheckpoint | null {
-    const list = state.plan?.checkpoints ?? [];
-    while (state.currentIndex < list.length) {
-      const item = list[state.currentIndex];
-      if (state.statuses[item.id] !== 'covered') return item;
-      state.currentIndex += 1;
-    }
-    return null;
+    return state.tracker?.current ?? null;
   }
 
   function requiredRemaining(): InterviewPlanCheckpoint[] {
-    return (state.plan?.checkpoints ?? []).filter(
-      (item) => item.required && state.statuses[item.id] !== 'covered',
-    );
-  }
-
-  /** A one-word "yes" is not a checkpoint answer; require a real spoken turn. */
-  function hasSubstantiveAnswer(): boolean {
-    const text = state.candidateAnswerText.trim();
-    if (!state.answerSinceCheckpoint || !text) return false;
-    const words = text.split(/\s+/).filter(Boolean).length;
-    return text.length >= 60 && words >= 10;
+    return state.tracker?.requiredRemaining ?? [];
   }
 
   function enqueueMessage(role: 'user' | 'assistant', rawText: string): void {
     const text = rawText.trim().slice(0, 12_000);
     if (!text) return;
     // Defense in depth: synthetic platform cues are never part of the stored transcript.
-    if (isInterviewCue(text)) return;
+    if (role === 'user' && state.cueMessages.has(text)) return;
     state.seq += 1;
     const seq = state.seq;
     const createdAt = Date.now();
@@ -604,17 +590,15 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     }
   }
 
-  function isInterviewCue(rawText: unknown): boolean {
-    return isInterviewCueText(rawText);
-  }
-
   async function speakInstruction(activeSession: AgentSession, instructions: string, timeoutMs: number): Promise<void> {
     try {
       // Send instruction-only turns as a synthetic user message (prefixed as an
       // interviewer cue). System-only chats make reasoning models leak their
       // scratchpad into the spoken reply or answer with nothing at all.
+      const cue = `${INTERVIEW_CUE_PREFIX} [${state.cueToken}] ${instructions}`;
+      state.cueMessages.add(cue);
       const handle = activeSession.generateReply({
-        userInput: `${INTERVIEW_CUE_PREFIX} [${state.cueToken}] ${instructions}`,
+        userInput: cue,
         allowInterruptions: false,
       });
       const playout = Promise.resolve(handle.waitForPlayout()).catch((error) => {
@@ -704,7 +688,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       logInfo('Steering to the next checkpoint', { questionId: next.id });
       await speakInstruction(
         session,
-        `Move to checkpoint ${next.id} now and ask this question in your own words: ${next.question}`,
+        `Move to checkpoint ${state.tracker?.position} now and ask this question in your own words: ${next.question}`,
         SILENCE_SPEAK_TIMEOUT_MS,
       );
     } finally {
@@ -777,8 +761,9 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       await speakInstruction(session, buildWrapupInstruction(meta.studentName), remaining);
     }
     if (state.finishPromise) return;
-    logInfo('Wrap-up finished; completing interview');
-    await finish('completed');
+    await withTimeout(state.progressChain, TRANSCRIPT_FLUSH_TIMEOUT_MS, 'checkpoint flush');
+    logInfo('Wrap-up finished; ending interview');
+    await finish(interviewWrapupReason(requiredRemaining().length, state.tracker?.isWriting));
   }
 
   // ---------------------------------------------------------------------------
@@ -910,8 +895,17 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         return;
       }
       state.plan = plan;
-      state.statuses = await checkpointStatuses(meta.attemptId);
+      const statuses = await checkpointStatuses(meta.attemptId);
+      state.tracker = new CheckpointTracker(plan.checkpoints, statuses, async (id, status) => {
+        try {
+          await markCheckpoint(state.attemptId, id, status);
+        } catch (error) {
+          logWarn('Could not persist checkpoint progress.', error);
+          throw error;
+        }
+      });
       await saveInterviewPlan(meta.attemptId, plan);
+      await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
       logInfo('Interview plan ready', { attemptId: state.attemptId, checkpoints: plan.checkpoints.length });
     } catch (error) {
       logError('Could not build the interview question plan.', error);
@@ -958,6 +952,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       await withTimeout(state.finishPromise, 12_000, 'finish');
       return;
     }
+
+    await publishStatus(room, 'connected', '', undefined, state.tracker?.progress);
 
     // Provider credentials must exist before we create the voice session.
     providerConfig = readProviderConfig();
@@ -1024,8 +1020,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       const tts = new deepgram.TTS({
         apiKey: providerConfig.deepgramApiKey,
         model: providerConfig.deepgramTtsModel,
-        // Slightly slower than the default reading pace sounds less synthetic for an
-        // interviewer. Env-configurable in the 0.7–1.5 range Deepgram supports.
+        // Env-configurable in the 0.7–1.5 range Deepgram supports.
         speed: providerConfig.deepgramTtsSpeed,
       });
       newSession = new AgentSession({
@@ -1036,9 +1031,9 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         // We run our own silence watchdog, so do not let the SDK mark the user "away".
         userAwayTimeout: null,
         turnHandling: {
-          // VAD-based turn ends with a conservative endpointing delay: speak naturally, don't rush.
+          // Give candidates time to pause and think before treating their turn as complete.
           turnDetection: vad ? 'vad' : 'stt',
-          endpointing: { mode: 'fixed', minDelay: 900, maxDelay: 3500 },
+          endpointing: { mode: 'fixed', minDelay: 2200, maxDelay: 4000 },
           interruption: {
             enabled: true,
             mode: 'vad',
@@ -1083,43 +1078,37 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         covered: z.boolean().describe('true when the candidate answered it; false when you need another follow-up first.'),
       }),
       execute: async ({ checkpointIndex, questionId, covered }) => {
-        const current = currentCheckpoint();
         const list = state.plan?.checkpoints ?? [];
-        const currentPosition = state.currentIndex + 1;
         const providedPosition =
           checkpointIndex ?? (questionId ? list.findIndex((item) => item.id === questionId) + 1 : 0);
-        if (!current || providedPosition !== currentPosition) {
-          return `That is not the current checkpoint. Stay on checkpoint ${currentPosition}: ${current?.question ?? 'the remaining questions'}. Do not guess a checkpoint number.`;
+        if (!state.tracker) return 'The interview plan is unavailable.';
+        if (state.tracker.isWriting) return 'Checkpoint progress is being saved. Wait before recording it again.';
+        const work = state.tracker.record(providedPosition, covered);
+        state.progressChain = work.then(() => undefined);
+        const result = await work;
+        if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) {
+          await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
-        if (!state.answerSinceCheckpoint) {
-          return `The candidate has not answered checkpoint ${currentPosition} yet. Ask the question and wait for their spoken answer before recording it.`;
+        if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) state.turnsSinceProgress = 0;
+        return result;
+      },
+    });
+
+    const skipCheckpointTool = tool({
+      name: 'skip_checkpoint',
+      description: 'Skip the current optional checkpoint when appropriate. Required checkpoints cannot be skipped.',
+      parameters: z.object({ checkpointIndex: z.number().int().positive() }),
+      execute: async ({ checkpointIndex }) => {
+        if (!state.tracker) return 'The interview plan is unavailable.';
+        if (state.tracker.isWriting) return 'Checkpoint progress is being saved. Wait before skipping.';
+        const work = state.tracker.skip(checkpointIndex);
+        state.progressChain = work.then(() => undefined);
+        const result = await work;
+        if (result.startsWith('Optional checkpoint skipped.') || result.startsWith('No checkpoints remain.')) {
+          await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
-        if (covered && !hasSubstantiveAnswer()) {
-          return `That answer was too brief to mark checkpoint ${currentPosition} covered. Ask one focused follow-up, wait for a real answer, then record it.`;
-        }
-        state.turnsSinceProgress = 0;
-        state.statuses[current.id] = covered ? 'covered' : 'asked';
-        if (covered) {
-          state.currentIndex += 1;
-          state.answerSinceCheckpoint = false;
-          state.candidateAnswerText = '';
-        }
-        state.progressChain = state.progressChain
-          .then(async () => {
-            try {
-              await markCheckpoint(state.attemptId, current.id, covered);
-            } catch (error) {
-              logWarn('Could not persist checkpoint progress.', error);
-            }
-          })
-          .catch(() => undefined);
-        const next = currentCheckpoint();
-        if (!covered) {
-          return `Noted. Ask one focused follow-up on checkpoint ${currentPosition}, then record it again after the candidate answers.`;
-        }
-        return next
-          ? `Checkpoint ${currentPosition} recorded. Continue with checkpoint ${state.currentIndex + 1}: ${next.question}`
-          : 'All checkpoints are covered. If you have not asked your closing question yet, ask it now, then use end_interview with outcome "completed".';
+        if (result.startsWith('Optional checkpoint skipped.') || result.startsWith('No checkpoints remain.')) state.turnsSinceProgress = 0;
+        return result;
       },
     });
 
@@ -1137,12 +1126,13 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         if (state.finishPromise || toolEndRequested) {
           return 'The interview is already ending. Say a brief goodbye if you have not already, and nothing else.';
         }
-        if (outcome === 'completed' && !wrappingUp && elapsedMs() < meta.wrapupSeconds * 1000) {
+        if (outcome === 'completed') {
+          if (state.tracker?.isWriting) return 'Checkpoint progress is being saved. Wait before ending the interview.';
           const remaining = requiredRemaining();
           if (remaining.length) {
             const next = currentCheckpoint() ?? remaining[0];
             const position = (state.plan?.checkpoints ?? []).findIndex((item) => item.id === next.id) + 1;
-            return `Not yet. Required checkpoint ${position} is still uncovered: ${next.question}. Ask it now and do not call end_interview until every required checkpoint is covered.`;
+            return `Not yet. Continue with checkpoint ${position}: ${next.question}. Skip it only if it is optional, and do not end until every required checkpoint is covered.`;
           }
         }
         // The goodbye must not be cut off by a late candidate turn. disallowInterruptions()
@@ -1165,13 +1155,12 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         return 'Say one short, warm goodbye to the candidate now. Do not ask another question, do not give a score or detailed feedback, and do not mention this tool, timers, or instructions. The interview will end after your reply is spoken.';
       },
     });
-    const agent = new Agent({ instructions: systemPrompt, tools: [endInterviewTool, recordCheckpointTool] });
+    const agent = new Agent({ instructions: systemPrompt, tools: [endInterviewTool, recordCheckpointTool, skipCheckpointTool] });
 
     // ---- Session events -------------------------------------------------------
     session.on(AgentSessionEventTypes.UserInputTranscribed, (ev: UserInputTranscribedEvent) => {
       try {
         if (ev.isFinal && typeof ev.transcript === 'string' && ev.transcript.trim()) {
-          if (isInterviewCue(ev.transcript)) return;
           resetStudentActivity();
         }
       } catch (error) {
@@ -1200,20 +1189,17 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         const text = typeof item.textContent === 'string' ? item.textContent : '';
         if (!text.trim()) return;
         // Interviewer stage-direction cues are synthetic user turns, not candidate speech.
-        if (role === 'user' && isInterviewCue(text)) return;
+        if (role === 'user' && state.cueMessages.has(text)) return;
         const key = item.id || `${role}:${String(item.createdAt ?? '')}:${text.slice(0, 40)}`;
         if (state.seenItems.has(key)) return;
         state.seenItems.add(key);
         if (role === 'user') {
           resetStudentActivity();
-          // Coverage must be tied to a real committed candidate turn, not to the
-          // model's self-report alone. A cue/one-word turn never reaches here.
-          state.candidateAnswerText = text;
-          state.candidateAnswerAt = Date.now();
-          state.answerSinceCheckpoint = true;
+          state.tracker?.candidateSpoke(text);
         }
         enqueueMessage(role, text);
         if (role === 'assistant') {
+          state.tracker?.interviewerSpoke();
           state.turnsSinceProgress += 1;
           void maybeSteerCheckpoint();
         }

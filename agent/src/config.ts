@@ -2,7 +2,7 @@
 
 export const DEFAULT_DEEPGRAM_STT_MODEL = 'nova-2';
 export const DEFAULT_DEEPGRAM_TTS_MODEL = 'aura-2-juno-en';
-export const DEFAULT_DEEPGRAM_TTS_SPEED = 0.95;
+export const DEFAULT_DEEPGRAM_TTS_SPEED = 1.2;
 export const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 export const DEFAULT_INTERVIEW_MAX_OUTPUT_TOKENS = 150;
