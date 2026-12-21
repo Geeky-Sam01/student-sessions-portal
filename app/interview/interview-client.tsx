@@ -7,8 +7,10 @@ import type { Room as LiveKitRoom, TextStreamReader } from 'livekit-client';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Clock,
   LoaderCircle,
   Mic,
@@ -101,7 +103,6 @@ type Timers = {
   disconnect?: number;
   agentLeft?: number;
   transcript?: number;
-  agentStart?: number;
 };
 
 // lk.transcription text streams: delta streams for agent speech, full-text replacement
@@ -113,7 +114,6 @@ const FINAL_ATTR = 'lk.transcription_final';
 
 const MAX_TRANSCRIPT_SEGMENTS = 50;
 const TRANSCRIPT_FLUSH_MS = 70;
-const AGENT_START_FALLBACK_MS = 10_000;
 const END_FALLBACK_MS = 8000;
 const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
@@ -122,12 +122,6 @@ const TIME_UP_GRACE_SECONDS = 20;
 const SPEAKER_LABELS: Record<Speaker, string> = {
   interviewer: 'Maya · AI interviewer',
   student: 'You',
-};
-
-const LEVEL_TAGS: Record<InterviewLevel, string[]> = {
-  early_career: ['Fundamentals', 'Learning approach', 'Communication'],
-  mid: ['Applied experience', 'Ownership', 'Trade-offs'],
-  senior: ['Depth', 'Judgment', 'Impact'],
 };
 
 function unwrapTimedString(line: string): string | undefined {
@@ -449,7 +443,6 @@ export function InterviewClient({
       connectionLost: Boolean(next.connectionLost),
     };
     clearTimer('tick');
-    clearTimer('agentStart');
     clearTimer('endFallback');
     clearTimer('agentLeft');
     phaseRef.current = 'ended';
@@ -486,12 +479,10 @@ export function InterviewClient({
     }, 500);
   }
 
-  // The countdown represents spoken interview time: start it when Maya's first
-  // words arrive, not while the room/token setup is still in progress. A fallback
-  // keeps the client safety clock alive if transcription never starts.
+  // The visible countdown represents the spoken interview, so wait for Maya's
+  // first non-cue transcript instead of starting while the room is still waiting.
   function beginInterviewClock() {
     if (phaseRef.current !== 'active' || finishedRef.current || startedAtRef.current !== null) return;
-    clearTimer('agentStart');
     startedAtRef.current = Date.now();
     setElapsedSeconds(0);
     startTimer();
@@ -877,12 +868,6 @@ export function InterviewClient({
     if (!statusFromAgentRef.current) {
       setStatusMessage('Connected. Waiting for your interviewer to begin…');
     }
-    // Wait for Maya's first spoken words before showing the countdown. If STT
-    // never produces a line, start the client safety clock after a short grace.
-    timersRef.current.agentStart = window.setTimeout(() => {
-      delete timersRef.current.agentStart;
-      beginInterviewClock();
-    }, AGENT_START_FALLBACK_MS);
 
     // --- Microphone ----------------------------------------------------------------------
     let micReady = true;
@@ -1091,11 +1076,11 @@ export function InterviewClient({
   const activeLevelOption = levels.find((option) => option.key === activeLevel);
   const activeLevelLabel = activeLevelOption?.label ?? 'Practice';
   const setupDisabled = phase === 'starting';
+  const interviewClockStarted = startedAtRef.current !== null;
   const remainingSeconds = Math.max(0, callMaxSeconds - elapsedSeconds);
-  const wrapupAtSeconds = Math.max(0, callMaxSeconds - callWrapupSeconds);
-  const inWrapup = elapsedSeconds >= wrapupAtSeconds;
+  const inWrapup = interviewClockStarted && elapsedSeconds >= callWrapupSeconds;
   const showWrapup = phase === 'active' && (wrappingUp || inWrapup);
-  const timeUp = phase === 'active' && remainingSeconds <= 0;
+  const timeUp = phase === 'active' && interviewClockStarted && remainingSeconds <= 0;
   const setupWrapupLabel = formatInterviewSeconds(Math.max(0, maxSeconds - wrapupSeconds));
 
   const transcriptPanel = (
@@ -1144,18 +1129,15 @@ export function InterviewClient({
                 </span>
                 <div>
                   <h2 id="interview-start-title">Mock interview with Maya</h2>
-                  <p className="interview-start-sub">
-                    About {Math.max(1, Math.round(maxSeconds / 60))} minutes. Voice only, with a live transcript.
-                  </p>
                 </div>
               </div>
               <span className="interview-cap-pill">
-                {remaining} of {weeklyCap} left this week
+                {remaining} {remaining === 1 ? 'attempt' : 'attempts'} left this week
               </span>
             </div>
 
             <fieldset className="interview-levels" disabled={setupDisabled}>
-              <legend>Choose a level</legend>
+              <legend>Choose your level</legend>
               {levels.map((option) => {
                 const checked = option.key === selectedLevel;
                 return (
@@ -1171,51 +1153,39 @@ export function InterviewClient({
                       disabled={setupDisabled}
                       onChange={() => setSelectedLevel(option.key)}
                     />
-                    <span className="interview-level-copy">
-                      <span className="interview-level-title">{option.label}</span>
-                      <span className="interview-level-summary">{option.summary}</span>
-                    </span>
+                    <span className="interview-level-title">{option.label}</span>
+                    <span className="interview-level-radio" aria-hidden="true" />
                   </label>
                 );
               })}
             </fieldset>
 
-            {activeLevelOption && (
-              <div className="interview-selected-summary">
-                <p>{activeLevelOption.description}</p>
-                <div className="interview-tag-list">
-                  {(LEVEL_TAGS[activeLevel] ?? []).map((tag) => (
-                    <span className="interview-tag" key={tag}>{tag}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <div className="interview-mic-check">
-              <div className="interview-mic-copy">
-                <strong>Microphone</strong>
-                <span>
-                  {micTest === 'checking'
-                    ? 'Checking…'
-                    : micTest === 'ready'
-                      ? 'Ready'
-                      : micTest === 'error'
-                        ? 'Permission needed'
-                        : 'Not tested'}
-                </span>
-              </div>
-              <div className={`interview-mic-bars${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true">
-                {Array.from({ length: 10 }, (_, index) => <i key={index} />)}
-              </div>
+              <Mic size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span className={`interview-mic-dot${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true" />
+              <span className="interview-mic-label" role="status">
+                {micTest === 'ready'
+                  ? 'Microphone ready'
+                  : micTest === 'error'
+                    ? 'Microphone permission needed'
+                    : micTest === 'checking'
+                      ? 'Checking microphone…'
+                      : 'Microphone not tested'}
+              </span>
               <button
                 type="button"
-                className="btn-secondary interview-small-btn"
+                className="interview-mic-test"
                 onClick={() => { void testMicrophone(); }}
                 disabled={setupDisabled || micTest === 'checking'}
               >
                 Test
               </button>
             </div>
+
+            <p className="interview-note interview-start-privacy">
+              Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
+              browser will request microphone access when you test or start.
+            </p>
 
             {errorMessage && (
               <div className="alert-error" role="alert">
@@ -1240,12 +1210,13 @@ export function InterviewClient({
                 onClick={() => { void startInterview(); }}
                 disabled={setupDisabled || remaining <= 0}
               >
-                {setupDisabled && <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />}
                 <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
+                {setupDisabled ? (
+                  <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
+                ) : (
+                  <ArrowRight size={16} aria-hidden="true" />
+                )}
               </button>
-              <p className="interview-note interview-start-note">
-                Use headphones in a quiet space. This session is transcribed for your reviewer.
-              </p>
             </div>
 
             {setupDisabled && (
@@ -1256,7 +1227,7 @@ export function InterviewClient({
             )}
 
             <details className="interview-disclosure">
-              <summary>How it works</summary>
+              <summary>How it works<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               <ul className="interview-facts" aria-label="Interview overview">
                 <li className="interview-fact">
                   <Clock size={16} aria-hidden="true" />
@@ -1294,7 +1265,7 @@ export function InterviewClient({
             </details>
 
             <details className="interview-disclosure">
-              <summary>Recent attempts</summary>
+              <summary>Recent attempts<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               {recentAttempts.length === 0 ? (
                 <p className="interview-empty">
                   No AI Interview attempts yet. Your recent sessions will appear here.
@@ -1347,10 +1318,14 @@ export function InterviewClient({
               </div>
               <div className="interview-timer-wrap">
                 <span className="interview-timer-label">
-                  {showWrapup || timeUp ? 'Wrap-up time' : 'Time remaining'}
+                  {!interviewClockStarted
+                    ? 'Interview starts'
+                    : showWrapup || timeUp
+                      ? 'Wrap-up time'
+                      : 'Time remaining'}
                 </span>
-                <span className={`interview-timer tabular-nums${remainingSeconds <= 0 ? ' is-up' : ''}`}>
-                  {formatInterviewSeconds(remainingSeconds)}
+                <span className={`interview-timer${interviewClockStarted ? ' tabular-nums' : ' is-pending'}${timeUp ? ' is-up' : ''}`}>
+                  {interviewClockStarted ? formatInterviewSeconds(remainingSeconds) : 'when Maya speaks'}
                 </span>
               </div>
             </div>

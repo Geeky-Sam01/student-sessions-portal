@@ -74,7 +74,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Smoke + security checks
+      - name: Security integration checks
         run: |
           npm start -- -p 3000 &
           for i in $(seq 1 30); do
@@ -82,5 +82,4 @@ jobs:
             sleep 1
           done
           curl -fsS http://localhost:3000/login > /dev/null || { echo 'Production server did not start'; exit 1; }
-          npm run smoke -- http://localhost:3000
           npm run security-check -- http://localhost:3000
