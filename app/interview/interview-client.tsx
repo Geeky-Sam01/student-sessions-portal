@@ -260,11 +260,11 @@ function tokenFallbackMessage(status: number, code: string): string {
     return "You've used all of your AI Interview attempts for this week. Try again once your oldest attempt is more than 7 days old.";
   }
   if (code === 'not_configured') {
-    return 'Interview questions for this level have not been set up yet. Ask your admin to add them.';
+    return "AI Interview isn't ready for this level yet. Please ask your admin to add its questions, then try again.";
   }
   if (status === 401) return 'Your session has expired. Please log in again.';
   if (status === 403) return 'AI Interview is not available for your account right now.';
-  if (status === 503) return "AI Interview isn't available right now. Please try again shortly.";
+  if (status === 503) return "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again.";
   return 'Could not start the interview right now. Please try again.';
 }
 

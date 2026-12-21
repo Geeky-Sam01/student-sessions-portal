@@ -9,6 +9,15 @@ navigation, and visual design. Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - Friendlier AI Interview setup errors
+
+### Changed
+- Replaced the technical "AI Interview is not configured on this server yet. Ask your admin to set up LiveKit." message with "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again." The same plain-language wording is used for worker/credential errors and the 503 fallback.
+- A level without questions now says "AI Interview isn't ready for this level yet. Please ask your admin to add its questions, then try again." Error codes (`not_configured`) and admin logs are unchanged.
+
+### Verified
+- `npm run typecheck`, `npm run agent:typecheck`, `npm run build`, and `npm run smoke` (7/7) pass. Token route and worker message sources: see [`CHANGELOG.backend.md`](CHANGELOG.backend.md).
+
 ## 2026-12-21 - AI Interview slide in the Advance track promo
 
 ### Added

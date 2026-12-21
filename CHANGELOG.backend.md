@@ -9,6 +9,11 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - Friendlier AI Interview setup errors
+
+### Changed
+- `app/api/interview/token/route.ts` and `agent/src/agent.ts` now publish plain-language, student-facing setup errors instead of mentioning LiveKit/Deepgram/OpenRouter or "server configuration". Error codes, logging and admin diagnostics are unchanged. UI/copy details: see [`CHANGELOG.frontend.md`](CHANGELOG.frontend.md) 2026-12-21 "Friendlier AI Interview setup errors".
+
 ## 2026-12-21 - Checkpoint coverage hardening after abrupt live ending
 
 ### Fixed

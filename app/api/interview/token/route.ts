@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
   const config = livekitConfig();
   if (!config) {
-    return jsonError(503, 'not_configured', 'AI Interview is not configured on this server yet. Ask your admin to set up LiveKit.');
+    return jsonError(503, 'not_configured', "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again.");
   }
 
   const timing = getInterviewTiming(process.env);
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
     return jsonError(
       503,
       'not_configured',
-      'Interview questions for this level have not been set up yet. Ask your admin to add them.',
+      "AI Interview isn't ready for this level yet. Please ask your admin to add its questions, then try again.",
     );
   }
   if (level !== user.interview_level) {

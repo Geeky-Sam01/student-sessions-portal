@@ -890,7 +890,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (!plan) {
         logError('No active interview questions are configured for this level.', { level: meta.level });
         await finish('error', {
-          message: 'Interview questions have not been configured for this level. Ask your admin to add them.',
+          message: "AI Interview isn't ready for this level yet. Please ask your admin to add its questions, then try again.",
         });
         await withTimeout(donePromise, 1_000, 'done');
         return;
@@ -901,7 +901,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       logInfo('Interview plan ready', { attemptId: state.attemptId, checkpoints: plan.checkpoints.length });
     } catch (error) {
       logError('Could not build the interview question plan.', error);
-      await finish('error', { message: "The AI interviewer couldn't load its questions for this attempt." });
+      await finish('error', { message: "AI Interview couldn't start right now. Please try again in a moment." });
       await withTimeout(donePromise, 1_000, 'done');
       return;
     }
@@ -951,7 +951,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       const missing = missingProviderEnv();
       logError(`Missing AI provider credentials on the agent worker: ${missing.join(', ')}`);
       await finish('error', {
-        message: 'AI Interview is not configured on the agent worker yet. Ask your admin to check DEEPGRAM_API_KEY and OPENROUTER_API_KEY.',
+        message: "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again.",
       });
       return;
     }
