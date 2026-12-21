@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CheckpointTracker } from '../agent/src/checkpoints';
+import { CheckpointTracker } from '../lib/interview-checkpoints';
 import { buildInterviewPlan } from '../lib/interview-questions';
 import { buildInterviewSystemPrompt } from '../lib/interview-prompt';
 import { interviewWrapupReason, type InterviewPlanCheckpoint } from '../lib/interview';

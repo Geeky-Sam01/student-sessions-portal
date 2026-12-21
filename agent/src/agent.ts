@@ -68,7 +68,7 @@ import {
   readProviderConfig,
   type ProviderConfig,
 } from './config';
-import { CheckpointTracker } from './checkpoints';
+import { CheckpointTracker } from '../../lib/interview-checkpoints';
 
 type SileroVad = Awaited<ReturnType<typeof VAD.load>>;
 

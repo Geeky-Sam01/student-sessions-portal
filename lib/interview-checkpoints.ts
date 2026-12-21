@@ -1,4 +1,4 @@
-import type { InterviewCheckpointProgress, InterviewPlanCheckpoint } from '../../lib/interview';
+import type { InterviewCheckpointProgress, InterviewPlanCheckpoint } from './interview';
 
 type Status = 'asked' | 'covered' | 'skipped';
 type Persist = (id: number, status: Status) => Promise<void>;
