@@ -32,6 +32,7 @@ import {
   INTERVIEW_CUE_PREFIX,
   INTERVIEW_END_REASONS,
   INTERVIEW_STATUS_TOPIC,
+  INTERVIEW_WORKER_CLAIM_TIMEOUT_MS,
   encodeInterviewMessage,
   estimateInterviewCostUsd,
   getInterviewTiming,
@@ -314,6 +315,19 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     } catch {
       // Ignore shutdown errors.
     }
+    return;
+  }
+
+  const claimAt = Date.now();
+  const claimed = await sql`
+    update interview_attempts set worker_claimed_at=coalesce(worker_claimed_at, ${claimAt})
+    where id=${meta.attemptId} and ended_at is null
+      and (worker_claimed_at is not null or started_at > ${claimAt - INTERVIEW_WORKER_CLAIM_TIMEOUT_MS})
+    returning id
+  `;
+  if (!claimed.length) {
+    logWarn('Interview attempt was closed or expired before the worker could claim it.');
+    try { ctx.shutdown('attempt_unavailable'); } catch { /* Ignore shutdown errors. */ }
     return;
   }
 

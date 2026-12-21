@@ -9,6 +9,34 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 - AI Interview worker readiness and orphan cleanup
+
+### Added
+- Registered AI Interview workers publish a database heartbeat; the token route returns a temporary unavailable response before inserting an attempt if the worker heartbeat is missing or older than 45 seconds.
+- Interview attempts record when a worker claims them. Unclaimed attempts are closed as non-counting errors after 60 seconds and replaced on the student's next start request; active worker-claimed attempts retain the existing maximum-duration cleanup.
+- Both SQLite and Postgres seed paths create/migrate the worker status table and claim timestamp. A dedicated `npm run migrate:interview-readiness` command applies only this schema change without touching user accounts or resetting the admin password. CI covers stale heartbeats and unclaimed attempt cleanup.
+
+### Verified
+- `npm run typecheck` and `npm run agent:typecheck` pass.
+- Production and existing local databases need `npm run migrate:interview-readiness` before the new route/worker code is deployed or run.
+
+## 2026-12-21 - CI speed and stability audit
+
+### Added
+- `concurrency` group with `cancel-in-progress` and `timeout-minutes: 10` on the `verify` job, so superseded PR pushes and hung HTTP checks cannot hold a runner for minutes.
+- Restore/save of `.next/cache` keyed on source and lockfile hashes, and `cache-dependency-path` now includes `agent/package-lock.json` so the agent install can reuse the npm cache.
+- Explicit readiness assertion after the server poll, with a clear failure instead of a cryptic smoke error if the server never starts.
+
+### Changed
+- App and agent dependency installs now run in parallel, as do the two typechecks. Both steps capture each child's exit code and wait for both before failing.
+- The smoke and security checks now run against the already-built production server (`npm start`) instead of `next dev`, removing per-route on-demand compilation from the timed path; the readiness poll is 30s instead of 60s.
+- Job-level `NEXT_TELEMETRY_DISABLED=1`; installs use `--no-audit --no-fund`. Both `push` and `pull_request` triggers are unchanged (a docs-only `paths-ignore` would suppress a required status check).
+
+### Verified
+- Audited 25 recent `ci.yml` runs: job body averages 85s (53-107s), with the agent install (~20s) and agent typecheck (~3s) added on 2026-12-21. Wall-clock overruns above two minutes came from runner queue (117-276s), reruns of a flaky check, and one ~19-minute hung run — not the job body.
+- Workflow YAML parses cleanly and every shell `run` block passes `bash -n`; the parallel `wait` pattern was exercised locally (both children awaited, nonzero status propagated under `set -e`).
+- Expected warm job body after this change: ~55-65s. Actual CI timings to be confirmed on the next PR run.
+
 ## 2026-12-21 - SQL performance review: on-demand admin details and user_id index
 
 ### Added

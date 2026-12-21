@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "seed": "node --env-file=.env.local scripts/seed.mjs",
+    "migrate:interview-readiness": "node --env-file=.env.local scripts/migrate-interview-readiness.mjs",
     "smoke": "node --env-file=.env.local scripts/smoke.mjs",
     "security-check": "node --env-file=.env.local scripts/security-check.mjs",
     "agent:dev": "npm --prefix agent run dev",

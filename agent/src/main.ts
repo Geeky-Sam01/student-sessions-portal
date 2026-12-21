@@ -4,8 +4,9 @@
 import './bootstrap';
 
 import { fileURLToPath } from 'node:url';
-import { cli, ServerOptions } from '@livekit/agents';
+import { AgentServer, cli, initializeLogger, ServerOptions } from '@livekit/agents';
 import { INTERVIEW_AGENT_NAME } from '../../lib/interview';
+import { touchInterviewWorker } from '../../lib/interview-worker';
 import { missingLivekitEnv, missingProviderEnv, readLivekitEnv } from './config';
 
 const argv = process.argv.slice(2);
@@ -29,12 +30,57 @@ if (livekit && !wantsHelp) {
   }
 }
 
-cli.runApp(
-  new ServerOptions({
+if (livekit && !wantsHelp) {
+  const production = argv[0] === 'start';
+  const port = Number(process.env.INTERVIEW_WORKER_HEALTH_PORT || 8081);
+  initializeLogger({ pretty: !production, level: production ? 'info' : 'debug' });
+  const server = new AgentServer(new ServerOptions({
     agent: agentFile,
     agentName: INTERVIEW_AGENT_NAME,
     wsURL: livekit?.url ?? '',
     apiKey: livekit?.apiKey,
     apiSecret: livekit?.apiSecret,
-  }),
-);
+    production,
+    host: '127.0.0.1',
+    port,
+  }));
+  let heartbeat: NodeJS.Timeout | undefined;
+  let shuttingDown = false;
+  const writeHeartbeat = async () => {
+    if (shuttingDown || missingProviderEnv().length) return;
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) });
+      if (response.ok && !shuttingDown) await touchInterviewWorker();
+    } catch (error) {
+      console.warn('[interview-agent] Could not refresh worker readiness:', error instanceof Error ? error.name : 'UnknownError');
+    }
+  };
+  server.event.once('worker_registered', () => {
+    if (shuttingDown) return;
+    void writeHeartbeat();
+    heartbeat = setInterval(() => { void writeHeartbeat(); }, 10_000);
+  });
+  const shutdown = async (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    if (heartbeat) clearInterval(heartbeat);
+    console.log(`[interview-agent] ${signal} received; draining worker.`);
+    try { await server.drain(); } catch (error) { console.error('[interview-agent] Worker drain failed:', error); }
+    try { await server.close(); } finally { process.exit(0); }
+  };
+  process.once('SIGINT', () => { void shutdown('SIGINT'); });
+  process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+  void server.run().catch((error) => {
+    if (heartbeat) clearInterval(heartbeat);
+    console.error('[interview-agent] Worker failed to start:', error);
+    process.exitCode = 1;
+  });
+} else {
+  cli.runApp(new ServerOptions({
+    agent: agentFile,
+    agentName: INTERVIEW_AGENT_NAME,
+    wsURL: livekit?.url ?? '',
+    apiKey: livekit?.apiKey,
+    apiSecret: livekit?.apiSecret,
+  }));
+}
