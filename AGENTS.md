@@ -34,11 +34,11 @@ npm run migrate:interview-readiness # additive migration, no account updates
 ## AI Interview
 
 - `lib/interview.ts` is shared by the browser and worker. Keep it dependency-free.
-- The token endpoint checks student access, configured questions, and the worker heartbeat before creating an attempt.
+- The token endpoint checks student access and configured questions before creating an attempt. It also checks the worker heartbeat unless `INTERVIEW_WORKER_MODE=livekit-cloud`, where dispatch wakes an idle agent.
 - A worker writes its heartbeat after registering with LiveKit. The app treats heartbeats older than 45 seconds as unavailable.
 - The worker marks attempts when claimed. Unclaimed attempts expire after 60 seconds on the next token request and end as `error`, which is exempt from the weekly cap.
 - Keep the worker name `ai-interviewer` consistent in `lib/interview.ts`, `agent/src/main.ts`, and the token route.
-- Run the app and worker against the same database. Production voice interviews require a long-lived worker using the production Neon and LiveKit settings.
+- Run the app and worker against the same database. Production voice interviews require a LiveKit Cloud deployment or a long-lived worker using the production Neon and LiveKit settings.
 - `npm run migrate:interview-readiness` reads `DATABASE_URL` and only adds the worker claim column and heartbeat table.
 
 ## Useful locations

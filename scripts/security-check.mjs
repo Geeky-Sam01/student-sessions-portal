@@ -637,10 +637,18 @@ try {
 
           clearInterviewAttempts(interviewUserId);
           const offline = await postInterviewToken(cookie, { level: 'early_career' }, false);
-          check(
-            'stale worker heartbeat blocks token minting without creating an attempt',
-            offline.response.status === 503 && offline.json?.code === 'worker_unavailable' && interviewAttempts(interviewUserId).length === 0,
-          );
+          if (process.env.INTERVIEW_WORKER_MODE === 'livekit-cloud') {
+            check(
+              'cloud mode mints a token without a worker heartbeat',
+              offline.response.status === 200 && typeof offline.json?.token === 'string' && interviewAttempts(interviewUserId).length === 1,
+            );
+            clearInterviewAttempts(interviewUserId);
+          } else {
+            check(
+              'stale worker heartbeat blocks token minting without creating an attempt',
+              offline.response.status === 503 && offline.json?.code === 'worker_unavailable' && interviewAttempts(interviewUserId).length === 0,
+            );
+          }
           const invalidLevel = await postInterviewToken(cookie, { level: 'bogus' });
           check(
             'invalid interview level is rejected with invalid_level',

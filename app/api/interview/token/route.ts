@@ -86,7 +86,7 @@ export async function POST(request: Request) {
   if (hasActiveAttempt) {
     return jsonError(409, 'in_progress', 'You already have an interview in progress. Finish it before starting another.');
   }
-  if (!(await interviewWorkerIsReady())) {
+  if (process.env.INTERVIEW_WORKER_MODE !== 'livekit-cloud' && !(await interviewWorkerIsReady())) {
     return jsonError(503, 'worker_unavailable', "AI Interview is temporarily unavailable. Please try again in a minute.");
   }
 

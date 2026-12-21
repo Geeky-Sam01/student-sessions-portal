@@ -849,7 +849,10 @@ export function InterviewClient({
 
     activeRoom.on(roomEvents.ParticipantConnected, (participant) => {
       if (finishedRef.current || intentionalRef.current || !mountedRef.current) return;
-      if (participant.identity !== activeRoom.localParticipant?.identity) setInterviewerJoined(true);
+      if (participant.identity !== activeRoom.localParticipant?.identity) {
+        clearTimer('agentLeft');
+        setInterviewerJoined(true);
+      }
     });
 
     activeRoom.on(roomEvents.ParticipantDisconnected, (participant) => {
@@ -902,6 +905,15 @@ export function InterviewClient({
     phaseRef.current = 'active';
     if (!statusFromAgentRef.current) {
       setStatusMessage('Connected. Waiting for your interviewer to begin…');
+    }
+    if (activeRoom.remoteParticipants.size === 0) {
+      clearTimer('agentLeft');
+      timersRef.current.agentLeft = window.setTimeout(() => {
+        delete timersRef.current.agentLeft;
+        if (finishedRef.current || endingRef.current || !mountedRef.current) return;
+        if (activeRoom.remoteParticipants.size > 0) return;
+        finalize({ reason: 'error', message: 'Your interviewer could not join. Please try again shortly.' });
+      }, 55_000);
     }
 
     // --- Microphone ----------------------------------------------------------------------

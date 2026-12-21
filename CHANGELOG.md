@@ -1,5 +1,10 @@
 # Changelog
 
+## LiveKit Cloud cold starts
+
+- Allow an explicitly configured LiveKit Cloud agent to wake on room dispatch, and time out if the interviewer never joins.
+- Add a worker Dockerfile and deployment instructions while preserving heartbeat checks for self-hosted workers.
+
 ## 2026-12-21 — Interview checkpoint fixes
 
 - Record incomplete timed interviews separately from completed interviews, and save checkpoint progress before advancing.
