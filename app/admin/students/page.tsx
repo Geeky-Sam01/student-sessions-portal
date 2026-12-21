@@ -67,6 +67,8 @@ function endReasonLabel(reason: string): string {
   switch (reason) {
     case 'completed':
       return 'Completed';
+    case 'incomplete':
+      return 'Time ended before required questions were covered';
     case 'student_left':
       return 'Ended by student';
     case 'silence_timeout':

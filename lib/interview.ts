@@ -154,6 +154,7 @@ export function parseInterviewPlan(raw: unknown): InterviewPlan | null {
 
 export type InterviewEndReason =
   | 'completed'
+  | 'incomplete'
   | 'student_left'
   | 'silence_timeout'
   | 'hard_cap'
@@ -161,11 +162,17 @@ export type InterviewEndReason =
 
 export const INTERVIEW_END_REASONS: InterviewEndReason[] = [
   'completed',
+  'incomplete',
   'student_left',
   'silence_timeout',
   'hard_cap',
   'error',
 ];
+
+/** Timed wrap-up is complete only when all selected required checkpoints are saved. */
+export function interviewWrapupReason(requiredRemaining: number, checkpointWritePending = false): InterviewEndReason {
+  return requiredRemaining > 0 || checkpointWritePending ? 'incomplete' : 'completed';
+}
 
 /**
  * Network/infrastructure failures (`error`) do not consume a weekly attempt.
@@ -188,7 +195,15 @@ export type InterviewStatusMessage = {
   state: InterviewStatusState;
   message: string;
   reason?: InterviewEndReason | string;
+  checkpointProgress?: InterviewCheckpointProgress;
   at?: number;
+};
+
+export type InterviewCheckpointProgress = {
+  total: number;
+  completed: number;
+  current: number | null;
+  checkpoints: Array<'upcoming' | 'current' | 'covered' | 'skipped'>;
 };
 
 export type InterviewControlMessage = {

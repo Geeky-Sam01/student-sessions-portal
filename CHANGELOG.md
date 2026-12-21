@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 — Interview checkpoint fixes
+
+- Record incomplete timed interviews separately from completed interviews, and save checkpoint progress before advancing.
+- Preserve configured question order, reuse exhausted question banks, allow optional checkpoints to be skipped, and align steering cues with checkpoint positions.
+- Track fresh candidate turns for checkpoint decisions and add regression checks to CI.
+- Show live question completion and remaining-question progress to students during interviews.
+
 ## 2026-12-21 — AI Interview reliability and screen refinements
 
 - Redesigned the AI Interview setup card and kept the live call timer stopped until Maya's first transcript. The wrap-up indicator follows the worker's configured trigger.

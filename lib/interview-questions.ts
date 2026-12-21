@@ -85,9 +85,9 @@ export async function hasConfiguredQuestions(level: unknown): Promise<boolean> {
 }
 
 /**
- * Select the questions for one attempt. The first question by sort order is always
- * the opener; remaining slots prefer required rows. Prior attempts' questions are
- * excluded so a second attempt covers new ground.
+ * Select the questions for one attempt. The first selected question by sort order is
+ * the opener. Prefer questions not yet used by this student, preserving admin
+ * order. Once all active questions have been used, allow them to be reused.
  */
 export async function buildInterviewPlan(
   level: unknown,
@@ -100,18 +100,13 @@ export async function buildInterviewPlan(
     from interview_questions where level=${key} and active=1 order by sort_order,id
   `;
   const excluded = new Set(excludeIds.filter((id) => Number.isInteger(id) && id > 0));
-  const available = rows.map(fromRow).filter((row) => row.id > 0 && row.question && !excluded.has(row.id));
+  const active = rows.map(fromRow).filter((row) => row.id > 0 && row.question);
+  const unused = active.filter((row) => !excluded.has(row.id));
+  const available = unused.length ? unused : active;
   if (!available.length) return null;
 
   const budget = Math.max(2, Math.min(12, Math.floor(Number(maxSeconds) / 110) || 2));
-  const opener = available[0];
-  const rest = available.slice(1);
-  const ordered = [...rest.filter((row) => row.required), ...rest.filter((row) => !row.required)];
-  const selected = [opener];
-  for (const row of ordered) {
-    if (selected.length >= budget) break;
-    selected.push(row);
-  }
+  const selected = available.slice(0, budget);
   const checkpoints: InterviewPlanCheckpoint[] = selected.map((row) => ({
     id: row.id,
     phase: normalizeInterviewQuestionPhase(row.phase),
@@ -128,7 +123,7 @@ export async function priorQuestionIds(studentId: number, currentAttemptId: numb
     select c.question_id
     from interview_attempt_checkpoints c
     join interview_attempts a on a.id=c.attempt_id
-    where a.student_id=${studentId} and a.id<>${currentAttemptId}
+    where a.student_id=${studentId} and a.id<>${currentAttemptId} and c.status<>'skipped'
     order by a.started_at desc
   `;
   const seen = new Set<number>();
@@ -140,7 +135,7 @@ export async function priorQuestionIds(studentId: number, currentAttemptId: numb
       ids.push(id);
     }
   }
-  return ids.slice(0, 40);
+  return ids;
 }
 
 export async function saveInterviewPlan(attemptId: number, plan: InterviewPlan): Promise<void> {
@@ -152,8 +147,7 @@ export async function loadInterviewPlan(attemptId: number): Promise<InterviewPla
   return parseInterviewPlan(rows[0]?.plan_json);
 }
 
-export async function markCheckpoint(attemptId: number, questionId: number, covered: boolean): Promise<void> {
-  const status = covered ? 'covered' : 'asked';
+export async function markCheckpoint(attemptId: number, questionId: number, status: 'covered' | 'asked' | 'skipped'): Promise<void> {
   const updatedAt = Date.now();
   await sql`
     insert into interview_attempt_checkpoints(attempt_id,question_id,status,updated_at)

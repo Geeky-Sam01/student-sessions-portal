@@ -35,6 +35,7 @@ For local AI Interview calls, set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API
 | `npm run agent:dev` | Start the local LiveKit worker. |
 | `npm run typecheck` | Check the Next.js app types. |
 | `npm run agent:typecheck` | Check the worker types. |
+| `npm run interview:test` | Run checkpoint and question-planning regression tests (requires agent dependencies). |
 | `npm run build` | Build the production app. |
 | `npm run smoke` | Run read-only HTTP checks against a running server. |
 | `npm run security-check` | CI integration checks. Requires disposable SQLite fixtures. |
@@ -68,6 +69,8 @@ npm run smoke
 ```
 
 CI runs the security integration check. A live voice call requires real LiveKit, Deepgram, and OpenRouter credentials plus both the app and worker running. CI does not contact these providers.
+
+Interview plans prefer questions the student has not previously encountered, then reuse active questions once that bank is exhausted. Selected questions follow the admin's sort order; optional checkpoints can be skipped. Timed wrap-up is recorded as incomplete when a selected required checkpoint remains uncovered.
 
 ## Deployment
 

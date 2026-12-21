@@ -115,7 +115,7 @@ function QuestionForm({ question }: { question?: InterviewQuestionRow }) {
       <label className="field-label">
         <span>Required</span>
         <input type="checkbox" name="required" defaultChecked={question ? question.required : true} />
-        <span className="field-help">A required checkpoint must be covered before a natural completion.</span>
+        <span className="field-help">If selected for an interview, a required checkpoint must be covered before completion. Optional questions can be skipped.</span>
       </label>
       <label className="field-label">
         <span>Active</span>
@@ -146,8 +146,8 @@ export default async function ManageInterviewQuestionsPage({
         <div>
           <h1 className="page-title">Interview questions</h1>
           <p className="page-subtitle">
-            Set the questions Maya asks at each level. The first question by sort order opens the interview;
-            each question is a checkpoint the interviewer must cover before it can finish naturally.
+            Set the questions Maya asks at each level. The first selected question by sort order opens the interview;
+            each selected required question must be covered for the interview to finish as complete. Previously used questions are reused after the available questions have all been used.
           </p>
         </div>
       </header>
