@@ -20,7 +20,7 @@ const decryptToken = (value: string) => {
 
 export async function createPasswordInvite(userId: number): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await sql`update password_setup_tokens set revoked_at=${Date.now()} where user_id=${userId} and used_at is null and revoked_at is null`;
+  await sql`update password_setup_tokens set revoked_at=${Date.now()}, token_ciphertext=null where user_id=${userId} and used_at is null and revoked_at is null`;
   await sql`insert into password_setup_tokens(token_hash,user_id,expires_at,used_at,revoked_at,token_ciphertext) values (${tokenHash(token)},${userId},${Date.now() + 24 * 60 * 60 * 1000},null,null,${encryptToken(token)})`;
   return token;
 }
@@ -61,5 +61,5 @@ export async function completePasswordInvite(token: string, passwordHash: string
 }
 
 export async function revokePasswordInvites(userId: number): Promise<void> {
-  await sql`update password_setup_tokens set revoked_at=${Date.now()} where user_id=${userId} and used_at is null and revoked_at is null`;
+  await sql`update password_setup_tokens set revoked_at=${Date.now()}, token_ciphertext=null where user_id=${userId} and used_at is null and revoked_at is null`;
 }

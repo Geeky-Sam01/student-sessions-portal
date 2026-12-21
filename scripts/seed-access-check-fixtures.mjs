@@ -1,6 +1,8 @@
 // Test-only student/session fixture. Run only against the disposable CI SQLite DB.
 import bcrypt from 'bcryptjs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { INVITE_CHECK_TOKENS, INVITE_CHECK_USERNAME } from './invite-check-data.mjs';
 
 const url = process.env.DATABASE_URL?.trim();
 if (process.env.CI !== 'true') throw new Error('Access-check fixtures may only run in CI.');
@@ -46,5 +48,24 @@ db.prepare(`delete from session_access where user_id=? and session_id in (?,?,?,
 db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(assigned.id, user.id);
 db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(future.id, user.id);
 db.prepare(`insert into session_access(session_id,user_id) values (?,?) on conflict do nothing`).run(advance.id, user.id);
+
+// Invite-flow fixture student with valid, expired, already-used and admin-reset tokens.
+const tokenHash = (token) => createHash('sha256').update(token).digest('hex');
+const invitePlaceholderHash = await bcrypt.hash('ci-invite-placeholder', 4);
+db.prepare(`
+  insert into users(username,name,password_hash,role,onboarded_at,access_until) values (?,?,?,'student',null,null)
+  on conflict(username) do update set name=excluded.name,password_hash=excluded.password_hash,role='student',
+    onboarded_at=null,access_until=null
+`).run(INVITE_CHECK_USERNAME, 'Invite Check Student', invitePlaceholderHash);
+const inviteUser = db.prepare(`select id from users where username=?`).get(INVITE_CHECK_USERNAME);
+db.prepare(`delete from password_setup_tokens where user_id=?`).run(inviteUser.id);
+const now = Date.now();
+const insertInvite = db.prepare(`
+  insert into password_setup_tokens(token_hash,user_id,expires_at,used_at,revoked_at,token_ciphertext) values (?,?,?,?,?,?)
+`);
+insertInvite.run(tokenHash(INVITE_CHECK_TOKENS.valid), inviteUser.id, now + 60 * 60 * 1000, null, null, null);
+insertInvite.run(tokenHash(INVITE_CHECK_TOKENS.expired), inviteUser.id, now - 60 * 60 * 1000, null, null, null);
+insertInvite.run(tokenHash(INVITE_CHECK_TOKENS.used), inviteUser.id, now + 60 * 60 * 1000, now - 60 * 1000, null, null);
+insertInvite.run(tokenHash(INVITE_CHECK_TOKENS.reset), inviteUser.id, now + 60 * 60 * 1000, null, null, 'ci-ciphertext-placeholder');
 db.close();
 console.log('Seeded the isolated student access-check fixture.');

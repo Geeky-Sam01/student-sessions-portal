@@ -1,5 +1,7 @@
 // CI-only auth throttling and student access/progress checks against a disposable SQLite DB.
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { INVITE_CHECK_PASSWORD, INVITE_CHECK_TOKENS, INVITE_CHECK_USERNAME } from './invite-check-data.mjs';
 
 const base = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, '');
 const origin = new URL(base).origin;
@@ -120,6 +122,53 @@ function hasCompletion(userId, sessionId) {
     db.close();
   }
 }
+const tokenHash = (token) => createHash('sha256').update(token).digest('hex');
+function inviteFixtureUserId() {
+  const db = openDb();
+  try {
+    const row = db.prepare(`select id from users where username=?`).get(INVITE_CHECK_USERNAME);
+    if (!row) throw new Error('Missing invite-check fixture user.');
+    return Number(row.id);
+  } finally {
+    db.close();
+  }
+}
+function inviteTokenRow(token) {
+  const db = openDb();
+  try {
+    return db.prepare(`select revoked_at,used_at,token_ciphertext from password_setup_tokens where token_hash=?`).get(tokenHash(token));
+  } finally {
+    db.close();
+  }
+}
+function insertReplacementInvite(userId) {
+  const db = openDb();
+  try {
+    db.prepare(`
+      insert into password_setup_tokens(token_hash,user_id,expires_at,used_at,revoked_at,token_ciphertext) values (?,?,?,null,null,null)
+    `).run(tokenHash(INVITE_CHECK_TOKENS.replacement), userId, Date.now() + 60 * 60 * 1000);
+  } finally {
+    db.close();
+  }
+}
+async function currentInviteAction() {
+  const page = await fetch(`${base}/invite`);
+  const id = actionId(await page.text());
+  if (!id) throw new Error('Could not find the invite server action.');
+  return id;
+}
+async function postInvite(action, token, password, ip) {
+  const form = new FormData();
+  form.append(action, '');
+  form.append('token', token);
+  form.append('password', password);
+  return fetch(`${base}/invite`, {
+    method: 'POST',
+    body: form,
+    redirect: 'manual',
+    headers: { origin, ...(ip ? { 'x-forwarded-for': ip } : {}) },
+  });
+}
 
 try {
   const ids = fixtureIds();
@@ -225,6 +274,68 @@ try {
 
   const lockedPage = await fetch(`${base}/login?e=1&locked=1`);
   check('cooldown message tells users when to retry', (await lockedPage.text()).includes('Wait 15 minutes'));
+
+  // Invite setup: dead tokens, throttling, one-time use, and admin-reset revocation.
+  const inviteAction = await currentInviteAction();
+  const inviteUserId = inviteFixtureUserId();
+  const expiredLocation = '/invite?error=expired';
+  const invitedLocation = '/login?invited=1';
+
+  let inviteResponse = await postInvite(inviteAction, 'invalid-token-value', INVITE_CHECK_PASSWORD, '198.51.100.40');
+  check('invalid invite token is rejected', inviteResponse.status === 303 && inviteResponse.headers.get('location') === expiredLocation);
+
+  inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.expired, INVITE_CHECK_PASSWORD, '198.51.100.41');
+  check('expired invite token is rejected', inviteResponse.status === 303 && inviteResponse.headers.get('location') === expiredLocation);
+
+  inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.used, INVITE_CHECK_PASSWORD, '198.51.100.42');
+  check('already-used invite token is rejected', inviteResponse.status === 303 && inviteResponse.headers.get('location') === expiredLocation);
+
+  const throttleIp = '198.51.100.43';
+  const shortLocation = `/invite?token=${encodeURIComponent(INVITE_CHECK_TOKENS.valid)}&error=short`;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.valid, 'short', throttleIp);
+    if (attempt < 6) check(`invite attempt ${attempt} rejects a short password`, inviteResponse.status === 303 && inviteResponse.headers.get('location') === shortLocation);
+  }
+  check('sixth invite attempt is throttled', inviteResponse.status === 303 && inviteResponse.headers.get('location') === '/invite?error=locked');
+  const lockedInvitePage = await fetch(`${base}/invite?error=locked`);
+  check('invite cooldown message tells users when to retry', (await lockedInvitePage.text()).includes('Wait 15 minutes'));
+
+  inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.valid, INVITE_CHECK_PASSWORD, '198.51.100.44');
+  check('valid invite sets the student password', inviteResponse.status === 303 && inviteResponse.headers.get('location') === invitedLocation);
+
+  const invitedLogin = await postLogin(await currentLoginAction(), INVITE_CHECK_USERNAME, INVITE_CHECK_PASSWORD, '198.51.100.45');
+  check('invited student can sign in with the new password', invitedLogin.status === 303 && invitedLogin.headers.get('location') === '/sessions');
+
+  inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.valid, 'invite-password-replay', '198.51.100.46');
+  check('completed invite token cannot be replayed', inviteResponse.status === 303 && inviteResponse.headers.get('location') === expiredLocation);
+
+  const adminUsername = process.env.ADMIN_USERNAME;
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminUsername && adminPassword) {
+    const resetLogin = await postLogin(await currentLoginAction(), adminUsername, adminPassword);
+    const resetCookie = sessionCookie(resetLogin);
+    check('admin login succeeds for invite reset checks', resetLogin.status === 303 && Boolean(resetCookie));
+    if (resetCookie) {
+      const studentsPage = await fetch(`${base}/admin/students`, { headers: { cookie: resetCookie } });
+      const studentsHtml = await studentsPage.text();
+      const passwordForm = forms(studentsHtml).find((form) => form.includes('name="p"') && hiddenValue(form, 'id') === String(inviteUserId));
+      check('admin students page exposes the invite fixture password form', studentsPage.status === 200 && Boolean(passwordForm));
+      if (passwordForm) {
+        const reset = await postAction(passwordForm, '/admin/students', resetCookie, { p: 'invite-reset-password' });
+        check('admin password reset succeeds', reset.status === 303 && (reset.headers.get('location') ?? '').startsWith('/admin/students?ok='));
+        const resetRow = inviteTokenRow(INVITE_CHECK_TOKENS.reset);
+        check('admin password reset revokes the pending invite', Boolean(resetRow?.revoked_at) && resetRow?.used_at == null);
+        check('revoked invite clears the stored token ciphertext', resetRow?.token_ciphertext == null);
+
+        inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.reset, 'invite-password-after-reset', '198.51.100.47');
+        check('pending invite cannot set a password after an admin reset', inviteResponse.status === 303 && inviteResponse.headers.get('location') === expiredLocation);
+
+        insertReplacementInvite(inviteUserId);
+        inviteResponse = await postInvite(inviteAction, INVITE_CHECK_TOKENS.replacement, 'invite-replacement-password', '198.51.100.48');
+        check('fresh replacement invite still sets the password', inviteResponse.status === 303 && inviteResponse.headers.get('location') === invitedLocation);
+      }
+    }
+  }
 } catch (error) {
   failures++;
   console.error(`FAIL  security check — ${error.message}`);

@@ -11,6 +11,7 @@ import { fmtDate } from '@/lib/validate';
 import { revokeStudentInvite } from './actions';
 import { ReplacementInviteForm } from './replacement-invite-form';
 import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack, trackLabel } from '@/lib/tracks';
+import { revokePasswordInvites } from '@/lib/password-invites';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ async function pw(f: FormData) {
   if (!exists.length) fail('/admin/students', 'That student no longer exists.');
 
   const hash = await bcrypt.hash(password, 10);
+  await revokePasswordInvites(id);
   await sql`update users set password_hash=${hash}, token_version=token_version+1 where id=${id} and role='student'`;
   revalidatePath('/admin/students');
   succeed('/admin/students', 'Password changed.');

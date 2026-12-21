@@ -9,7 +9,41 @@ Newest first. Dates are ISO (`YYYY-MM-DD`).
 
 Sections that touched both areas are filed under the one that dominated the change.
 
+## 2026-12-21 — Invite throttling, revocation cleanup and regression checks
+
+### Added
+- `lib/password-invite-rate-limit.ts` limits password-setup attempts per IP/token pair (six attempts) and per client IP (30 failures), with 15-minute cooldowns. It reuses `login_rate_limits` through purpose-separated HMAC scopes exposed from `lib/login-rate-limit.ts`, so no raw token or IP is stored.
+- `scripts/security-check.mjs` now covers invite setup: invalid, expired and already-used tokens; pre-bcrypt rejection; throttling and its cooldown message; one-time completion and login; replay rejection; admin-reset revocation; ciphertext clearing; and a fresh replacement invite.
+- `scripts/invite-check-data.mjs` and `scripts/seed-access-check-fixtures.mjs` seed the CI-only invite fixture user and tokens.
+- The invite page shows a dedicated cooldown message (`Wait 15 minutes`) when setup attempts are locked.
+
+### Changed
+- Password setup checks invite validity and throttling before calling `bcrypt.hash`; `completePasswordInvite` remains the conditional one-use authority.
+- `revokePasswordInvites` and `createPasswordInvite` now clear `token_ciphertext` when revoking pending invites, so revoked links leave no recoverable token at rest.
+- Updated `AGENTS.md`, `README.md` and `CHANGELOG.md` for Next.js 16.5.3, `proxy.ts`, invite throttling and the new CI coverage.
+
+### Verified
+- `npm run typecheck` and `npm run build` pass on Next.js 16.5.3.
+- `npm run smoke` passes 7/7 on a disposable SQLite database.
+- `npm run security-check` passes all checks, including 20 invite assertions.
+- Runtime `@vercel/blob` v3 check on a disposable SQLite database: `put`, private `get` through `/api/resources/[id]/file` (admin and active student), bodyless `HEAD`, 404 for a missing resource, unauthenticated requests redirected to `/login` by `proxy.ts`, and `del` cleanup.
+
+## 2026-12-20 — Patch framework and invite security
+
+### Fixed
+- Updated Next.js to 16.5.3 and Vercel Blob to 3.0.0, resolving the production dependency advisories.
+- Migrated the JWT gate from the deprecated `middleware.ts` convention to Next.js 16 `proxy.ts`.
+- Revoked outstanding password invites when an admin changes a student's password.
+- Checked invite tokens before bcrypt work and capped invite passwords at 128 characters.
+- Added an authenticated, bodyless HEAD handler for protected resource files.
+
+### Verified
+- `npm run typecheck` and `npm run build` passed.
+- `npm audit` reports zero vulnerabilities.
+- Next.js updated `tsconfig.json` for the 16.x compiler.
+
 ## 2026-12-20 — Advance launch controls and wait-list
+
 
 ### Added
 - Added a global Advance promo switch on `/admin/tracks`; the preview is active for all students by default.

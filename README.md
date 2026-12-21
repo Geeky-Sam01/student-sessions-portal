@@ -2,7 +2,7 @@
 
 A small server-rendered portal where an admin shares class sessions with individual students. Each session can include a presentation link and a material link, and students only see the sessions assigned to them.
 
-Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a compact data layer that runs on **SQLite locally** and **Neon Postgres in production** with no code changes.
+Built with **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS 4**, and a compact data layer that runs on **SQLite locally** and **Neon Postgres in production** with no code changes.
 
 ## Documentation map
 
@@ -40,7 +40,7 @@ Built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS 4**, and a 
 
 | Layer | Choice |
 | --- | --- |
-| Framework | Next.js 15.5 (App Router, Server Components, Server Actions) |
+| Framework | Next.js 16.5 (App Router, Server Components, Server Actions) |
 | UI | React 19 + Tailwind CSS 4 |
 | Auth | `jose` HS256 JWT in an HttpOnly cookie; `bcryptjs` for passwords |
 | Local DB | Built-in `node:sqlite` (`DatabaseSync`), file at `data/student-portal.db` |
@@ -159,16 +159,19 @@ app/
 lib/
   db.ts                   Dual-dialect `sql` tagged-template adapter
   auth.ts                 JWT cookie helpers (`login`, `me`, `need`)
-  login-rate-limit.ts     HMAC-keyed, database-backed login attempt throttling
+  login-rate-limit.ts     HMAC-keyed, database-backed login and invite attempt throttling
+  password-invite-rate-limit.ts  Invite setup cooldowns sharing the throttle table (HMAC keys only)
+  password-invites.ts     One-time password setup tokens (hashed, encrypted for recovery, revoked on reset)
   env.ts                  AUTH_SECRET presence/length validation
   validate.ts             Dates, URLs, unique-error detection, redirect messages
 
-middleware.ts             Edge JWT gate (signature check only, no DB)
+proxy.ts                  Edge JWT gate (signature check only, no DB)
 scripts/
   seed.mjs                Schema creation + admin upsert for both dialects
   smoke.mjs               Read-only HTTP smoke test
-  security-check.mjs      CI-only access-isolation + login-throttling checks
+  security-check.mjs      CI-only access-isolation, login-throttling + invite checks
   seed-access-check-fixtures.mjs  Disposable SQLite fixtures for the CI security check
+  invite-check-data.mjs   Shared CI-only invite fixture tokens
   audit-production-demo.mjs  Exact-match audit of documented demo rows
 next.config.ts            Keeps output tracing inside this project
 data/                     Local SQLite database (gitignored)
@@ -219,7 +222,7 @@ Stores Advance development progress and the global `promo_active` switch. At 100
 
 ### `login_rate_limits`
 
-Stores an HMAC-derived bucket key, attempt count, rolling-window start, cooldown expiry, and update time. It stores no raw username or IP address. SQLite and Postgres DDL are both maintained in `scripts/seed.mjs`.
+Stores an HMAC-derived bucket key, attempt count, rolling-window start, cooldown expiry, and update time. Login and invite setup share the table with purpose-separated key scopes, so cooldowns never collide. It stores no raw username, invite token, or IP address. SQLite and Postgres DDL are both maintained in `scripts/seed.mjs`.
 
 Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite and Postgres. If you add a column, update **both** branches and plan an upgrade path for existing databases.
 
@@ -232,7 +235,7 @@ Schema DDL lives in `scripts/seed.mjs` and is maintained separately for SQLite a
    - `sameSite: 'lax'`
    - `secure: true` in production
    - `path: '/'`
-4. `middleware.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
+4. `proxy.ts` verifies the JWT signature on every non-static route. It does **not** access the database (Edge runtime).
 5. Pages call `me()` or `need()`:
    - `me()` re-reads the user and token version from the database, so deleted users and role changes take effect immediately. A password change increments the token version and invalidates existing sessions on their next authenticated request.
    - `need()` redirects to `/login` when unauthenticated.
