@@ -5,7 +5,12 @@ import { authSecret } from './lib/env';
 export async function proxy(r: NextRequest) {
   const token = r.cookies.get('s')?.value;
 
-  if (r.nextUrl.pathname.startsWith('/login') || r.nextUrl.pathname.startsWith('/invite')) return NextResponse.next();
+  // Public/auth-handled paths: the token route verifies the session itself and returns 401 JSON.
+  if (
+    r.nextUrl.pathname.startsWith('/login') ||
+    r.nextUrl.pathname.startsWith('/invite') ||
+    r.nextUrl.pathname === '/api/interview/token'
+  ) return NextResponse.next();
 
   try {
     await jwtVerify(token || '', authSecret());

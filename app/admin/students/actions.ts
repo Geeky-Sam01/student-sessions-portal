@@ -8,6 +8,7 @@ import { activePasswordInvite, createPasswordInvite, revokePasswordInvites } fro
 import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
 import { fail, fmtDate, succeed } from '@/lib/validate';
 import { revalidatePath } from 'next/cache';
+import { InterviewGradeError, gradeInterviewTranscript } from '@/lib/interview-grader';
 
 export type InviteResult = { url?: string; error?: string };
 export async function currentStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
@@ -72,6 +73,57 @@ export async function extendStudentAccess(f: FormData) {
   revalidatePath('/sessions');
   revalidatePath('/resources');
   succeed('/admin/students', `Access extended through ${fmtDate(accessUntil)}.`);
+}
+
+export async function toggleAiInterview(f: FormData) {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
+  const student = (await sql`select id,ai_interview_enabled from users where id=${id} and role='student'`)[0];
+  if (!student) fail('/admin/students', 'That student no longer exists.');
+  const next = Number(student.ai_interview_enabled ?? 0) === 1 ? 0 : 1;
+  await sql`update users set ai_interview_enabled=${next} where id=${id} and role='student'`;
+  revalidatePath('/admin/students');
+  revalidatePath('/interview');
+  succeed('/admin/students', next === 1 ? 'AI Interview activated for this student.' : 'AI Interview deactivated for this student.');
+}
+
+export type GradeActionResult = { ok?: boolean; error?: string };
+
+export async function runInterviewGrade(_prev: GradeActionResult, f: FormData): Promise<GradeActionResult> {
+  await need(true);
+  const attemptId = Number(f.get('attemptId'));
+  if (!Number.isInteger(attemptId) || attemptId < 1) return { error: 'Invalid interview attempt.' };
+
+  const attempt = (await sql`
+    select id, level, ended_at from interview_attempts where id=${attemptId}
+  `)[0];
+  if (!attempt) return { error: 'That interview attempt no longer exists.' };
+  if (attempt.ended_at == null) return { error: 'Only finished attempts can be graded.' };
+
+  const messageRows = await sql`
+    select role, text from interview_messages where attempt_id=${attemptId} order by seq
+  `;
+  const messages = messageRows.map((row) => ({ role: String(row.role ?? ''), text: String(row.text ?? '') }));
+  if (!messages.some((message) => message.role === 'user' && message.text.trim())) {
+    return { error: 'This attempt has no student answers to grade.' };
+  }
+
+  try {
+    const grade = await gradeInterviewTranscript({ level: String(attempt.level ?? 'early_career'), messages });
+    const gradedAt = Date.now();
+    const stored = { ...grade, gradedAt };
+    await sql`
+      update interview_attempts set grade_json=${JSON.stringify(stored)}, graded_at=${gradedAt}
+      where id=${attemptId}
+    `;
+  } catch (error) {
+    if (error instanceof InterviewGradeError) return { error: error.message };
+    return { error: 'Could not grade this interview. Try again.' };
+  }
+
+  revalidatePath('/admin/students');
+  return { ok: true };
 }
 
 export async function createStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {

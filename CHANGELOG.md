@@ -26,12 +26,14 @@ This file holds the cross-cutting status, milestones, and local demo data.
 | Resources | ✅ Working | Shared links and uploaded images, ordered by the admin; students need active access. |
 | Validation | ✅ Working | Server-side checks + friendly `?err=` messages; duplicate handling. |
 | Build | ✅ Passing | `npm run build` (Next 16.5.3). |
-| Typecheck | ✅ Passing | `npm run typecheck`. |
+| Typecheck | ? Passing | `npm run typecheck` and `npm run agent:typecheck`. |
 | Smoke test | ✅ Passing | `npm run smoke`: 7/7 read-only checks. |
 | Neon/Postgres path | ⚠️ Deploy smoke pending | Production Neon is reachable; exact demo audit found no demo student/session. |
 | Vercel deployment | Live | GitHub-connected; production deploys automatically from `main`. |
-| Automated security integration checks | ✅ Passing | CI checks student isolation, completion gating, admin gates, resource links, login throttling, and invite setup flows on disposable SQLite. |
+| Automated security integration checks | ✅ Passing | CI checks student isolation, completion gating, admin gates, resource links, login throttling, invite setup, and AI Interview token/admin/JWT/cap/stale-attempt flows on disposable SQLite. |
 | Rate limiting / token revocation | ✅ Working | Login and invite setup cooldowns, one-time invite tokens, admin-reset invite revocation, and password-change JWT revocation are implemented. |
+| AI Interview (Phase 1) | ✅ Working (live call verified) | LiveKit voice worker in `agent/` (Deepgram STT/TTS + OpenRouter DeepSeek), live transcript + DB persistence, admin activation, 3/week rolling cap (error attempts exempt), 25:00 wrap-up / 30:00 hard cap, silence watchdog, reconnect grace, student `/interview` UI. P1 hardening added `end_interview`, name/injection sanitization, transcription consent notice, no-feedback promises, cue-row filtering, garble clarification, and `INTERVIEW_MAX_OUTPUT_TOKENS`. A headless local call was verified on 2026-12-21; a post-hardening live call and browser microphone/playback walkthrough are still recommended. |
+| AI Interview questions & checkpoints | ✅ Code complete (live call pending) | Interviews are driven by admin-authored questions on `/admin/interview-questions` (no generic bank). Per-attempt plan snapshots, checkpoint progress, steering cues, and `end_interview` gating are implemented; a level with no active questions returns `503 not_configured`. Coverage now requires a substantive candidate answer, and the goodbye is interruption-protected after a live RCA. Admin questions have been added locally; a re-test with the fixed worker is pending. |
 
 ### Milestones
 
@@ -56,6 +58,12 @@ This file holds the cross-cutting status, milestones, and local demo data.
 - [ ] Neon smoke after deployment of these changes
 - [x] Vercel production auto-deployment from GitHub `main`
 - [x] Invite hardening: throttled setup, pre-bcrypt token checks, revoked-invite ciphertext clearing, admin-reset revocation, CI invite checks
+- [x] AI Interview Phase 1 code: schema, token API, admin activation, student UI, LiveKit worker (`agent/`), CI security checks
+- [x] AI Interview live voice verification with real LiveKit + rotated Deepgram + OpenRouter keys (headless local live call verified 2026-12-21; browser mic/playback walkthrough still recommended)
+- [x] AI Interview P1 voice-agent hardening: `end_interview`, prompt/name sanitization, consent notice, no feedback promise, cue filtering, garble rule, output cap
+- [x] Admin-authored interview questions, per-attempt plan/checkpoints, steering cues, and no-questions `503` gate
+- [ ] AI Interview browser microphone/playback walkthrough on `/interview` (plus live silence-nudge check and post-hardening early-stop/injection probe, now with admin-authored questions)
+- [ ] AI Interview later phases: automatic grading + student results (admin-triggered grader/Regrade already exist), steering/coaching (Phase 3), worker hosting
 - [ ] Broader CRUD mutation test suite
 
 ### Current local demo data (not committed)

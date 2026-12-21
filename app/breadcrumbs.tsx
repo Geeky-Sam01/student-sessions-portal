@@ -18,10 +18,14 @@ export function Breadcrumbs({ role }: { role: Role }) {
         ? [{ label: 'Students' }]
         : pathname === '/admin/materials'
           ? [{ label: 'Manage materials' }]
+        : pathname === '/admin/interview-questions'
+          ? [{ label: 'Interview questions' }]
         : pathname === '/sessions'
           ? [{ label: role === 'admin' ? 'Sessions' : 'Tracks' }]
           : pathname === '/resources'
             ? [{ label: 'Resources' }]
+            : pathname === '/interview'
+              ? [{ label: 'AI Interview' }]
             : pathname === '/progress'
               ? [{ label: 'Progress' }]
             : pathname.startsWith('/resources/')

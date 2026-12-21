@@ -1,0 +1,170 @@
+// Server/worker-only database helpers for admin-authored interview questions.
+// The worker imports this from ../.. and the Next.js app via @/lib; both use lib/db.
+
+import { sql } from './db';
+import {
+  INTERVIEW_CUE_PREFIX,
+  normalizeInterviewLevel,
+  normalizeInterviewQuestionPhase,
+  parseInterviewPlan,
+  type InterviewLevel,
+  type InterviewPlan,
+  type InterviewPlanCheckpoint,
+} from './interview';
+
+export type InterviewQuestionRow = {
+  id: number;
+  level: InterviewLevel;
+  phase: string;
+  question: string;
+  followUps: string[];
+  required: boolean;
+  active: boolean;
+  sortOrder: number;
+};
+
+export function parseFollowUps(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, 6)
+    .map((value) =>
+      String(value ?? '')
+        .normalize('NFKC')
+        .replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .split(INTERVIEW_CUE_PREFIX)
+        .join('a platform note')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 400),
+    )
+    .filter(Boolean);
+}
+
+function cleanQuestion(raw: unknown): string {
+  return String(raw ?? '')
+    .normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .split(INTERVIEW_CUE_PREFIX)
+    .join('a platform note')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+function fromRow(row: Record<string, any>): InterviewQuestionRow {
+  let followUps: string[] = [];
+  try {
+    followUps = parseFollowUps(typeof row.follow_ups === 'string' ? JSON.parse(row.follow_ups) : row.follow_ups);
+  } catch {
+    followUps = [];
+  }
+  return {
+    id: Number(row.id),
+    level: normalizeInterviewLevel(row.level),
+    phase: String(row.phase ?? 'behavioral'),
+    question: cleanQuestion(row.question),
+    followUps,
+    required: Number(row.required ?? 1) === 1,
+    active: Number(row.active ?? 1) === 1,
+    sortOrder: Number(row.sort_order ?? 0),
+  };
+}
+
+/** All questions for the admin table, or one level's questions in display order. */
+export async function listInterviewQuestions(level?: unknown): Promise<InterviewQuestionRow[]> {
+  const rows = level
+    ? await sql`select id,level,phase,question,follow_ups,required,active,sort_order from interview_questions where level=${normalizeInterviewLevel(level)} order by sort_order,id`
+    : await sql`select id,level,phase,question,follow_ups,required,active,sort_order from interview_questions order by level,sort_order,id`;
+  return rows.map(fromRow);
+}
+
+/** The token route uses this to block a level that the admin has not configured. */
+export async function hasConfiguredQuestions(level: unknown): Promise<boolean> {
+  const rows = await sql`select 1 from interview_questions where level=${normalizeInterviewLevel(level)} and active=1 limit 1`;
+  return rows.length > 0;
+}
+
+/**
+ * Select the questions for one attempt. The first question by sort order is always
+ * the opener; remaining slots prefer required rows. Prior attempts' questions are
+ * excluded so a second attempt covers new ground.
+ */
+export async function buildInterviewPlan(
+  level: unknown,
+  maxSeconds: number,
+  excludeIds: number[] = [],
+): Promise<InterviewPlan | null> {
+  const key = normalizeInterviewLevel(level);
+  const rows = await sql`
+    select id,level,phase,question,follow_ups,required,active,sort_order
+    from interview_questions where level=${key} and active=1 order by sort_order,id
+  `;
+  const excluded = new Set(excludeIds.filter((id) => Number.isInteger(id) && id > 0));
+  const available = rows.map(fromRow).filter((row) => row.id > 0 && row.question && !excluded.has(row.id));
+  if (!available.length) return null;
+
+  const budget = Math.max(2, Math.min(12, Math.floor(Number(maxSeconds) / 110) || 2));
+  const opener = available[0];
+  const rest = available.slice(1);
+  const ordered = [...rest.filter((row) => row.required), ...rest.filter((row) => !row.required)];
+  const selected = [opener];
+  for (const row of ordered) {
+    if (selected.length >= budget) break;
+    selected.push(row);
+  }
+  const checkpoints: InterviewPlanCheckpoint[] = selected.map((row) => ({
+    id: row.id,
+    phase: normalizeInterviewQuestionPhase(row.phase),
+    question: row.question,
+    followUps: row.followUps,
+    required: row.required,
+  }));
+  return { version: 1, level: key, checkpoints };
+}
+
+/** Questions already used by this student, so later attempts do not repeat them. */
+export async function priorQuestionIds(studentId: number, currentAttemptId: number): Promise<number[]> {
+  const rows = await sql`
+    select c.question_id
+    from interview_attempt_checkpoints c
+    join interview_attempts a on a.id=c.attempt_id
+    where a.student_id=${studentId} and a.id<>${currentAttemptId}
+    order by a.started_at desc
+  `;
+  const seen = new Set<number>();
+  const ids: number[] = [];
+  for (const row of rows) {
+    const id = Number(row.question_id);
+    if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids.slice(0, 40);
+}
+
+export async function saveInterviewPlan(attemptId: number, plan: InterviewPlan): Promise<void> {
+  await sql`update interview_attempts set plan_json=${JSON.stringify(plan)} where id=${attemptId}`;
+}
+
+export async function loadInterviewPlan(attemptId: number): Promise<InterviewPlan | null> {
+  const rows = await sql`select plan_json from interview_attempts where id=${attemptId}`;
+  return parseInterviewPlan(rows[0]?.plan_json);
+}
+
+export async function markCheckpoint(attemptId: number, questionId: number, covered: boolean): Promise<void> {
+  const status = covered ? 'covered' : 'asked';
+  const updatedAt = Date.now();
+  await sql`
+    insert into interview_attempt_checkpoints(attempt_id,question_id,status,updated_at)
+    values (${attemptId},${questionId},${status},${updatedAt})
+    on conflict (attempt_id,question_id) do update set status=excluded.status, updated_at=excluded.updated_at
+  `;
+}
+
+export async function checkpointStatuses(attemptId: number): Promise<Record<number, string>> {
+  const rows = await sql`select question_id,status from interview_attempt_checkpoints where attempt_id=${attemptId}`;
+  const result: Record<number, string> = {};
+  for (const row of rows) result[Number(row.question_id)] = String(row.status ?? 'asked');
+  return result;
+}

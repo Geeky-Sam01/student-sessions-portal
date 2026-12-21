@@ -1,0 +1,351 @@
+// Shared, dependency-free interview constants and helpers.
+// Safe to import from server components, client components and the agent worker.
+
+export const INTERVIEW_AGENT_NAME = 'ai-interviewer';
+
+export const INTERVIEW_MAX_SECONDS = 1800;
+export const INTERVIEW_WRAPUP_SECONDS = 1500;
+export const INTERVIEW_SILENCE_PROMPT_SECONDS = 90;
+export const INTERVIEW_SILENCE_END_SECONDS = 180;
+export const INTERVIEW_SILENCE_END_AFTER_PROMPT_SECONDS = 90;
+export const WEEKLY_ATTEMPT_CAP = 3;
+export const WEEKLY_ATTEMPT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+export const INTERVIEW_RECONNECT_SECONDS = 60;
+export const INTERVIEW_ROOM_EMPTY_TIMEOUT_SECONDS = 300;
+
+export const INTERVIEW_STATUS_TOPIC = 'interview.status';
+export const INTERVIEW_CONTROL_TOPIC = 'interview.control';
+
+/**
+ * Prefix for interviewer stage directions (opening greeting, silence nudge, wrap-up)
+ * that the worker sends as a synthetic user turn. Reasoning models such as
+ * deepseek-v4.1-flash return unreliable output when asked to reply to a system-only
+ * chat, so instruction-only turns are delivered as a user message with this prefix.
+ * They are never candidate speech: the worker skips persisting them and ignores them
+ * for the silence watchdog, and the browser client should not display them.
+ */
+export const INTERVIEW_CUE_PREFIX = '[Interviewer cue - not candidate speech]';
+
+/**
+ * True when text is an interviewer cue or an in-progress chunk that could still
+ * grow into one (so streamed partial chunks are never shown as student speech).
+ */
+export function isInterviewCueText(text: unknown): boolean {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trimStart();
+  if (!trimmed) return false;
+  if (trimmed.startsWith(INTERVIEW_CUE_PREFIX)) return true;
+  return trimmed.startsWith('[') && INTERVIEW_CUE_PREFIX.startsWith(trimmed);
+}
+
+export type InterviewLevel = 'early_career' | 'mid' | 'senior';
+
+export const INTERVIEW_LEVELS: ReadonlyArray<{
+  key: InterviewLevel;
+  label: string;
+  summary: string;
+  description: string;
+}> = [
+  {
+    key: 'early_career',
+    label: 'Early career',
+    summary: 'Foundations and potential',
+    description: 'Practice for internships and first roles: fundamentals, learning approach, and clear communication.',
+  },
+  {
+    key: 'mid',
+    label: 'Mid-level',
+    summary: 'Applied experience',
+    description: 'Practice for experienced roles: applied problem solving, ownership, trade-offs, and collaboration.',
+  },
+  {
+    key: 'senior',
+    label: 'Senior',
+    summary: 'Depth and impact',
+    description: 'Practice for senior roles: system design, ambiguity, technical leadership, and business impact.',
+  },
+];
+
+export function normalizeInterviewLevel(value: unknown): InterviewLevel {
+  const key = String(value ?? '').trim();
+  return INTERVIEW_LEVELS.some((level) => level.key === key) ? (key as InterviewLevel) : 'early_career';
+}
+
+export function interviewLevelLabel(value: unknown): string {
+  const key = normalizeInterviewLevel(value);
+  return INTERVIEW_LEVELS.find((level) => level.key === key)?.label ?? 'Early career';
+}
+
+/** Phases an admin-authored interview question can belong to. */
+export const INTERVIEW_QUESTION_PHASES = [
+  'background',
+  'behavioral',
+  'problemsolving',
+  'technical',
+  'closing',
+] as const;
+export type InterviewQuestionPhase = (typeof INTERVIEW_QUESTION_PHASES)[number];
+
+export function normalizeInterviewQuestionPhase(value: unknown): InterviewQuestionPhase {
+  const key = String(value ?? '').trim();
+  return INTERVIEW_QUESTION_PHASES.some((phase) => phase === key)
+    ? (key as InterviewQuestionPhase)
+    : 'behavioral';
+}
+
+/** One admin-authored question = one checkpoint the worker tracks during a call. */
+export type InterviewPlanCheckpoint = {
+  id: number;
+  phase: InterviewQuestionPhase;
+  question: string;
+  followUps: string[];
+  required: boolean;
+};
+
+/** Immutable per-attempt snapshot so admin edits never change an in-flight interview. */
+export type InterviewPlan = {
+  version: 1;
+  level: InterviewLevel;
+  checkpoints: InterviewPlanCheckpoint[];
+};
+
+function boundedText(value: unknown, max: number): string {
+  return String(value ?? '')
+    .normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+/** Parse a stored plan defensively; plans are read by the worker, not just written by us. */
+export function parseInterviewPlan(raw: unknown): InterviewPlan | null {
+  try {
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!value || typeof value !== 'object') return null;
+    const record = value as Record<string, unknown>;
+    if (Number(record.version) !== 1) return null;
+    const rawCheckpoints = Array.isArray(record.checkpoints) ? record.checkpoints.slice(0, 12) : [];
+    const checkpoints: InterviewPlanCheckpoint[] = [];
+    for (const item of rawCheckpoints) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      const id = Number(row.id);
+      const question = boundedText(row.question, 1200);
+      if (!Number.isInteger(id) || id < 1 || !question) continue;
+      const followUps = Array.isArray(row.followUps)
+        ? row.followUps.slice(0, 6).map((text) => boundedText(text, 400)).filter(Boolean)
+        : [];
+      checkpoints.push({
+        id,
+        phase: normalizeInterviewQuestionPhase(row.phase),
+        question,
+        followUps,
+        required: Boolean(row.required),
+      });
+    }
+    if (!checkpoints.length) return null;
+    return { version: 1, level: normalizeInterviewLevel(record.level), checkpoints };
+  } catch {
+    return null;
+  }
+}
+
+export type InterviewEndReason =
+  | 'completed'
+  | 'student_left'
+  | 'silence_timeout'
+  | 'hard_cap'
+  | 'error';
+
+export const INTERVIEW_END_REASONS: InterviewEndReason[] = [
+  'completed',
+  'student_left',
+  'silence_timeout',
+  'hard_cap',
+  'error',
+];
+
+/**
+ * Network/infrastructure failures (`error`) do not consume a weekly attempt.
+ * Every other end path (including silence timeouts and hard caps) does.
+ */
+export function endReasonCountsTowardCap(reason: unknown): boolean {
+  return String(reason ?? '') !== 'error';
+}
+
+export type InterviewStatusState =
+  | 'connecting'
+  | 'connected'
+  | 'listening'
+  | 'wrapping_up'
+  | 'ended'
+  | 'error';
+
+export type InterviewStatusMessage = {
+  type: 'status';
+  state: InterviewStatusState;
+  message: string;
+  reason?: InterviewEndReason | string;
+  at?: number;
+};
+
+export type InterviewControlMessage = {
+  type: 'end';
+};
+
+export function parseInterviewMessage<T = unknown>(data: unknown): T | null {
+  try {
+    let text: string;
+    if (typeof data === 'string') text = data;
+    else if (data instanceof Uint8Array) text = new TextDecoder().decode(data);
+    else if (data instanceof ArrayBuffer) text = new TextDecoder().decode(new Uint8Array(data));
+    else return null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? (parsed as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function encodeInterviewMessage(message: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(message));
+}
+
+export type InterviewTiming = {
+  maxSeconds: number;
+  wrapupSeconds: number;
+  silencePromptSeconds: number;
+  silenceEndSeconds: number;
+  weeklyAttemptCap: number;
+  reconnectSeconds: number;
+};
+
+function envInt(env: Record<string, string | undefined>, name: string, fallback: number, min: number, max: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(parsed)));
+}
+
+/**
+ * Server/agent-side timing. Defaults are the production values; the env overrides
+ * let local testing shorten the timers without editing code.
+ */
+export function getInterviewTiming(env: Record<string, string | undefined> = process.env): InterviewTiming {
+  const maxSeconds = envInt(env, 'INTERVIEW_MAX_SECONDS', INTERVIEW_MAX_SECONDS, 15, 7200);
+  const defaultWrapup = Math.max(5, maxSeconds - 300);
+  const wrapupSeconds = Math.min(
+    maxSeconds - 1,
+    envInt(env, 'INTERVIEW_WRAPUP_SECONDS', defaultWrapup, 1, maxSeconds - 1),
+  );
+  const silencePromptSeconds = envInt(env, 'INTERVIEW_SILENCE_PROMPT_SECONDS', INTERVIEW_SILENCE_PROMPT_SECONDS, 5, 3600);
+  const defaultSilenceEnd = Math.min(maxSeconds, silencePromptSeconds + INTERVIEW_SILENCE_END_AFTER_PROMPT_SECONDS);
+  const silenceEndSeconds = Math.max(
+    silencePromptSeconds + 5,
+    envInt(env, 'INTERVIEW_SILENCE_END_SECONDS', defaultSilenceEnd, silencePromptSeconds + 5, 7200),
+  );
+  const weeklyAttemptCap = envInt(env, 'WEEKLY_ATTEMPT_CAP', WEEKLY_ATTEMPT_CAP, 0, 100);
+  return {
+    maxSeconds,
+    wrapupSeconds,
+    silencePromptSeconds,
+    silenceEndSeconds,
+    weeklyAttemptCap,
+    reconnectSeconds: INTERVIEW_RECONNECT_SECONDS,
+  };
+}
+
+export function formatInterviewSeconds(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function interviewRoomName(studentId: number): string {
+  return `interview-${studentId}-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+export function interviewParticipantIdentity(studentId: number): string {
+  return `student-${studentId}`;
+}
+
+export type InterviewJobMetadata = {
+  attemptId: number;
+  studentId: number;
+  level: InterviewLevel;
+  studentName?: string;
+  maxDurationSeconds: number;
+  wrapupSeconds: number;
+  silencePromptSeconds: number;
+  silenceEndSeconds: number;
+  reconnectSeconds: number;
+};
+
+export type InterviewUsageTotals = {
+  sttSeconds: number;
+  llmInputTokens: number;
+  llmOutputTokens: number;
+  ttsCharacters: number;
+};
+
+export type InterviewGradeDimension = {
+  name: string;
+  score: number;
+  feedback: string;
+};
+
+export type InterviewGradeVerdict = 'strong_yes' | 'yes' | 'mixed' | 'no';
+
+export type InterviewGrade = {
+  overallScore: number;
+  verdict: InterviewGradeVerdict;
+  summary: string;
+  dimensions: InterviewGradeDimension[];
+  strengths: string[];
+  improvements: string[];
+  nextSteps: string[];
+  gradedAt: number;
+  model: string;
+};
+
+function envFloat(env: Record<string, string | undefined>, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+/**
+ * Rough USD estimate for cost guardrails/visibility. Rates are configurable because
+ * provider pricing changes; defaults are documented in `.env.example`.
+ * Defaults assume Deepgram Aura-1 TTS ($0.015 / 1k characters) and Nova-2 STT.
+ */
+export function estimateInterviewCostUsd(
+  usage: InterviewUsageTotals,
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const llmInPerM = envFloat(env, 'INTERVIEW_LLM_INPUT_USD_PER_M', 0.034);
+  const llmOutPerM = envFloat(env, 'INTERVIEW_LLM_OUTPUT_USD_PER_M', 0.6);
+  const sttPerMin = envFloat(env, 'INTERVIEW_STT_USD_PER_MIN', 0.006);
+  const ttsPer1kChars = envFloat(env, 'INTERVIEW_TTS_USD_PER_1K_CHARS', 0.015);
+  const usd =
+    (Math.max(0, usage.llmInputTokens) / 1_000_000) * llmInPerM +
+    (Math.max(0, usage.llmOutputTokens) / 1_000_000) * llmOutPerM +
+    (Math.max(0, usage.sttSeconds) / 60) * sttPerMin +
+    (Math.max(0, usage.ttsCharacters) / 1_000) * ttsPer1kChars;
+  return Math.round(usd * 1_000_000) / 1_000_000;
+}
+
+/** Display helper for the rough USD usage estimate shown on the student and admin sides. */
+export function formatInterviewCostUsd(usd: number): string {
+  const value = Number.isFinite(usd) && usd > 0 ? usd : 0;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(value);
+}
