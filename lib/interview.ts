@@ -311,6 +311,42 @@ export type InterviewGrade = {
   model: string;
 };
 
+/** Normalize the grade JSON stored on an attempt; returns null for missing or malformed data. */
+export function parseStoredGrade(raw: unknown): InterviewGrade | null {
+  if (raw == null) return null;
+  try {
+    const parsed = JSON.parse(String(raw)) as Partial<InterviewGrade>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.summary !== 'string' && !Array.isArray(parsed.dimensions)) return null;
+    const verdicts: InterviewGradeVerdict[] = ['strong_yes', 'yes', 'mixed', 'no'];
+    const verdict = verdicts.includes(parsed.verdict as InterviewGradeVerdict)
+      ? (parsed.verdict as InterviewGradeVerdict)
+      : 'mixed';
+    const boundedScore = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+    return {
+      overallScore: boundedScore(parsed.overallScore),
+      verdict,
+      summary: String(parsed.summary ?? ''),
+      dimensions: Array.isArray(parsed.dimensions)
+        ? parsed.dimensions
+            .map((item) => ({
+              name: String((item as { name?: unknown })?.name ?? '').trim(),
+              score: boundedScore((item as { score?: unknown })?.score),
+              feedback: String((item as { feedback?: unknown })?.feedback ?? ''),
+            }))
+            .filter((item) => item.name)
+        : [],
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map((item) => String(item)) : [],
+      improvements: Array.isArray(parsed.improvements) ? parsed.improvements.map((item) => String(item)) : [],
+      nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps.map((item) => String(item)) : [],
+      gradedAt: Number(parsed.gradedAt) || 0,
+      model: String(parsed.model ?? ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function envFloat(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name]?.trim();
   if (!raw) return fallback;

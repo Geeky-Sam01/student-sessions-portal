@@ -8,18 +8,9 @@ import { InviteStudentForm } from './invite-student-form';
 import { extendStudentAccess, toggleAiInterview } from './actions';
 import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack } from '@/lib/tracks';
 import { revokePasswordInvites } from '@/lib/password-invites';
-import {
-  WEEKLY_ATTEMPT_WINDOW_MS,
-  formatInterviewCostUsd,
-  interviewLevelLabel,
-  type InterviewGrade,
-} from '@/lib/interview';
+import { WEEKLY_ATTEMPT_WINDOW_MS, formatInterviewCostUsd, interviewLevelLabel } from '@/lib/interview';
 import { studentAccessDaysRemaining, studentAccessIsActive } from '@/lib/student-access';
-import {
-  AiInterviewModal,
-  type AdminInterviewAttempt,
-  type AdminInterviewTranscriptMessage,
-} from './ai-interview-modal';
+import { AiInterviewModal, type AdminInterviewAttempt } from './ai-interview-modal';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,40 +80,6 @@ function endReasonLabel(reason: string): string {
   }
 }
 
-function parseStoredGrade(raw: unknown): InterviewGrade | null {
-  if (raw == null) return null;
-  try {
-    const parsed = JSON.parse(String(raw)) as Partial<InterviewGrade>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (typeof parsed.summary !== 'string' && !Array.isArray(parsed.dimensions)) return null;
-    const verdicts = ['strong_yes', 'yes', 'mixed', 'no'] as const;
-    const verdict = verdicts.includes(parsed.verdict as (typeof verdicts)[number])
-      ? (parsed.verdict as InterviewGrade['verdict'])
-      : 'mixed';
-    return {
-      overallScore: Math.max(0, Math.min(100, Math.round(Number(parsed.overallScore) || 0))),
-      verdict,
-      summary: String(parsed.summary ?? ''),
-      dimensions: Array.isArray(parsed.dimensions)
-        ? parsed.dimensions
-            .map((item) => ({
-              name: String((item as { name?: unknown })?.name ?? '').trim(),
-              score: Math.max(0, Math.min(100, Math.round(Number((item as { score?: unknown })?.score) || 0))),
-              feedback: String((item as { feedback?: unknown })?.feedback ?? ''),
-            }))
-            .filter((item) => item.name)
-        : [],
-      strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map((item) => String(item)) : [],
-      improvements: Array.isArray(parsed.improvements) ? parsed.improvements.map((item) => String(item)) : [],
-      nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps.map((item) => String(item)) : [],
-      gradedAt: Number(parsed.gradedAt) || 0,
-      model: String(parsed.model ?? ''),
-    };
-  } catch {
-    return null;
-  }
-}
-
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
@@ -139,31 +96,22 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       costUsd: Math.max(0, Number(row.cost ?? 0)),
     });
   }
+  // Attempt metadata only. Transcripts and grades are loaded on demand when a
+  // details dialog is opened, instead of on every Students page render.
   const attemptRows = await sql`
     select id, student_id, level, started_at, ended_at, end_reason, duration_seconds, stt_seconds,
-           llm_input_tokens, llm_output_tokens, tts_characters, est_cost_usd, grade_json
+           llm_input_tokens, llm_output_tokens, tts_characters, est_cost_usd
     from interview_attempts
     where ended_at is not null
     order by started_at desc
   `;
-  const messageRows = await sql`
-    select attempt_id, seq, role, text from interview_messages order by attempt_id, seq
-  `;
-  const messagesByAttempt = new Map<number, AdminInterviewTranscriptMessage[]>();
-  for (const row of messageRows) {
-    const attemptId = Number(row.attempt_id);
-    const entries = messagesByAttempt.get(attemptId) ?? [];
-    entries.push({ seq: Number(row.seq ?? 0), role: String(row.role ?? ''), text: String(row.text ?? '') });
-    messagesByAttempt.set(attemptId, entries);
-  }
   const attemptsByStudent = new Map<number, AdminInterviewAttempt[]>();
   for (const row of attemptRows) {
     const studentId = Number(row.student_id);
-    const attemptId = Number(row.id);
     const endReason = row.end_reason == null ? '' : String(row.end_reason);
     const entries = attemptsByStudent.get(studentId) ?? [];
     entries.push({
-      id: attemptId,
+      id: Number(row.id),
       levelLabel: interviewLevelLabel(row.level),
       whenLabel: formatAttemptWhen(Number(row.started_at ?? 0)),
       endReasonLabel: endReasonLabel(endReason),
@@ -174,25 +122,23 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       llmOutputTokens: Math.max(0, Number(row.llm_output_tokens ?? 0)),
       ttsCharacters: Math.max(0, Number(row.tts_characters ?? 0)),
       estCostUsd: Math.max(0, Number(row.est_cost_usd ?? 0)),
-      grade: parseStoredGrade(row.grade_json),
-      messages: messagesByAttempt.get(attemptId) ?? [],
     });
     attemptsByStudent.set(studentId, entries);
   }
+  // Aggregate to one row per student/track instead of shipping every assignment.
   const access = await sql`
-    select a.user_id, s.track,
-           case when c.user_id is null then 0 else 1 end as completed
+    select a.user_id, s.track, sum(case when c.user_id is null then 0 else 1 end) as completed
     from session_access a
     join sessions s on a.session_id=s.id
     left join session_completions c on c.session_id=a.session_id and c.user_id=a.user_id
-    order by s.session_number
+    group by a.user_id, s.track
   `;
-  const sessionsByStudent = new Map<number, { track: string; completed: boolean }[]>();
+  const sessionsByStudent = new Map<number, Record<string, number>>();
   for (const row of access) {
     const userId = Number(row.user_id);
-    const entries = sessionsByStudent.get(userId) ?? [];
-    entries.push({ track: normalizeTrack(row.track), completed: Boolean(Number(row.completed)) });
-    sessionsByStudent.set(userId, entries);
+    const counts = sessionsByStudent.get(userId) ?? {};
+    counts[normalizeTrack(row.track)] = Number(row.completed ?? 0);
+    sessionsByStudent.set(userId, counts);
   }
 
   const totalStudents = st.length;
@@ -253,11 +199,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           </thead>
           <tbody>
             {st.map((s) => {
-              const assigned = sessionsByStudent.get(Number(s.id)) ?? [];
-              const basicAssigned = assigned.filter((session) => session.track === 'basic');
-              const advanceAssigned = assigned.filter((session) => session.track === 'advance');
-              const basicCompleted = Math.min(BASIC_TRACK_TOTAL, basicAssigned.filter((session) => session.completed).length);
-              const advanceCompleted = Math.min(ADVANCE_TRACK_TOTAL, advanceAssigned.filter((session) => session.completed).length);
+              const completedByTrack = sessionsByStudent.get(Number(s.id)) ?? {};
+              const basicCompleted = Math.min(BASIC_TRACK_TOTAL, completedByTrack.basic ?? 0);
+              const advanceCompleted = Math.min(ADVANCE_TRACK_TOTAL, completedByTrack.advance ?? 0);
               const activeAccess = studentAccessIsActive(s.access_until);
               const daysLeft = Math.max(0, studentAccessDaysRemaining(s.access_until) ?? 0);
               const enabled = Number(s.ai_interview_enabled ?? 0) === 1;

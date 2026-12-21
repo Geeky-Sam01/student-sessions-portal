@@ -56,6 +56,8 @@ if (isPostgres) {
     `create table if not exists session_completions(user_id int not null references users(id) on delete cascade, session_id int not null references sessions(id) on delete cascade, completed_at bigint not null, primary key(user_id,session_id))`,
   );
   await sql.query(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
+  // Student pages filter session_access by user_id; the (session_id,user_id) PK cannot serve that.
+  await sql.query(`create index if not exists session_access_user_idx on session_access(user_id, session_id)`);
   await sql.query(
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at bigint not null, attempts int not null, blocked_until bigint not null, updated_at bigint not null)`,
   );
@@ -129,6 +131,8 @@ if (isPostgres) {
     `create table if not exists session_completions(user_id integer not null references users(id) on delete cascade, session_id integer not null references sessions(id) on delete cascade, completed_at integer not null, primary key(user_id,session_id))`,
   );
   db.exec(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
+  // Student pages filter session_access by user_id; the (session_id,user_id) PK cannot serve that.
+  db.exec(`create index if not exists session_access_user_idx on session_access(user_id, session_id)`);
   db.exec(
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at integer not null, attempts integer not null, blocked_until integer not null, updated_at integer not null)`,
   );
