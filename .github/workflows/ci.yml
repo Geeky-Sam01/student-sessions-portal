@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+# Superseded PR pushes and hung checks must not hold a runner or inflate wall time.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -15,18 +23,34 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            agent/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Cache Next build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-next-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'proxy.ts', 'app/**/*.ts', 'app/**/*.tsx', 'app/**/*.css', 'lib/**/*.ts') }}
+          restore-keys: ${{ runner.os }}-next-
 
-      - name: Install agent dependencies
-        run: npm ci --prefix agent
+      - name: Install dependencies (app + agent)
+        run: |
+          npm ci --no-audit --no-fund & p1=$!
+          npm ci --prefix agent --no-audit --no-fund & p2=$!
+          ok=0
+          wait $p1 || ok=1
+          wait $p2 || ok=1
+          exit $ok
 
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Typecheck agent
-        run: npm run agent:typecheck
+      - name: Typecheck (app + agent)
+        run: |
+          npm run typecheck & p1=$!
+          npm run agent:typecheck & p2=$!
+          ok=0
+          wait $p1 || ok=1
+          wait $p2 || ok=1
+          exit $ok
 
       - name: Create CI environment
         run: |
@@ -43,20 +67,20 @@ jobs:
           EOF
 
       - name: Seed SQLite
-        run: npm run seed
-
-      - name: Seed isolated access-check fixture
-        run: node --env-file=.env.local scripts/seed-access-check-fixtures.mjs
+        run: |
+          npm run seed
+          node --env-file=.env.local scripts/seed-access-check-fixtures.mjs
 
       - name: Build
         run: npm run build
 
-      - name: Smoke test
+      - name: Smoke + security checks
         run: |
-          npm run dev -- -p 3000 &
-          for i in $(seq 1 60); do
+          npm start -- -p 3000 &
+          for i in $(seq 1 30); do
             curl -fsS http://localhost:3000/login > /dev/null 2>&1 && break
             sleep 1
           done
+          curl -fsS http://localhost:3000/login > /dev/null || { echo 'Production server did not start'; exit 1; }
           npm run smoke -- http://localhost:3000
           npm run security-check -- http://localhost:3000
