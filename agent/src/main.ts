@@ -41,7 +41,7 @@ if (livekit && !wantsHelp) {
     apiKey: livekit?.apiKey,
     apiSecret: livekit?.apiSecret,
     production,
-    host: '127.0.0.1',
+    host: process.env.LIVEKIT_AGENT_DEPLOYMENT !== undefined ? '0.0.0.0' : '127.0.0.1',
     port,
   }));
   let heartbeat: NodeJS.Timeout | undefined;

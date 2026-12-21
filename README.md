@@ -46,9 +46,13 @@ The optional smoke check covers the login redirect and page, admin pages, and cu
 
 ## AI Interview production requirements
 
-Vercel needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in Production to mint student tokens. The `ai-interviewer` worker is a separate long-lived process and must use the production Neon database and the same LiveKit project. Vercel deploys the Next.js app only.
+Vercel needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in Production to mint student tokens. The `ai-interviewer` worker must use the production Neon database and the same LiveKit project. Vercel deploys the Next.js app only.
 
-The token route returns unavailable when the worker heartbeat is missing or older than 45 seconds. The worker writes its heartbeat after LiveKit registration and refreshes it every 10 seconds. Unclaimed attempts expire after 60 seconds on a subsequent token request and end as non-counting errors.
+For a self-hosted worker, the token route returns unavailable when the worker heartbeat is missing or older than 45 seconds. The worker writes its heartbeat after LiveKit registration and refreshes it every 10 seconds. Unclaimed attempts expire after 60 seconds on a subsequent token request and end as non-counting errors.
+
+For LiveKit Cloud, deploy the repository root using the included Dockerfile and set the agent's `DATABASE_URL`, `DEEPGRAM_API_KEY`, and `OPENROUTER_API_KEY` as LiveKit agent secrets. `DATABASE_URL` must point to the same production Neon database used by Vercel. LiveKit Cloud injects its own LiveKit credentials. Deploy the agent in the same LiveKit project as the portal and keep its dispatch name `ai-interviewer`. Once deployed, set `INTERVIEW_WORKER_MODE=livekit-cloud` in Vercel Production and redeploy the portal. This mode allows an idle cloud agent to start when the student joins the room. The portal waits up to 55 seconds for the agent, and unclaimed attempts remain non-counting errors.
+
+Install the LiveKit CLI and authenticate it with the intended LiveKit project, then run `lk agent create` from the repository root. Use the LiveKit dashboard or CLI to configure agent secrets without committing them to the repository. A self-hosted agent shown in the dashboard is not a LiveKit Cloud deployment. Check the cloud agent's deployment logs and run a voice interview after deploying. If both a local worker and cloud agent connect to the same LiveKit project with the same name, either can receive jobs, so stop the local worker during production testing.
 
 Run the additive readiness migration against production Neon before deploying code that uses the new worker fields:
 
