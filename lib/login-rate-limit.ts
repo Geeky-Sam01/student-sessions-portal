@@ -12,6 +12,14 @@ function hashBucket(scope: string, value: string) {
   return createHmac('sha256', authSecret()).update(`${scope}\0${value}`).digest('hex');
 }
 
+export const RATE_LIMIT_LOCK_MS = LOGIN_LOCK_MS;
+
+// Purpose-separated key derivation shared by login and invite throttling. Raw usernames,
+// tokens and IPs never reach the table, and scopes cannot collide.
+export function rateLimitBucketKey(scope: string, value: string) {
+  return hashBucket(scope, value);
+}
+
 export function loginBucketKeys(ip: string, username: string) {
   return {
     pair: hashBucket('login-pair', `${ip}\0${username}`),
@@ -19,9 +27,13 @@ export function loginBucketKeys(ip: string, username: string) {
   };
 }
 
-export async function isLoginIpBlocked(bucketKey: string, now = Date.now()) {
+export async function isBucketBlocked(bucketKey: string, now = Date.now()) {
   const rows = await sql`select blocked_until from login_rate_limits where bucket_key=${bucketKey}`;
   return Number(rows[0]?.blocked_until ?? 0) > now;
+}
+
+export async function isLoginIpBlocked(bucketKey: string, now = Date.now()) {
+  return isBucketBlocked(bucketKey, now);
 }
 
 async function recordAttempt(bucketKey: string, blockOnAttempt: number, now: number) {
@@ -49,13 +61,21 @@ async function recordAttempt(bucketKey: string, blockOnAttempt: number, now: num
   return Number(rows[0]?.blocked_until ?? 0) > now;
 }
 
-export async function allowLoginAttempt(bucketKey: string, now = Date.now()) {
+export async function allowBucketAttempt(bucketKey: string, blockOnAttempt: number, now = Date.now()) {
   await sql`delete from login_rate_limits where updated_at < ${now - RETENTION_MS}`;
-  return !(await recordAttempt(bucketKey, PAIR_LOCK_ON_ATTEMPT, now));
+  return !(await recordAttempt(bucketKey, blockOnAttempt, now));
+}
+
+export async function recordBucketFailure(bucketKey: string, blockOnAttempt: number, now = Date.now()) {
+  return recordAttempt(bucketKey, blockOnAttempt, now);
+}
+
+export async function allowLoginAttempt(bucketKey: string, now = Date.now()) {
+  return allowBucketAttempt(bucketKey, PAIR_LOCK_ON_ATTEMPT, now);
 }
 
 export async function recordFailedLogin(bucketKey: string, now = Date.now()) {
-  return recordAttempt(bucketKey, IP_LOCK_ON_FAILURE, now);
+  return recordBucketFailure(bucketKey, IP_LOCK_ON_FAILURE, now);
 }
 
 export async function clearLoginBucket(pairKey: string) {

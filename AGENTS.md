@@ -12,7 +12,7 @@ This file is the fast path for an AI agent picking up this repository. Read `REA
 
 ## What the app is
 
-A Next.js 15 App Router portal. An admin creates students and sessions, then assigns each session to specific students. Students log in, choose a track, and see only their assigned sessions with optional presentation/material links plus one shared "Book next session" CTA.
+A Next.js 16 App Router portal. An admin creates students and sessions, then assigns each session to specific students. Students log in, choose a track, and see only their assigned sessions with optional presentation/material links plus one shared "Book next session" CTA.
 
 - No separate API server: pages and server actions run in the same Next.js process.
 - No ORM: a tiny `sql` tagged-template adapter in `lib/db.ts` supports SQLite locally and Neon Postgres in production.
@@ -54,7 +54,7 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 5. **Use the redirect helpers.** `fail(path, message)` / `succeed(path, message)` from `lib/validate.ts`; they produce `?err=` / `?ok=` messages rendered by the pages.
 6. **Do not statically import `node:sqlite`.** Use `process.getBuiltinModule('node:sqlite')` (as `lib/db.ts` and `scripts/seed.mjs` do) so the Neon path still builds/runs where the module is unavailable.
 7. **Update both schema branches.** `scripts/seed.mjs` has separate SQLite and Postgres DDL. A schema change must update both, plus existing local DBs (delete/reseed or add a migration).
-8. **Keep middleware DB-free.** `middleware.ts` runs on the Edge runtime. It only verifies the JWT signature. Database authorization belongs in `me()` / `need()`.
+8. **Keep the proxy DB-free.** `proxy.ts` (Next.js 16's renamed middleware convention) runs on the Edge runtime. It only verifies the JWT signature. Database authorization belongs in `me()` / `need()`.
 9. **Never commit secrets or local data.** `.env.local`, `.env.*`, `data/`, `*.db*`, `.next`, `*.tsbuildinfo` are ignored.
 10. **Preserve the current UI conventions.** Tailwind utility classes, server components by default, colocated server actions, no client state unless necessary.
 11. **Production deploys go through Git only.** Make changes locally on `dev`, keep the local checkout synced with `origin/dev`, and promote through GitHub pull requests with CI passing before merging to `main`. Vercel deploys production automatically from `main`. Never run a manual production deploy (including `vercel --prod`); repair the Git integration if it stops working.
@@ -65,11 +65,13 @@ If you touch auth, sessions, or students, also walk the manual checklist in `REA
 | --- | --- |
 | `lib/db.ts` | Dialect switch, SQLite connection/pragmas, template-to-`?` compilation, Neon path, global hot-reload cache. |
 | `lib/auth.ts` | `login(id)` sets the `s` JWT cookie; `me()` re-reads the user; `need(admin?)` redirects. |
-| `lib/login-rate-limit.ts` | HMAC-keyed, database-backed login cooldowns. |
+| `lib/login-rate-limit.ts` | HMAC-keyed, database-backed login cooldowns (shared generic bucket helpers). |
+| `lib/password-invites.ts` | One-time password setup tokens: hashed at rest, encrypted copy for admin recovery, revoked (and ciphertext cleared) on reset. |
+| `lib/password-invite-rate-limit.ts` | Invite setup cooldowns keyed by purpose-separated HMAC token/IP buckets. |
 | `lib/env.ts` | `authSecret()` validates `AUTH_SECRET` (32+ chars). Edge-safe. |
 | `lib/validate.ts` | Date validation/formatting, URL parsing, unique-error detection, `fail`/`succeed` redirects. |
 | `lib/tracks.ts` | Fixed curriculum totals (8 Basic, 3 Advance), track keys, labels, and normalization. |
-| `middleware.ts` | JWT signature check for all non-static routes; `/login` always allowed. |
+| `proxy.ts` | JWT signature check for all non-static routes; `/login` and `/invite` always allowed. |
 | `app/layout.tsx` | HTML shell, collapsible sidebar, breadcrumbs, logout server action. Calls `me()`. |
 | `app/brand-logo.tsx` | Inline animated brand mark; geometry must stay in sync with `public/logo-mark.svg`. |
 | `app/side-nav.tsx` | Client nav with active-route highlighting; filters admin links by role. |
@@ -112,18 +114,20 @@ login_rate_limits(bucket_key, window_started_at, attempts, blocked_until, update
 - The Basic Track always offers the same Cal.com embed (`samannway-sil-ai-learning-session/90min`) to every student. Booking is not configured per session or through an admin setting.
 - `session_access` uses cascading FKs. The app also deletes access rows explicitly before deleting a student/session.
 - `session_completions` stores `completed_at` milliseconds. Students cannot mark sessions complete; admins use `need(true)` and can mark or unmark any assigned session, including future and Advance sessions. Overall student progress counts assigned completions across Basic and Advance against the fixed total of 11. Unassigned completion rows are ignored until reassigned.
-- `login_rate_limits` stores HMAC-derived request keys and cooldown state; it does not store usernames or IPs in plaintext.
+- `login_rate_limits` stores HMAC-derived request keys and cooldown state; login and invite setup share the table via purpose-separated scopes. It does not store usernames, invite tokens, or IPs in plaintext.
+- `password_setup_tokens` stores a SHA-256 token hash, expiry, use/revoke timestamps, and an AES-GCM encrypted copy for admin recovery. Completing or revoking an invite clears `token_ciphertext`, so a revoked invite leaves no recoverable token.
 - Postgres uses `serial`/`date`; SQLite uses `integer primary key autoincrement`/`text`.
 
 ## Auth model
 
-- Cookie name: `s`. JWT payload: `{ id }`. Expiry: 7 days. HS256 with `AUTH_SECRET`.
+- Cookie name: `s`. JWT payload: `{ id, tv }`. Remembered logins last 30 days; unchecked logins use a browser-session cookie with a 12-hour token. HS256 with `AUTH_SECRET`.
 - Cookie flags: HttpOnly, SameSite=Lax, path `/`, secure in production.
-- `middleware.ts` only checks the signature. Deleted users with a valid JWT are rejected later by `me()`.
+- `proxy.ts` only checks the signature. Deleted users and stale token versions are rejected later by `me()`.
 - `/login` is deliberately not redirected when a cookie exists; this avoids a redirect loop for deleted users whose JWT is still valid.
 - Logout deletes the cookie in `app/layout.tsx`.
-- `AUTH_SECRET` rotation logs everyone out. There is no token-version/password-change invalidation yet.
+- `AUTH_SECRET` rotation logs everyone out. Password changes and invite completion increment `token_version`, invalidating older JWTs.
 - Login cooldowns: six attempts per username/IP pair or 30 failed attempts from one known IP trigger a 15-minute lockout.
+- Invite setup cooldowns: six attempts per IP/token pair or 30 failed attempts from one known IP trigger a 15-minute lockout. Dead tokens are rejected before bcrypt work; an admin password reset revokes pending invites first.
 
 ## Common tasks
 
@@ -156,7 +160,7 @@ If a DB error is expected (unique constraint), catch it and check `isUniqueViola
 - Server component by default; call `need()` or `need(true)`.
 - Add `export const dynamic = 'force-dynamic';` only when the page must not be cached (admin pages already do this).
 - Add nav links in `app/side-nav.tsx` for discoverability.
-- Next 15: `searchParams` is a `Promise`; `await` it.
+- Next.js 16: `searchParams` is a `Promise`; `await` it.
 
 ### Reset local data
 
@@ -181,7 +185,7 @@ Set `DATABASE_URL` in `.env.local` to the Neon URL, run `npm run seed`, then `np
 - `/sessions`, `/admin/sessions`, `/admin/students` render for admin
 - custom 404 page
 
-It does **not** mutate data. The CI-only `npm run security-check` adds checks on a disposable SQLite DB: wrong-password handling, pair/IP throttling, student assignment isolation, resource links, the shared booking CTA, admin page gates, and completion date/assignment gating.
+It does **not** mutate data. The CI-only `npm run security-check` adds checks on a disposable SQLite DB: wrong-password handling, pair/IP throttling, student assignment isolation, resource links, the shared booking CTA, admin page gates, completion date/assignment gating, and invite setup (invalid/expired/used tokens, throttling, one-time completion, admin-reset revocation, replacement invite).
 
 Flows previously tested manually (2026-12-07): add student, duplicate username error, create/edit/delete session, assign/unassign students, student visibility, role gate, password change, delete student/session, logout.
 
@@ -241,3 +245,21 @@ Keep the current status table and milestone checklist up to date.
 ## Student access expiry addendum
 
 The users table also has onboarded_at and access_until. Student access starts on invite acceptance and lasts 45 days. Admins manually add 90 days after confirming renewal payment. Basic Track, Resources, image previews, and protected resource file requests enforce access_until; login remains available.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
