@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Room as LiveKitRoom, TextStreamReader } from 'livekit-client';
@@ -107,6 +107,7 @@ type Timers = {
   disconnect?: number;
   agentLeft?: number;
   transcript?: number;
+  speaking?: number;
 };
 
 // lk.transcription text streams: delta streams for agent speech, full-text replacement
@@ -122,6 +123,8 @@ const END_FALLBACK_MS = 8000;
 const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
 const TIME_UP_GRACE_SECONDS = 20;
+const SPEAKING_RELEASE_MS = 650;
+const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgress | null {
   if (!value || typeof value !== 'object') return null;
@@ -300,6 +303,151 @@ function postControl(room: LiveKitRoom, message: unknown): Promise<void> {
   );
 }
 
+function findLatestQuestion(transcript: TranscriptSegment[]): string | undefined {
+  for (let index = transcript.length - 1; index >= 0; index--) {
+    const turn = transcript[index];
+    if (turn.speaker !== 'interviewer' || turn.interim) continue;
+    const sentences = Array.from(sentenceSegmenter.segment(turn.text), ({ segment }) => segment.trim());
+    const prompts = sentences.map((sentence) => {
+      return !/^are you still there\s*[?.!]?$/i.test(sentence) && (
+        /\?["'”’)]*$/.test(sentence) ||
+        /^(?:(?:now|next)[:,]?\s+)?(?:please\s+)?(?:tell me|walk me through|describe|explain|give me|compare|outline|design|implement|analyze|suppose|imagine)\b/i.test(sentence)
+      );
+    });
+    const last = prompts.lastIndexOf(true);
+    if (last < 0) continue;
+    let first = last;
+    while (first > 0 && prompts[first - 1]) first--;
+    return sentences.slice(first, last + 1).join(' ');
+  }
+}
+
+function CurrentQuestion({ question }: { question: string }) {
+  const previewRef = useRef<HTMLParagraphElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [isClamped, setIsClamped] = useState(false);
+
+  useLayoutEffect(() => {
+    const preview = previewRef.current;
+    if (!preview) return;
+    const measure = () => setIsClamped(preview.scrollHeight > preview.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, [question]);
+
+  return (
+    <section className="interview-current-question" aria-labelledby="interview-question-title">
+      <div className="interview-question-head">
+        <h3 id="interview-question-title">Current question</h3>
+        {isClamped && (
+          <button type="button" onClick={() => dialogRef.current?.showModal()}>
+            Read full question
+          </button>
+        )}
+      </div>
+      <p ref={previewRef} className="interview-question-preview">{question}</p>
+      <dialog ref={dialogRef} className="interview-question-dialog" aria-labelledby="interview-full-question-title">
+        <div className="interview-question-head">
+          <h3 id="interview-full-question-title">Current question</h3>
+          <form method="dialog"><button type="submit" autoFocus>Close</button></form>
+        </div>
+        <p>{question}</p>
+      </dialog>
+    </section>
+  );
+}
+
+function InterviewTranscript({ transcript, live = false }: { transcript: TranscriptSegment[]; live?: boolean }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const latestMayaTurnRef = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+  const latestMayaTurnIndex = live ? transcript.findLastIndex((segment) => segment.speaker === 'interviewer') : -1;
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (following && list) list.scrollTop = list.scrollHeight;
+  }, [following, transcript]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!following || !list) return;
+    const observer = new ResizeObserver(() => {
+      list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [following]);
+
+  function jumpToMaya() {
+    const list = listRef.current;
+    const turn = latestMayaTurnRef.current;
+    if (!list || !turn) return;
+    list.focus({ preventScroll: true });
+    list.scrollTop = turn.offsetTop;
+  }
+
+  return (
+    <section className="interview-transcript-panel" aria-labelledby="interview-transcript-title">
+      <div className="interview-transcript-head">
+        <h3 id="interview-transcript-title">{live ? 'Live transcript' : 'Interview transcript'}</h3>
+        {live && (
+          <div className="interview-transcript-actions">
+            {latestMayaTurnIndex >= 0 && (
+              <button type="button" className="btn-secondary" onClick={jumpToMaya}>
+                Latest from Maya
+              </button>
+            )}
+            {!following && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  listRef.current?.focus({ preventScroll: true });
+                  setFollowing(true);
+                }}
+              >
+                Jump to live
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <div
+        className="interview-transcript"
+        ref={listRef}
+        role="log"
+        aria-labelledby="interview-transcript-title"
+        tabIndex={0}
+        onScroll={({ currentTarget: list }) => {
+          setFollowing(list.scrollHeight - list.clientHeight - list.scrollTop <= 2);
+        }}
+      >
+        {transcript.length === 0 ? (
+          <p className="interview-empty">
+            The live transcript will appear here once the conversation starts.
+          </p>
+        ) : (
+          transcript.map((segment, index) => (
+            <div
+              className={`interview-turn interview-turn-${segment.speaker}${segment.interim ? ' interview-turn-interim' : ''}`}
+              key={segment.key}
+              ref={index === latestMayaTurnIndex ? latestMayaTurnRef : undefined}
+            >
+              <span className="interview-turn-speaker">{SPEAKER_LABELS[segment.speaker]}</span>
+              <p className="interview-turn-text">
+                {segment.text}
+                {segment.interim ? ' …' : ''}
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function InterviewClient({
   initialLevel,
   levels,
@@ -326,16 +474,15 @@ export function InterviewClient({
   const [micBusy, setMicBusy] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [interviewerJoined, setInterviewerJoined] = useState(false);
+  const [interviewerSpeaking, setInterviewerSpeaking] = useState(false);
   const [micTest, setMicTest] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [silenceSecondsLeft, setSilenceSecondsLeft] = useState<number | null>(null);
   const [callMaxSeconds, setCallMaxSeconds] = useState(maxSeconds);
   const [callWrapupSeconds, setCallWrapupSeconds] = useState(wrapupSeconds);
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
+  const [currentQuestion, setCurrentQuestion] = useState('');
   const [checkpointProgress, setCheckpointProgress] = useState<InterviewCheckpointProgress | null>(null);
-  const questionsRemaining = checkpointProgress
-    ? checkpointProgress.total - checkpointProgress.completed - checkpointProgress.checkpoints.filter((step) => step === 'skipped').length
-    : 0;
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   const mountedRef = useRef(true);
@@ -353,8 +500,6 @@ export function InterviewClient({
   const timersRef = useRef<Timers>({});
   const transcriptMapRef = useRef<Map<string, TranscriptEntry>>(new Map());
   const transcriptOrderRef = useRef(0);
-  const transcriptListRef = useRef<HTMLDivElement | null>(null);
-  const lastTranscriptKeyRef = useRef<string | null>(null);
   // Remote audio tracks are NOT auto-played by livekit-client; each subscribed track must be
   // attached to an element. Keep the created elements so they can be detached on teardown.
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -462,6 +607,8 @@ export function InterviewClient({
       merged.push({ key: entry.key, speaker: entry.speaker, text: entry.text, interim: entry.interim });
     }
     setTranscript(merged);
+    const question = findLatestQuestion(merged);
+    if (question) setCurrentQuestion(question);
   }
 
   // Transcriptions arrive in small chunks; batching them into one paint per frame
@@ -588,13 +735,13 @@ export function InterviewClient({
     clearAllTimers();
     transcriptMapRef.current.clear();
     transcriptOrderRef.current = 0;
-    lastTranscriptKeyRef.current = null;
     startedAtRef.current = null;
 
     if (mountedRef.current) {
       setErrorMessage(null);
       setOutcome(null);
       setTranscript([]);
+      setCurrentQuestion('');
       setCheckpointProgress(null);
       setEnding(false);
       setWrappingUp(false);
@@ -604,6 +751,7 @@ export function InterviewClient({
       setMicBusy(false);
       setMicError(null);
       setInterviewerJoined(false);
+      setInterviewerSpeaking(false);
       setElapsedSeconds(0);
       setSilenceSecondsLeft(null);
       setStatusMessage('Setting up your interview…');
@@ -708,6 +856,19 @@ export function InterviewClient({
     const roomEvents = lk.RoomEvent;
     const connectionStates = lk.ConnectionState;
     roomRef.current = activeRoom;
+
+    activeRoom.on(roomEvents.ActiveSpeakersChanged, (speakers) => {
+      if (!mountedRef.current || finishedRef.current || roomRef.current !== activeRoom) return;
+      if (speakers.some((speaker) => speaker !== activeRoom.localParticipant)) {
+        clearTimer('speaking');
+        setInterviewerSpeaking(true);
+      } else if (timersRef.current.speaking === undefined) {
+        timersRef.current.speaking = window.setTimeout(() => {
+          delete timersRef.current.speaking;
+          setInterviewerSpeaking(false);
+        }, SPEAKING_RELEASE_MS);
+      }
+    });
 
     // --- Status/control messages from the interviewer agent -------------------------------
     activeRoom.on(roomEvents.DataReceived, (payloadArg, participantArg, _kindArg, topicArg) => {
@@ -853,6 +1014,8 @@ export function InterviewClient({
     // --- Connection/audio lifecycle --------------------------------------------------------
     activeRoom.on(roomEvents.Reconnecting, () => {
       if (finishedRef.current || intentionalRef.current || !mountedRef.current) return;
+      clearTimer('speaking');
+      setInterviewerSpeaking(false);
       setReconnecting(true);
     });
 
@@ -1061,10 +1224,10 @@ export function InterviewClient({
     micBusyRef.current = false;
     transcriptMapRef.current.clear();
     transcriptOrderRef.current = 0;
-    lastTranscriptKeyRef.current = null;
     if (!mountedRef.current) return;
     setOutcome(null);
     setTranscript([]);
+    setCurrentQuestion('');
     setCheckpointProgress(null);
     setElapsedSeconds(0);
     setStatusMessage('');
@@ -1077,6 +1240,7 @@ export function InterviewClient({
     setMicMuted(false);
     setMicBusy(false);
     setInterviewerJoined(false);
+    setInterviewerSpeaking(false);
     moveToPhase('idle');
     router.refresh();
   }
@@ -1086,21 +1250,6 @@ export function InterviewClient({
     if (phaseRef.current !== 'idle') return;
     setSelectedLevel(normalizeInterviewLevel(initialLevel));
   }, [initialLevel]);
-
-  // Keep the newest transcript line visible. Smooth-scroll only when a new bubble
-  // appears; in-place token updates scroll instantly so the text does not jitter.
-  useEffect(() => {
-    if (phase !== 'active' && phase !== 'ended') return;
-    const list = transcriptListRef.current;
-    if (!list) return;
-    const lastKey = transcript[transcript.length - 1]?.key ?? null;
-    const newBubble = lastKey !== lastTranscriptKeyRef.current;
-    lastTranscriptKeyRef.current = lastKey;
-    const frame = window.requestAnimationFrame(() => {
-      list.scrollTo({ top: list.scrollHeight, behavior: newBubble ? 'smooth' : 'auto' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [transcript, phase]);
 
   // Unmount cleanup: stop timers, unregister handlers, disconnect the room.
   useEffect(() => {
@@ -1156,44 +1305,24 @@ export function InterviewClient({
   const inWrapup = interviewClockStarted && elapsedSeconds >= callWrapupSeconds;
   const showWrapup = phase === 'active' && (wrappingUp || inWrapup);
   const timeUp = phase === 'active' && interviewClockStarted && remainingSeconds <= 0;
+  const mayaSpeaking = interviewerSpeaking && interviewerJoined && !audioBlocked && !reconnecting && !ending && !timeUp;
+  const liveStatus = reconnecting
+    ? 'Reconnecting…'
+    : mayaSpeaking
+      ? 'Maya is speaking'
+      : audioBlocked
+        ? 'Audio is blocked'
+        : !interviewClockStarted || !interviewerJoined
+          ? statusMessage || 'Waiting for Maya…'
+          : showWrapup || checkpointProgress?.current === null
+            ? 'Wrapping up'
+            : micMuted
+              ? 'Mic muted'
+              : 'Your turn';
   const setupWrapupLabel = formatInterviewSeconds(Math.max(0, maxSeconds - wrapupSeconds));
 
-  const transcriptPanel = (
-    <section className="interview-transcript-panel" aria-labelledby="interview-transcript-title">
-      <div className="interview-transcript-head">
-        <h3 id="interview-transcript-title">Live transcript</h3>
-        <span className="interview-transcript-hint">Updates as you and Maya speak</span>
-      </div>
-      <div
-        className="interview-transcript"
-        ref={transcriptListRef}
-        role="log"
-        aria-label="Live interview transcript"
-      >
-        {transcript.length === 0 ? (
-          <p className="interview-empty">
-            The live transcript will appear here once the conversation starts.
-          </p>
-        ) : (
-          transcript.map((segment) => (
-            <div
-              className={`interview-turn interview-turn-${segment.speaker}${segment.interim ? ' interview-turn-interim' : ''}`}
-              key={segment.key}
-            >
-              <span className="interview-turn-speaker">{SPEAKER_LABELS[segment.speaker]}</span>
-              <p className="interview-turn-text">
-                {segment.text}
-                {segment.interim ? ' …' : ''}
-              </p>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  );
-
   return (
-    <div className="interview-shell">
+    <div className={`interview-shell${phase === 'active' ? ' is-active' : ''}`}>
       {(phase === 'idle' || phase === 'starting') && (
         <div className="interview-layout interview-layout-single">
           <section className="interview-panel interview-start-card" aria-labelledby="interview-start-title">
@@ -1392,13 +1521,8 @@ export function InterviewClient({
                 </span>
                 <div>
                   <h2 id="interview-call-title">Maya · AI interviewer</h2>
-                  <p className="interview-call-sub">
-                    {activeLevelLabel} interview · {interviewerJoined ? 'Connected' : 'Joining…'}
-                  </p>
+                  <p className="interview-call-sub">{activeLevelLabel} interview</p>
                 </div>
-                <span className="interview-voice-wave" aria-hidden="true">
-                  {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
-                </span>
               </div>
               <div className="interview-timer-wrap">
                 <span className="interview-timer-label">
@@ -1415,20 +1539,24 @@ export function InterviewClient({
             </div>
 
             <p className="interview-status" role="status" aria-live="polite">
-              {ending ? (
+              {ending || timeUp || reconnecting ? (
                 <>
                   <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                  <span>Ending interview…</span>
-                </>
-              ) : timeUp ? (
-                <>
-                  <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                  <span>Time&apos;s up — finishing…</span>
+                  <span>{ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}</span>
                 </>
               ) : (
                 <>
-                  <span className="interview-live-dot" aria-hidden="true" />
-                  <span>{statusMessage || 'Interview in progress. Speak naturally.'}</span>
+                  {mayaSpeaking ? (
+                    <span className="interview-voice-wave" aria-hidden="true">
+                      {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
+                    </span>
+                  ) : micMuted ? (
+                    <MicOff size={14} aria-hidden="true" />
+                  ) : (
+                    <span className="interview-live-dot" aria-hidden="true" />
+                  )}
+                  <span>{liveStatus}</span>
+                  {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
                 </>
               )}
             </p>
@@ -1448,10 +1576,11 @@ export function InterviewClient({
 
             {checkpointProgress && checkpointProgress.total > 0 && (
               <section className="interview-checkpoint-progress" aria-label="Interview question progress">
-                <div className="interview-checkpoint-progress-head">
-                  <span>Questions</span>
-                  <strong>{checkpointProgress.completed} of {checkpointProgress.total} complete</strong>
-                </div>
+                <strong className="interview-checkpoint-label">
+                  {checkpointProgress.current === null
+                    ? `${checkpointProgress.completed} of ${checkpointProgress.total} complete`
+                    : `Question ${checkpointProgress.current} of ${checkpointProgress.total}`}
+                </strong>
                 <ol className="interview-checkpoint-rail">
                   {checkpointProgress.checkpoints.map((status, index) => (
                     <li
@@ -1466,19 +1595,7 @@ export function InterviewClient({
                     </li>
                   ))}
                 </ol>
-                <p className="interview-checkpoint-progress-hint">
-                  {checkpointProgress.current === null
-                    ? 'No questions remain.'
-                    : `${questionsRemaining} ${questionsRemaining === 1 ? 'question' : 'questions'} to go`}
-                </p>
               </section>
-            )}
-
-            {reconnecting && (
-              <div className="interview-banner interview-banner-warning" role="alert">
-                <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
-                <span>Connection lost — reconnecting…</span>
-              </div>
             )}
 
             {showWrapup && !reconnecting && (
@@ -1514,7 +1631,10 @@ export function InterviewClient({
               </div>
             )}
 
-            {transcriptPanel}
+            {currentQuestion && !showWrapup && !timeUp && checkpointProgress?.current !== null && (
+              <CurrentQuestion question={currentQuestion} />
+            )}
+            <InterviewTranscript transcript={transcript} live />
 
             <div className="interview-controls">
               <button
@@ -1639,7 +1759,7 @@ export function InterviewClient({
 
             {transcript.length > 0 && (
               <aside className="interview-panel" aria-label="Interview transcript">
-                {transcriptPanel}
+                <InterviewTranscript transcript={transcript} />
               </aside>
             )}
           </div>
