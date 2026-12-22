@@ -116,7 +116,28 @@ export default async function InterviewPage() {
       and (end_reason is null or end_reason <> 'error')
   `;
   const used = Math.max(0, Number(usedRows[0]?.used ?? 0));
-  const remaining = Math.max(0, timing.weeklyAttemptCap - used);
+  const weeklyUsedRows = await sql`
+    select count(*) as used
+    from interview_attempts
+    where student_id=${user.id}
+      and started_at >= ${since}
+      and ended_at is not null
+      and (end_reason is null or end_reason <> 'error')
+      and coalesce(bonus_credit_used,0) <> 1
+  `;
+  const weeklyUsed = Math.max(0, Number(weeklyUsedRows[0]?.used ?? 0));
+  const remaining = Math.max(0, timing.weeklyAttemptCap - weeklyUsed);
+  const bonusRows = await sql`
+    select coalesce(u.interview_attempt_bonus_granted,0) as granted,
+      (select count(*) from interview_attempts a
+        where a.student_id=u.id and a.bonus_credit_used=1
+          and (a.ended_at is null or a.end_reason is null or a.end_reason <> 'error')) as spent
+    from users u
+    where u.id=${user.id} and u.role='student'
+  `;
+  const bonusAvailable = Math.max(0,
+    Number(bonusRows[0]?.granted ?? 0) - Number(bonusRows[0]?.spent ?? 0),
+  );
 
   const recentRows = await sql`
     select id, level, started_at, ended_at, end_reason, duration_seconds, est_cost_usd
@@ -153,6 +174,7 @@ export default async function InterviewPage() {
       weeklyCap={timing.weeklyAttemptCap}
       used={used}
       remaining={remaining}
+      bonusAvailable={bonusAvailable}
       recentAttempts={recentAttempts}
     />
   );
