@@ -12,6 +12,7 @@
     "migrate:interview-readiness": "node --env-file=.env.local scripts/migrate-interview-readiness.mjs",
     "migrate:resource-date": "node --env-file=.env.local scripts/migrate-resource-date.mjs",
     "migrate:student-last-login": "node --env-file=.env.local scripts/migrate-student-last-login.mjs",
+    "migrate:interview-attempt-reset": "node --env-file=.env.local scripts/migrate-interview-attempt-reset.mjs",
     "smoke": "node --env-file=.env.local scripts/smoke.mjs",
     "security-check": "node --env-file=.env.local scripts/security-check.mjs",
     "agent:dev": "npm --prefix agent run dev",

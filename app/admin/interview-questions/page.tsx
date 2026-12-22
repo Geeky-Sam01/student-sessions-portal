@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
+import { Pencil, Trash2 } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
@@ -9,8 +10,9 @@ import {
   normalizeInterviewQuestionPhase,
   type InterviewQuestionPhase,
 } from '@/lib/interview';
-import { listInterviewQuestions, type InterviewQuestionRow } from '@/lib/interview-questions';
+import { countInterviewQuestionsByLevel, pageInterviewQuestions, type InterviewQuestionRow } from '@/lib/interview-questions';
 import { fail, succeed } from '@/lib/validate';
+import styles from './interview-questions.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +30,8 @@ async function save(f: FormData) {
   'use server';
   await need(true);
 
-  const id = Number(f.get('id')) || 0;
+  const rawId = String(f.get('id') ?? '').trim();
+  const id = rawId ? Number(rawId) : 0;
   const level = String(f.get('level') ?? '');
   const phase = String(f.get('phase') ?? '');
   const question = String(f.get('question') ?? '').trim();
@@ -40,6 +43,7 @@ async function save(f: FormData) {
   const active = f.get('active') === 'on' ? 1 : 0;
   const sortOrder = Number(f.get('sort_order'));
 
+  if (rawId && (!Number.isInteger(id) || id < 1)) fail(PATH, 'Invalid question.');
   if (!INTERVIEW_LEVELS.some((item) => item.key === level)) fail(PATH, 'Choose a valid interview level.');
   if (!INTERVIEW_QUESTION_PHASES.includes(phase as InterviewQuestionPhase)) fail(PATH, 'Choose a valid phase.');
   if (!question) fail(PATH, 'Question text is required.');
@@ -132,11 +136,17 @@ function QuestionForm({ question }: { question?: InterviewQuestionRow }) {
 export default async function ManageInterviewQuestionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ err?: string; ok?: string; edit?: string }>;
+  searchParams: Promise<{ err?: string; ok?: string; edit?: string; page?: string }>;
 }) {
   await need(true);
   const params = await searchParams;
-  const questions = await listInterviewQuestions();
+  const pageSize = 20;
+  const levelCounts = await countInterviewQuestionsByLevel();
+  const totalCount = levelCounts.reduce((sum, item) => sum + item.total, 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const requestedPage = Number(params.page);
+  const page = Math.min(totalPages, Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1);
+  const questions = await pageInterviewQuestions(pageSize, (page - 1) * pageSize);
   const editingId = Number(params.edit) || 0;
   const editing = questions.find((row) => row.id === editingId);
 
@@ -156,16 +166,26 @@ export default async function ManageInterviewQuestionsPage({
         {params.err && <p role="alert" className="alert-error">{params.err}</p>}
         {params.ok && <p role="status" className="alert-success">{params.ok}</p>}
 
-        {INTERVIEW_LEVELS.map((level) => {
-          const rows = questions.filter((row) => row.level === level.key);
-          const activeCount = rows.filter((row) => row.active).length;
-          return (
-            <p key={level.key} className={activeCount ? 'muted' : 'alert-error'}>
-              {level.label}: {activeCount} active question{activeCount === 1 ? '' : 's'}
-              {activeCount ? '' : ' — students cannot start an interview at this level until you add one.'}
-            </p>
-          );
-        })}
+        <section className={styles.levelCards} aria-label="Question sets by level">
+          {INTERVIEW_LEVELS.map((level) => {
+            const counts = levelCounts.find((item) => item.level === level.key);
+            const activeCount = counts?.active ?? 0;
+            const total = counts?.total ?? 0;
+            const label = level.key === 'mid' ? 'Mid' : level.label;
+            return (
+              <article key={level.key} className={styles.levelCard} data-ready={activeCount > 0}>
+                <div className={styles.cardHeading}>
+                  <h2>{label}</h2>
+                  <span className={activeCount > 0 ? styles.readyBadge : styles.emptyBadge}>
+                    {activeCount > 0 ? 'Ready' : 'Needs questions'}
+                  </span>
+                </div>
+                <p className={styles.cardCount}>{activeCount}<span> active</span></p>
+                <p className={styles.cardMeta}>{total} total question{total === 1 ? '' : 's'}</p>
+              </article>
+            );
+          })}
+        </section>
 
         {editing && (
           <section id="edit-question" className="editor-panel p-4 animate-in">
@@ -182,48 +202,83 @@ export default async function ManageInterviewQuestionsPage({
           <div className="editor-body"><QuestionForm /></div>
         </details>
 
-        <div className="table-panel" role="region" aria-label="Interview questions" tabIndex={0}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Level</th>
-                <th scope="col">Phase</th>
-                <th scope="col">Order</th>
-                <th scope="col">Question</th>
-                <th scope="col">Checkpoint</th>
-                <th scope="col">Status</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {questions.length === 0 && (
-                <tr><td colSpan={7} className="muted px-4 py-6">No questions yet. Add one for each level you want students to practise.</td></tr>
-              )}
-              {questions.map((row) => (
-                <tr key={row.id}>
-                  <td data-label="Level">{INTERVIEW_LEVELS.find((item) => item.key === row.level)?.label ?? row.level}</td>
-                  <td data-label="Phase">{PHASE_LABELS[normalizeInterviewQuestionPhase(row.phase)]}</td>
-                  <td data-label="Order">{row.sortOrder}</td>
-                  <td data-label="Question" className="wrap-anywhere">
-                    <span>{row.question}</span>
-                    {row.followUps.length > 0 && <span className="field-help">Follow-ups: {row.followUps.join(' · ')}</span>}
-                  </td>
-                  <td data-label="Checkpoint">{row.required ? 'Required' : 'Optional'}</td>
-                  <td data-label="Status">{row.active ? 'Active' : 'Inactive'}</td>
-                  <td data-label="Actions">
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                      <Link className="btn-secondary" href={`${PATH}?edit=${row.id}#edit-question`}>Edit</Link>
-                      <form action={del}>
-                        <input type="hidden" name="id" value={row.id} />
-                        <FormButton className="btn-danger" pendingLabel="Deleting…" confirmation={`Delete question #${row.id}?`}>Delete</FormButton>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {questions.length === 0 ? (
+          <div className="table-panel"><p className="muted px-4 py-6">No questions yet. Add one for each level you want students to practise.</p></div>
+        ) : (
+          <section className={styles.tree} aria-label="Interview question tree">
+            {INTERVIEW_LEVELS.map((level) => {
+              const rows = questions.filter((row) => row.level === level.key);
+              if (!rows.length) return null;
+              const total = levelCounts.find((item) => item.level === level.key)?.total ?? rows.length;
+              const label = level.key === 'mid' ? 'Mid' : level.label;
+              return (
+                <details key={level.key} className={`editor-panel ${styles.levelGroup}`} open>
+                  <summary className={`editor-summary ${styles.levelSummary}`}>
+                    <span>{label}</span>
+                    <span className={styles.levelSummaryMeta}>{rows.length} shown · {total} total</span>
+                  </summary>
+                  <div className={styles.tablePanel} role="region" aria-label={`${label} questions`} tabIndex={0}>
+                    <table className={`data-table ${styles.questionTable}`}>
+                      <thead>
+                        <tr>
+                          <th scope="col">Phase</th>
+                          <th scope="col">Order</th>
+                          <th scope="col">Question</th>
+                          <th scope="col">Settings</th>
+                          <th scope="col">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id}>
+                            <td data-label="Phase">{PHASE_LABELS[normalizeInterviewQuestionPhase(row.phase)]}</td>
+                            <td data-label="Order">{row.sortOrder}</td>
+                            <td data-label="Question" className="wrap-anywhere">
+                              <span className={styles.questionText}>{row.question}</span>
+                              {row.followUps.length > 0 && (
+                                <details className={styles.followUps}>
+                                  <summary>{row.followUps.length} follow-up{row.followUps.length === 1 ? '' : 's'}</summary>
+                                  <ul>{row.followUps.map((followUp, index) => <li key={`${row.id}-${index}`}>{followUp}</li>)}</ul>
+                                </details>
+                              )}
+                            </td>
+                            <td data-label="Settings">
+                              <div className={styles.settings}>
+                                <span className={row.required ? styles.requiredBadge : styles.optionalBadge}>{row.required ? 'Required' : 'Optional'}</span>
+                                <span className={row.active ? styles.activeBadge : styles.inactiveBadge}>{row.active ? 'Active' : 'Inactive'}</span>
+                              </div>
+                            </td>
+                            <td data-label="Actions">
+                              <div className={styles.actions}>
+                                <Link className={`btn-secondary ${styles.iconButton}`} href={`${PATH}?page=${page}&edit=${row.id}#edit-question`} title={`Edit question #${row.id}`} aria-label={`Edit question #${row.id}`}>
+                                  <Pencil size={16} aria-hidden="true" />
+                                </Link>
+                                <form action={del}>
+                                  <input type="hidden" name="id" value={row.id} />
+                                  <FormButton className={`btn-danger ${styles.iconButton}`} pendingLabel="Deleting…" iconLabel={`Delete question #${row.id}`} confirmation={`Delete question #${row.id}?`}>
+                                    <Trash2 size={16} aria-hidden="true" />
+                                  </FormButton>
+                                </form>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              );
+            })}
+          </section>
+        )}
+
+        {totalPages > 1 && (
+          <nav className={styles.pagination} aria-label="Interview questions pages">
+            {page > 1 ? <Link className="btn-secondary" href={`${PATH}?page=${page - 1}`}>Previous</Link> : <span className="btn-secondary" aria-disabled="true">Previous</span>}
+            <span className={styles.pageCount}>Page {page} of {totalPages} <span>· {totalCount} questions</span></span>
+            {page < totalPages ? <Link className="btn-secondary" href={`${PATH}?page=${page + 1}`}>Next</Link> : <span className="btn-secondary" aria-disabled="true">Next</span>}
+          </nav>
+        )}
       </div>
     </div>
   );

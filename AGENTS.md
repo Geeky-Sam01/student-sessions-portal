@@ -20,6 +20,7 @@ npm run seed            # creates/migrates schema and resets the admin password
 npm run migrate:interview-readiness # additive migration, no account updates
 npm run migrate:resource-date # additive resource creation timestamp
 npm run migrate:student-last-login # additive student login timestamp
+npm run migrate:interview-attempt-reset # additive student interview allowance reset timestamp
 ```
 
 ## Required implementation rules

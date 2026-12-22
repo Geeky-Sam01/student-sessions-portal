@@ -78,6 +78,35 @@ export async function listInterviewQuestions(level?: unknown): Promise<Interview
   return rows.map(fromRow);
 }
 
+/** Admin table page. Pagination is applied by the database so large question banks stay cheap. */
+export async function pageInterviewQuestions(limit: number, offset: number): Promise<InterviewQuestionRow[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const rows = await sql`
+    select id,level,phase,question,follow_ups,required,active,sort_order
+    from interview_questions
+    order by case level when ${'early_career'} then 0 when ${'mid'} then 1 when ${'senior'} then 2 else 3 end, sort_order, id
+    limit ${safeLimit} offset ${safeOffset}
+  `;
+  return rows.map(fromRow);
+}
+
+export type InterviewQuestionLevelCount = { level: string; total: number; active: number };
+
+/** Total and active counts for the level summary cards. */
+export async function countInterviewQuestionsByLevel(): Promise<InterviewQuestionLevelCount[]> {
+  const rows = await sql`
+    select level, count(*) as total, sum(case when active=${1} then 1 else 0 end) as active
+    from interview_questions
+    group by level
+  `;
+  return rows.map((row) => ({
+    level: String(row.level ?? ''),
+    total: Number(row.total ?? 0),
+    active: Number(row.active ?? 0),
+  }));
+}
+
 /** The token route uses this to block a level that the admin has not configured. */
 export async function hasConfiguredQuestions(level: unknown): Promise<boolean> {
   const rows = await sql`select 1 from interview_questions where level=${normalizeInterviewLevel(level)} and active=1 limit 1`;
