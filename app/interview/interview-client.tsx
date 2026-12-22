@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BatteryLow,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
@@ -36,6 +37,7 @@ import {
   type InterviewCheckpointProgress,
   type InterviewStatusMessage,
 } from '@/lib/interview';
+import { InterviewFullscreen, useInterviewBattery, useInterviewWakeLock } from './interview-device';
 
 export type InterviewLevelOption = {
   key: InterviewLevel;
@@ -462,6 +464,9 @@ export function InterviewClient({
   const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const batteryStatus = useInterviewBattery();
+  useInterviewWakeLock(phase === 'active');
+  const fullscreenTargetRef = useRef<HTMLDivElement>(null);
   const [selectedLevel, setSelectedLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
   const [activeLevel, setActiveLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -1320,6 +1325,12 @@ export function InterviewClient({
               ? 'Mic muted'
               : 'Your turn';
   const setupWrapupLabel = formatInterviewSeconds(Math.max(0, maxSeconds - wrapupSeconds));
+  const lowBatteryWarning = batteryStatus === 'low' && (
+    <div className="interview-banner interview-banner-warning" role="status">
+      <BatteryLow size={16} aria-hidden="true" />
+      <span>Battery at 20% or less. Plug in your charger to avoid interruptions.</span>
+    </div>
+  );
 
   return (
     <div className={`interview-shell${phase === 'active' ? ' is-active' : ''}`}>
@@ -1390,6 +1401,11 @@ export function InterviewClient({
               Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
               browser will request microphone access when you test or start.
             </p>
+
+            {lowBatteryWarning}
+            {batteryStatus === 'unavailable' && (
+              <p className="interview-note">If you’re on battery power, plug in before starting.</p>
+            )}
 
             {errorMessage && (
               <div className="alert-error" role="alert">
@@ -1512,7 +1528,7 @@ export function InterviewClient({
       )}
 
       {phase === 'active' && (
-        <div className="interview-layout interview-layout-single">
+        <div className="interview-layout interview-layout-single" ref={fullscreenTargetRef}>
           <section className="interview-panel interview-call" aria-labelledby="interview-call-title">
             <div className="interview-call-head">
               <div className="interview-call-person">
@@ -1538,28 +1554,33 @@ export function InterviewClient({
               </div>
             </div>
 
-            <p className="interview-status" role="status" aria-live="polite">
-              {ending || timeUp || reconnecting ? (
-                <>
-                  <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                  <span>{ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}</span>
-                </>
-              ) : (
-                <>
-                  {mayaSpeaking ? (
-                    <span className="interview-voice-wave" aria-hidden="true">
-                      {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
-                    </span>
-                  ) : micMuted ? (
-                    <MicOff size={14} aria-hidden="true" />
-                  ) : (
-                    <span className="interview-live-dot" aria-hidden="true" />
-                  )}
-                  <span>{liveStatus}</span>
-                  {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
-                </>
-              )}
-            </p>
+            <div className="interview-call-status-row">
+              <p className="interview-status" role="status" aria-live="polite">
+                {ending || timeUp || reconnecting ? (
+                  <>
+                    <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
+                    <span>{ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}</span>
+                  </>
+                ) : (
+                  <>
+                    {mayaSpeaking ? (
+                      <span className="interview-voice-wave" aria-hidden="true">
+                        {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
+                      </span>
+                    ) : micMuted ? (
+                      <MicOff size={14} aria-hidden="true" />
+                    ) : (
+                      <span className="interview-live-dot" aria-hidden="true" />
+                    )}
+                    <span>{liveStatus}</span>
+                    {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
+                  </>
+                )}
+              </p>
+              <InterviewFullscreen targetRef={fullscreenTargetRef} />
+            </div>
+
+            {lowBatteryWarning}
 
             {silenceSecondsLeft !== null && !ending && !showWrapup && !reconnecting && (
               <div className="interview-banner interview-banner-warning">
