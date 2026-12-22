@@ -29,7 +29,6 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
               href={link.href}
               className="nav-link"
               aria-label={link.label}
-              title={link.label}
               aria-current={active ? 'page' : undefined}
             >
               <link.icon className="nav-icon" aria-hidden="true" strokeWidth={1.8} />
@@ -47,7 +46,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
             { href: '/admin/interview-questions', label: 'Interview questions', icon: ListChecks },
           ].map((link) => {
             const active = pathname === link.href || pathname.startsWith(link.href + '/');
-            return <Link key={link.href} href={link.href} className="nav-link" aria-label={link.label} title={link.label} aria-current={active ? 'page' : undefined}>
+            return <Link key={link.href} href={link.href} className="nav-link" aria-label={link.label} aria-current={active ? 'page' : undefined}>
               <link.icon className="nav-icon" aria-hidden="true" strokeWidth={1.8} /><span>{link.label}</span>
             </Link>;
           })}

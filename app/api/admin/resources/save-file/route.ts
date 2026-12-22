@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   if (id) await sql`update resources set title=${title.trim()},category=${category || null},description=${description || null},url=${''},blob_path=${pathname},file_type=${type} where id=${resourceId}`;
   else {
     const max = Number((await sql`select max(sort_order) as value from resources`)[0]?.value ?? 0);
-    await sql`insert into resources(title,category,description,url,blob_path,file_type,sort_order) values (${title.trim()},${category || null},${description || null},${''},${pathname},${type},${max + 1})`;
+    await sql`insert into resources(title,category,description,url,blob_path,file_type,sort_order,created_at) values (${title.trim()},${category || null},${description || null},${''},${pathname},${type},${max + 1},${Date.now()})`;
   }
   if (old?.blob_path) await del(old.blob_path);
   return NextResponse.json({ ok: true });

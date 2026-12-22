@@ -1,7 +1,8 @@
 'use client';
 
 import { useActionState, useCallback, useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { ClipboardList, X } from 'lucide-react';
+import styles from './student-table.module.css';
 import { FormButton } from '@/app/form-button';
 import { formatInterviewCostUsd, formatInterviewSeconds } from '@/lib/interview';
 import {
@@ -281,8 +282,9 @@ export function AiInterviewModal({
 
   return (
     <>
-      <button type="button" className="btn-secondary interview-small-btn" onClick={() => setOpen(true)}>
-        Details
+      <button type="button" className={`btn-secondary ${styles.iconButton}`} aria-label="AI Interview details"
+        title="AI Interview details" onClick={() => setOpen(true)}>
+        <ClipboardList size={16} aria-hidden="true" />
       </button>
       {open && (
         <div

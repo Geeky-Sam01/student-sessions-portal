@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function ResourcesPage() {
   const user = await need();
   if (user.role === 'student' && !studentAccessIsActive(user.access_until)) return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} />;
-  const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order from resources order by sort_order,id`;
+  const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order,created_at from resources order by sort_order,id`;
 
   return (
     <div>

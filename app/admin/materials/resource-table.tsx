@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { FormButton } from '@/app/form-button';
+import { ResourceDate, ResourceDateSort, sortByResourceDate, type ResourceDateOrder } from '@/app/resources/resource-date';
 import { cleanUrl } from '@/lib/validate';
 import { reorderResource } from './actions';
 
@@ -14,6 +15,7 @@ type Resource = {
   description: string | null;
   url: string | null;
   blob_path: string | null;
+  created_at: number | string | null;
 };
 const pageSizes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
@@ -26,18 +28,27 @@ export function ResourceTable({ resources, removeAction }: {
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [dateOrder, setDateOrder] = useState<ResourceDateOrder>('none');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   useEffect(() => setItems(resources), [resources]);
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return query ? items.filter((resource) => [resource.title, resource.category, resource.description, resource.url]
+    const matching = query ? items.filter((resource) => [resource.title, resource.category, resource.description, resource.url]
       .some((value) => String(value ?? '').toLocaleLowerCase().includes(query))) : items;
-  }, [items, search]);
+    return sortByResourceDate(matching, dateOrder);
+  }, [items, search, dateOrder]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * pageSize;
   const visible = filtered.slice(start, start + pageSize);
+  const dateSorted = dateOrder !== 'none';
+  const reorderDisabled = saving || Boolean(search.trim()) || dateSorted;
+
+  function changeDateOrder(order: ResourceDateOrder) {
+    setDateOrder(order);
+    setPage(1);
+  }
 
   async function move(id: number, direction: 'up' | 'down') {
     if (saving) return;
@@ -75,11 +86,13 @@ export function ResourceTable({ resources, removeAction }: {
           {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
         </select>
       </label>
+      <ResourceDateSort mobile order={dateOrder} onChange={changeDateOrder} />
     </div>
     <div className="table-panel" role="region" aria-label="Resources management" tabIndex={0} aria-busy={saving}>
       {message && <p role="alert" className="alert-error m-3">{message}</p>}
       {saving && <p className="muted px-4 pt-3 text-xs">Saving order…</p>}
-      {(search.trim() || visible.length < items.length) && <p className="muted px-4 pt-3 text-xs">Clear search to reorder. Items at page boundaries stay in place while another page is hidden.</p>}
+      {dateSorted ? <p className="muted px-4 pt-3 text-xs">Restore the default order to move resources.</p>
+        : (search.trim() || visible.length < items.length) && <p className="muted px-4 pt-3 text-xs">Clear search to reorder. Items at page boundaries stay in place while another page is hidden.</p>}
       <table className="data-table">
         <thead>
           <tr>
@@ -88,6 +101,9 @@ export function ResourceTable({ resources, removeAction }: {
             <th scope="col">Type</th>
             <th scope="col">Description</th>
             <th scope="col">Link</th>
+            <th scope="col" aria-sort={dateSorted ? dateOrder : undefined}>
+              <ResourceDateSort order={dateOrder} onChange={changeDateOrder} />
+            </th>
             <th scope="col">Actions</th>
           </tr>
         </thead>
@@ -103,10 +119,11 @@ export function ResourceTable({ resources, removeAction }: {
               <td data-label="Link">
                 {resource.blob_path ? <Link className="text-link" href={`/resources/${resource.id}`}>Preview file</Link> : url ? <a className="text-link inline-flex items-center gap-1.5" href={url} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} aria-hidden="true" /></a> : '—'}
               </td>
+              <td data-label="Date added" className="muted whitespace-nowrap"><ResourceDate timestamp={resource.created_at} /></td>
               <td data-label="Actions">
                 <div className="flex items-center gap-2">
-                  <button type="button" className="btn-secondary" disabled={saving || !!search.trim() || itemIndex === 0 || (index === 0 && currentPage > 1)} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
-                  <button type="button" className="btn-secondary" disabled={saving || !!search.trim() || itemIndex === items.length - 1 || (index === visible.length - 1 && currentPage < pageCount)} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
+                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === 0 || (index === 0 && currentPage > 1)} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
+                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === items.length - 1 || (index === visible.length - 1 && currentPage < pageCount)} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
                   <Link className="btn-secondary" href={`/admin/materials?edit=${resource.id}#edit-material`} aria-label={`Edit ${resource.title}`}>Edit</Link>
                   <form action={removeAction}>
                     <input type="hidden" name="id" value={resource.id} />

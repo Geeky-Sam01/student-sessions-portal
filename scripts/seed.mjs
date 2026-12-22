@@ -30,6 +30,7 @@ if (isPostgres) {
   try { await sql.query(`alter table password_setup_tokens add column token_ciphertext text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
+  await sql.query(`alter table users add column if not exists last_login_at bigint`);
   try { await sql.query(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column ai_interview_enabled integer not null default 0`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
@@ -41,7 +42,8 @@ if (isPostgres) {
   try { await sql.query(`alter table sessions add column description text`); } catch { /* already exists */ }
   try { await sql.query(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
   await sql.query(`create index if not exists sessions_track_idx on sessions(track)`);
-  await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
+  await sql.query(`create table if not exists resources(id serial primary key, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0, created_at bigint)`);
+  await sql.query(`alter table resources add column if not exists created_at bigint`);
   await sql.query(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0, promo_active integer not null default 1)`);
   try { await sql.query(`alter table track_progress add column promo_active integer not null default 1`); } catch { /* already exists */ }
   await sql.query(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`);
@@ -107,6 +109,9 @@ if (isPostgres) {
   try { db.exec(`alter table password_setup_tokens add column token_ciphertext text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column onboarded_at text`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column access_until text`); } catch { /* already exists */ }
+  if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'last_login_at')) {
+    db.exec(`alter table users add column last_login_at integer`);
+  }
   try { db.exec(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column ai_interview_enabled integer not null default 0`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
@@ -118,7 +123,10 @@ if (isPostgres) {
   try { db.exec(`alter table sessions add column description text`); } catch { /* already exists */ }
   try { db.exec(`alter table sessions add column track text not null default 'basic'`); } catch { /* already exists */ }
   db.exec(`create index if not exists sessions_track_idx on sessions(track)`);
-  db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0)`);
+  db.exec(`create table if not exists resources(id integer primary key autoincrement, title text not null, category text, description text, url text, blob_path text, file_type text, sort_order integer not null default 0, created_at integer)`);
+  if (!db.prepare('pragma table_info(resources)').all().some((column) => column.name === 'created_at')) {
+    db.exec('alter table resources add column created_at integer');
+  }
   db.exec(`create table if not exists track_progress(track_key text primary key, progress integer not null default 0, promo_active integer not null default 1)`);
   try { db.exec(`alter table track_progress add column promo_active integer not null default 1`); } catch { /* already exists */ }
   db.prepare(`insert into track_progress(track_key,progress) values ('advance',0) on conflict (track_key) do nothing`).run();

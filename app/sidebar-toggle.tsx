@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const preferenceKey = 'portal-sidebar-collapsed';
 
@@ -21,7 +21,7 @@ export function SidebarToggle() {
     document.querySelector('.app-shell')?.classList.toggle('sidebar-collapsed', next);
   }
 
-  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const Icon = collapsed ? ChevronRight : ChevronLeft;
   return (
     <button
       className="sidebar-toggle"

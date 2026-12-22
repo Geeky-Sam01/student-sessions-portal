@@ -1,16 +1,20 @@
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
+import { CalendarPlus, Mic, MicOff, Trash2 } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
-import { fail, isUniqueViolation, succeed } from '@/lib/validate';
+import { fail, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
 import { extendStudentAccess, toggleAiInterview } from './actions';
 import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack } from '@/lib/tracks';
 import { revokePasswordInvites } from '@/lib/password-invites';
 import { WEEKLY_ATTEMPT_WINDOW_MS, formatInterviewCostUsd, interviewLevelLabel } from '@/lib/interview';
-import { studentAccessDaysRemaining, studentAccessIsActive } from '@/lib/student-access';
+import { studentAccessDaysRemaining, studentAccessIsActive, todayInPortalTimezone } from '@/lib/student-access';
 import { AiInterviewModal, type AdminInterviewAttempt } from './ai-interview-modal';
+import { StudentPasswordDialog } from './student-password-dialog';
+import { StudentTable, type StudentRow } from './student-table';
+import styles from './student-table.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,10 +86,14 @@ function endReasonLabel(reason: string): string {
   }
 }
 
+const loginDateFormat = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short',
+});
+
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
-  const st = await sql`select id,username,name,onboarded_at,access_until,advance_waitlist,ai_interview_enabled,interview_level from users where role='student' order by name`;
+  const st = await sql`select id,username,name,access_until,last_login_at,advance_waitlist,ai_interview_enabled,interview_level from users where role='student' order by username`;
   const usageRows = await sql`
     select student_id, count(*) as n, sum(est_cost_usd) as cost from interview_attempts
     where ended_at is not null and started_at >= ${Date.now() - WEEKLY_ATTEMPT_WINDOW_MS}
@@ -144,7 +152,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   }
 
   const totalStudents = st.length;
-  const activeAccessCount = st.filter((s) => studentAccessIsActive(s.access_until)).length;
+  const today = todayInPortalTimezone();
+  const activeAccessCount = st.filter((s) => studentAccessIsActive(s.access_until, today)).length;
   const activatedCount = st.filter((s) => Number(s.ai_interview_enabled ?? 0) === 1).length;
   const weeklyAttempts = Array.from(usageByStudent.values()).reduce((sum, usage) => sum + usage.attempts, 0);
   const weeklyCost = Array.from(usageByStudent.values()).reduce((sum, usage) => sum + usage.costUsd, 0);
@@ -187,120 +196,120 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         </div>
       </details>
 
-      <div className="table-panel" role="region" aria-label="Student list" tabIndex={0}>
-        <table className="data-table student-table">
-          <thead>
-            <tr>
-              <th scope="col">Student</th>
-              <th scope="col">Access &amp; invite</th>
-              <th scope="col">AI Interview</th>
-              <th scope="col">Advance wait-list</th>
-              <th scope="col">Sessions</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {st.map((s) => {
-              const completedByTrack = sessionsByStudent.get(Number(s.id)) ?? {};
-              const basicCompleted = Math.min(BASIC_TRACK_TOTAL, completedByTrack.basic ?? 0);
-              const advanceCompleted = Math.min(ADVANCE_TRACK_TOTAL, completedByTrack.advance ?? 0);
-              const activeAccess = studentAccessIsActive(s.access_until);
-              const daysLeft = Math.max(0, studentAccessDaysRemaining(s.access_until) ?? 0);
-              const enabled = Number(s.ai_interview_enabled ?? 0) === 1;
-              const attemptCount = usageByStudent.get(Number(s.id))?.attempts ?? 0;
-              const attempts = attemptsByStudent.get(Number(s.id)) ?? [];
-              return (
-                <tr key={s.id}>
-                  <td data-label="Student">
-                    <div className="student-cell">
-                      <p className="student-cell-name wrap-anywhere">@{s.username}</p>
-                    </div>
-                  </td>
-                  <td data-label="Access & invite">
-                    <div className="student-cell">
-                      <p className="student-access-line">
-                        <span className={activeAccess ? 'ai-pill ai-pill-ok' : 'ai-pill ai-pill-danger'}>
-                          {activeAccess ? 'Active' : 'Inactive'}
-                        </span>
-                        <span className="muted">
-                          {daysLeft} day{daysLeft === 1 ? '' : 's'} left
-                        </span>
-                      </p>
-                    </div>
-                  </td>
-                  <td data-label="AI Interview">
-                    <div className="student-cell">
-                      <p className="student-access-line">
-                        <span className={enabled ? 'ai-pill ai-pill-ok' : 'ai-pill ai-pill-neutral'}>
-                          {enabled ? 'Active' : 'Inactive'}
-                        </span>
-                      </p>
-                      <p className="muted student-usage-line">
-                        {attemptCount} attempt{attemptCount === 1 ? '' : 's'} in the last 7 days
-                      </p>
-                    </div>
-                  </td>
-                  <td data-label="Advance wait-list" className="muted whitespace-nowrap">
-                    {Number(s.advance_waitlist ?? 0) === 1 ? 'Joined' : 'Not joined'}
-                  </td>
-                  <td data-label="Sessions">
-                    <div className="student-cell">
-                      <p className="student-count-line">
-                        Basic <span className="tabular-nums">{basicCompleted} / {BASIC_TRACK_TOTAL}</span>
-                      </p>
-                      <p className="student-count-line">
-                        Advance <span className="tabular-nums">{advanceCompleted} / {ADVANCE_TRACK_TOTAL}</span>
-                      </p>
-                    </div>
-                  </td>
-                  <td data-label="Actions">
-                    <div className="student-row-actions">
-                      <details className="student-password">
-                        <summary className="btn-secondary">Change password</summary>
-                        <form action={pw} className="mt-3 grid gap-2">
-                          <input type="hidden" name="id" value={s.id} />
-                          <label className="field-label">
-                            New password (at least 8 characters)
-                            <input className="field-input" name="p" type="password" minLength={8} autoComplete="new-password" required />
-                          </label>
-                          <div><FormButton pendingLabel="Saving…">Save password</FormButton></div>
-                        </form>
-                      </details>
-                      <form action={extendStudentAccess}>
-                        <input type="hidden" name="id" value={s.id} />
-                        <FormButton className="btn-secondary" pendingLabel="Extending…">Add 90 days</FormButton>
-                      </form>
-                      <form action={toggleAiInterview} data-ai-interview-form={s.id}>
-                        <input type="hidden" name="id" value={s.id} />
-                        <FormButton className="btn-secondary" pendingLabel={enabled ? 'Deactivating…' : 'Activating…'}>
-                          {enabled ? 'Deactivate AI Interview' : 'Activate AI Interview'}
-                        </FormButton>
-                      </form>
-                      <AiInterviewModal
-                        studentId={Number(s.id)}
-                        studentName={String(s.name ?? '')}
-                        username={String(s.username ?? '')}
-                        activated={enabled}
-                        levelLabel={interviewLevelLabel(s.interview_level)}
-                        attempts={attempts}
-                      />
-                      <form action={del}>
-                        <input type="hidden" name="id" value={s.id} />
-                        <FormButton className="btn-danger" pendingLabel="Deleting…" confirmation={`Delete the student account for ${s.name}?`}>
-                          Delete
-                        </FormButton>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {st.length === 0 && (
-          <p className="muted px-4 py-6">No students yet. Use the form above to add the first one.</p>
-        )}
-      </div>
+      <StudentTable rows={st.map((s): StudentRow => {
+        const completedByTrack = sessionsByStudent.get(Number(s.id)) ?? {};
+        const basicCompleted = Math.min(BASIC_TRACK_TOTAL, completedByTrack.basic ?? 0);
+        const advanceCompleted = Math.min(ADVANCE_TRACK_TOTAL, completedByTrack.advance ?? 0);
+        const daysLeft = studentAccessDaysRemaining(s.access_until, today);
+        const activeAccess = daysLeft !== null;
+        const expiring = activeAccess && daysLeft <= 7;
+        const accessLabel = expiring ? 'Expiring soon' : activeAccess ? 'Active' : 'Deactivated';
+        const daysAvailable = daysLeft === null ? '0 days left' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+        const lastLogin = new Date(Number(s.last_login_at ?? 0));
+        const lastLoginTime = lastLogin.getTime() > 0 ? lastLogin.getTime() : null;
+        const enabled = Number(s.ai_interview_enabled ?? 0) === 1;
+        const waitlisted = Number(s.advance_waitlist ?? 0) === 1;
+        const interviewLabel = enabled ? 'Deactivate AI Interview' : 'Activate AI Interview';
+        const InterviewIcon = enabled ? MicOff : Mic;
+        const attemptCount = usageByStudent.get(Number(s.id))?.attempts ?? 0;
+        const attempts = attemptsByStudent.get(Number(s.id)) ?? [];
+        return {
+          id: Number(s.id),
+          name: String(s.name),
+          sortValues: {
+            student: String(s.username),
+            access: s.access_until ? String(s.access_until).slice(0, 10) : null,
+            lastLogin: lastLoginTime,
+            interview: `${Number(enabled)} ${attemptCount}`,
+            waitlist: Number(waitlisted),
+            sessions: basicCompleted + advanceCompleted,
+          },
+          content: <>
+            <td data-label="Student">
+              <div className="student-cell">
+                <p className="student-cell-name wrap-anywhere" title={s.name}>@{s.username}<span className="sr-only"> ({s.name})</span></p>
+              </div>
+            </td>
+            <td data-label="Access & invite">
+              <div className="student-cell">
+                <p className="student-access-line">
+                  <span className={`ai-pill ${expiring ? styles.expiring : activeAccess ? 'ai-pill-ok' : 'ai-pill-danger'}`} title={daysAvailable}>
+                    {accessLabel}<span className="sr-only"> ({daysAvailable})</span>
+                  </span>
+                </p>
+              </div>
+            </td>
+            <td data-label="Last login" className="muted">
+              {lastLoginTime !== null ? <time dateTime={lastLogin.toISOString()} title="India Standard Time">{loginDateFormat.format(lastLogin)} IST</time> : 'No login recorded'}
+            </td>
+            <td data-label="AI Interview">
+              <div className="student-cell">
+                <p className="student-access-line">
+                  <span className={enabled ? 'ai-pill ai-pill-ok' : 'ai-pill ai-pill-neutral'}>
+                    {enabled ? 'Active' : 'Inactive'}
+                  </span>
+                </p>
+                <p className="muted student-usage-line">
+                  {attemptCount} attempt{attemptCount === 1 ? '' : 's'} in the last 7 days
+                </p>
+              </div>
+            </td>
+            <td data-label="Advance wait-list" className="muted whitespace-nowrap">
+              {waitlisted ? 'Joined' : 'Not joined'}
+            </td>
+            <td data-label="Sessions">
+              <div className="student-cell">
+                <p className="student-count-line">
+                  Basic <span className="tabular-nums">{basicCompleted} / {BASIC_TRACK_TOTAL}</span>
+                </p>
+                <p className="student-count-line">
+                  Advance <span className="tabular-nums">{advanceCompleted} / {ADVANCE_TRACK_TOTAL}</span>
+                </p>
+              </div>
+            </td>
+            <td data-label="Actions">
+              <div className={styles.actions}>
+                <StudentPasswordDialog>
+                  <form action={pw} className="grid gap-2">
+                    <input type="hidden" name="id" value={s.id} />
+                    <label className="field-label">
+                      New password (at least 8 characters)
+                      <input className="field-input" name="p" type="password" minLength={8} autoComplete="new-password" required />
+                    </label>
+                    <div><FormButton pendingLabel="Saving…">Save password</FormButton></div>
+                  </form>
+                </StudentPasswordDialog>
+                <form action={extendStudentAccess}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel="Extending…" iconLabel="Add 90 days">
+                    <CalendarPlus size={16} aria-hidden="true" />
+                  </FormButton>
+                </form>
+                <form action={toggleAiInterview} data-ai-interview-form={s.id}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel={enabled ? 'Deactivating…' : 'Activating…'} iconLabel={interviewLabel}>
+                    <InterviewIcon size={16} aria-hidden="true" />
+                  </FormButton>
+                </form>
+                <AiInterviewModal
+                  studentId={Number(s.id)}
+                  studentName={String(s.name ?? '')}
+                  username={String(s.username ?? '')}
+                  activated={enabled}
+                  levelLabel={interviewLevelLabel(s.interview_level)}
+                  attempts={attempts}
+                />
+                <form action={del}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <FormButton className={`btn-danger ${styles.iconButton}`} pendingLabel="Deleting…" iconLabel="Delete student" confirmation={`Delete the student account for ${s.name}?`}>
+                    <Trash2 size={16} aria-hidden="true" />
+                  </FormButton>
+                </form>
+              </div>
+            </td>
+          </>,
+        };
+        })} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { todayInPortalTimezone } from '@/lib/student-access';
 import { trackLabel } from '@/lib/tracks';
 import { SessionGrid } from './session-grid';
 import { CalBookingButton } from './cal-booking-button';
+import { StudentResourceLinks } from './student-resource-links';
 
 type Audience = 'admin' | 'student';
 
@@ -69,7 +70,7 @@ export function SessionListView({
             if (session.material_url) links.push({ label: isStudent ? 'Materials' : 'Material', url: session.material_url, icon: FileText });
             const sessionDate = isoDate(session.session_date);
             const completedSession = isComplete(session);
-            const linkList = (
+            const linkList = isStudent ? <StudentResourceLinks sessionId={session.id} links={links.map(({ label, url, icon }) => ({ label, url, iconName: icon === Video ? 'presentation' : 'material' }))} /> : (
               <div className={`session-links${isStudent ? ' student-session-links' : ''}`}>
                 {links.map((link) => (
                   <a key={link.label} className="resource-link" href={link.url} target="_blank" rel="noreferrer" aria-label={isStudent ? `${link.label}; opens in a new tab` : undefined}>
