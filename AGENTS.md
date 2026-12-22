@@ -21,6 +21,7 @@ npm run migrate:interview-readiness # additive migration, no account updates
 npm run migrate:resource-date # additive resource creation timestamp
 npm run migrate:student-last-login # additive student login timestamp
 npm run migrate:interview-attempt-reset # additive student interview allowance reset timestamp
+npm run migrate:interview-attempt-bonus # additive one-time extra interview attempts
 ```
 
 ## Required implementation rules

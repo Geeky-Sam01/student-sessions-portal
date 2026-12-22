@@ -21,7 +21,7 @@ const defaultAccessUntil = expiryDate.toISOString().slice(0, 10);
 if (isPostgres) {
   const sql = neon(url);
   await sql.query(
-    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at bigint)`,
+    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at bigint, interview_attempt_bonus_granted integer not null default 0)`,
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
@@ -35,6 +35,7 @@ if (isPostgres) {
   try { await sql.query(`alter table users add column ai_interview_enabled integer not null default 0`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
   await sql.query(`alter table users add column if not exists interview_attempt_reset_at bigint`);
+  await sql.query(`alter table users add column if not exists interview_attempt_bonus_granted integer not null default 0`);
   await sql.query(`update users set onboarded_at=$1 where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [today]);
   await sql.query(`update users set access_until=$1 where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`, [defaultAccessUntil]);
   await sql.query(
@@ -65,7 +66,8 @@ if (isPostgres) {
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at bigint not null, attempts int not null, blocked_until bigint not null, updated_at bigint not null)`,
   );
   await sql.query(`create index if not exists login_rate_limits_updated_at_idx on login_rate_limits(updated_at)`);
-  await sql.query(`create table if not exists interview_attempts(id serial primary key, student_id int not null references users(id) on delete cascade, level text not null default 'early_career', room_name text unique not null, started_at bigint not null, ended_at bigint, end_reason text, duration_seconds integer not null default 0, stt_seconds integer not null default 0, llm_input_tokens integer not null default 0, llm_output_tokens integer not null default 0, tts_characters integer not null default 0, est_cost_usd real not null default 0, models_used text, grade_json text, graded_at bigint)`);
+  await sql.query(`create table if not exists interview_attempts(id serial primary key, student_id int not null references users(id) on delete cascade, level text not null default 'early_career', room_name text unique not null, started_at bigint not null, ended_at bigint, end_reason text, duration_seconds integer not null default 0, stt_seconds integer not null default 0, llm_input_tokens integer not null default 0, llm_output_tokens integer not null default 0, tts_characters integer not null default 0, est_cost_usd real not null default 0, models_used text, grade_json text, graded_at bigint, bonus_credit_used integer not null default 0)`);
+  await sql.query(`alter table interview_attempts add column if not exists bonus_credit_used integer not null default 0`);
   await sql.query(`alter table interview_attempts add column if not exists grade_json text`);
   await sql.query(`alter table interview_attempts add column if not exists graded_at bigint`);
   await sql.query(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);
@@ -100,7 +102,7 @@ if (isPostgres) {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(
-    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at integer)`,
+    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at integer, interview_attempt_bonus_granted integer not null default 0)`,
   );
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
@@ -118,6 +120,9 @@ if (isPostgres) {
   try { db.exec(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
   if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'interview_attempt_reset_at')) {
     db.exec(`alter table users add column interview_attempt_reset_at integer`);
+  }
+  if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'interview_attempt_bonus_granted')) {
+    db.exec(`alter table users add column interview_attempt_bonus_granted integer not null default 0`);
   }
   db.prepare(`update users set onboarded_at=? where role='student' and onboarded_at is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(today);
   db.prepare(`update users set access_until=? where role='student' and access_until is null and not exists (select 1 from password_setup_tokens t where t.user_id=users.id and t.used_at is null)`).run(defaultAccessUntil);
@@ -151,7 +156,10 @@ if (isPostgres) {
     `create table if not exists login_rate_limits(bucket_key text primary key, window_started_at integer not null, attempts integer not null, blocked_until integer not null, updated_at integer not null)`,
   );
   db.exec(`create index if not exists login_rate_limits_updated_at_idx on login_rate_limits(updated_at)`);
-  db.exec(`create table if not exists interview_attempts(id integer primary key autoincrement, student_id integer not null references users(id) on delete cascade, level text not null default 'early_career', room_name text unique not null, started_at integer not null, ended_at integer, end_reason text, duration_seconds integer not null default 0, stt_seconds integer not null default 0, llm_input_tokens integer not null default 0, llm_output_tokens integer not null default 0, tts_characters integer not null default 0, est_cost_usd real not null default 0, models_used text, grade_json text, graded_at integer)`);
+  db.exec(`create table if not exists interview_attempts(id integer primary key autoincrement, student_id integer not null references users(id) on delete cascade, level text not null default 'early_career', room_name text unique not null, started_at integer not null, ended_at integer, end_reason text, duration_seconds integer not null default 0, stt_seconds integer not null default 0, llm_input_tokens integer not null default 0, llm_output_tokens integer not null default 0, tts_characters integer not null default 0, est_cost_usd real not null default 0, models_used text, grade_json text, graded_at integer, bonus_credit_used integer not null default 0)`);
+  if (!db.prepare(`pragma table_info(interview_attempts)`).all().some((column) => column.name === 'bonus_credit_used')) {
+    db.exec(`alter table interview_attempts add column bonus_credit_used integer not null default 0`);
+  }
   try { db.exec(`alter table interview_attempts add column grade_json text`); } catch { /* already exists */ }
   try { db.exec(`alter table interview_attempts add column graded_at integer`); } catch { /* already exists */ }
   db.exec(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);

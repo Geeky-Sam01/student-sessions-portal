@@ -93,24 +93,35 @@ export async function POST(request: Request) {
   // Weekly cap counts ended attempts except network/infrastructure failures.
   const since = now - WEEKLY_ATTEMPT_WINDOW_MS;
   const countable = await sql`
-    select a.id, a.started_at from interview_attempts a
-    join users u on u.id=a.student_id
-    where a.student_id=${studentId}
-      and a.started_at >= ${since}
-      and a.ended_at is not null
-      and (a.end_reason is null or a.end_reason <> 'error')
-      and (u.interview_attempt_reset_at is null or a.started_at >= u.interview_attempt_reset_at)
-    order by a.started_at asc
+    select id, started_at, bonus_credit_used from interview_attempts
+    where student_id=${studentId}
+      and started_at >= ${since}
+      and ended_at is not null
+      and (end_reason is null or end_reason <> 'error')
+    order by started_at asc
   `;
   const used = countable.length;
-  if (used >= timing.weeklyAttemptCap) {
-    const oldest = countable.length ? Number(countable[0].started_at ?? now) : now;
+  const standardUsed = countable.filter((row) => Number(row.bonus_credit_used ?? 0) !== 1);
+  const bonusGrantRows = await sql`
+    select interview_attempt_bonus_granted from users where id=${studentId} and role='student'
+  `;
+  const bonusSpentRows = await sql`
+    select count(*) as n from interview_attempts
+    where student_id=${studentId} and bonus_credit_used=1
+      and (ended_at is null or end_reason is null or end_reason <> 'error')
+  `;
+  const bonusGranted = Math.max(0, Number(bonusGrantRows[0]?.interview_attempt_bonus_granted ?? 0));
+  const bonusSpent = Math.max(0, Number(bonusSpentRows[0]?.n ?? 0));
+  const bonusAvailable = Math.max(0, bonusGranted - bonusSpent);
+  const usesBonusCredit = standardUsed.length >= timing.weeklyAttemptCap;
+  if (usesBonusCredit && bonusAvailable === 0) {
+    const oldest = standardUsed.length ? Number(standardUsed[0].started_at ?? now) : now;
     const resetsAt = new Date(oldest + WEEKLY_ATTEMPT_WINDOW_MS).toISOString();
     return jsonError(
       429,
       'weekly_cap',
-      `You have used all ${timing.weeklyAttemptCap} interview attempts for this week. You can try again after ${new Date(resetsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}.`,
-      { cap: timing.weeklyAttemptCap, used, resetsAt },
+      `You have used all ${timing.weeklyAttemptCap} weekly attempts and your extra attempts. You can try again after ${new Date(resetsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}.`,
+      { cap: timing.weeklyAttemptCap, used, standardUsed: standardUsed.length, bonusAvailable, resetsAt },
     );
   }
 
@@ -151,8 +162,8 @@ export async function POST(request: Request) {
   let attemptId: number;
   try {
     const inserted = await sql`
-      insert into interview_attempts(student_id, level, room_name, started_at)
-      values (${studentId}, ${level}, ${roomName}, ${now})
+      insert into interview_attempts(student_id, level, room_name, started_at, bonus_credit_used)
+      values (${studentId}, ${level}, ${roomName}, ${now}, ${usesBonusCredit ? 1 : 0})
       returning id
     `;
     attemptId = Number(inserted[0]?.id);

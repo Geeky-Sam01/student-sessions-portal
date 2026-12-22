@@ -44,6 +44,7 @@ For local AI Interview calls, set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API
 | `npm run migrate:resource-date` | Add the resource creation timestamp column. |
 | `npm run migrate:student-last-login` | Add the student last sign-in timestamp column. |
 | `npm run migrate:interview-attempt-reset` | Add the student interview allowance reset timestamp column. |
+| `npm run migrate:interview-attempt-bonus` | Add one-time extra interview attempt credits and attempt tracking. |
 
 The optional smoke check covers the login redirect and page, admin pages, and custom 404. CI runs the broader security integration check against a disposable database, covering student isolation, admin gates, invite setup, throttling, completions, interview authorization, worker readiness, attempt handling, and token claims.
 
@@ -83,7 +84,7 @@ After 90 seconds of candidate silence by default, Maya asks if the candidate is 
 
 ## Deployment
 
-For existing databases, run `npm run migrate:resource-date`, `npm run migrate:student-last-login`, and `npm run migrate:interview-attempt-reset` before deploying the table changes. These migrations preserve existing rows. Resources added before the migration have no recorded creation date, and student login history starts with each student's next successful sign-in.
+For existing databases, run `npm run migrate:resource-date`, `npm run migrate:student-last-login`, `npm run migrate:interview-attempt-reset`, and `npm run migrate:interview-attempt-bonus` before deploying the table changes. These migrations preserve existing rows. Resources added before the migration have no recorded creation date, and student login history starts with each student's next successful sign-in.
 
 Production changes follow `dev` → GitHub pull request → passing CI → `main`. Vercel deploys from `main`. Do not deploy production manually through the Vercel CLI.
 
