@@ -62,6 +62,7 @@ type InterviewClientProps = {
   weeklyCap: number;
   used: number;
   remaining: number;
+  bonusAvailable: number;
   recentAttempts: InterviewAttemptSummary[];
 };
 
@@ -307,6 +308,7 @@ export function InterviewClient({
   weeklyCap,
   used,
   remaining,
+  bonusAvailable,
   recentAttempts,
 }: InterviewClientProps) {
   const router = useRouter();
@@ -1148,6 +1150,7 @@ export function InterviewClient({
   const activeLevelOption = levels.find((option) => option.key === activeLevel);
   const activeLevelLabel = activeLevelOption?.label ?? 'Practice';
   const setupDisabled = phase === 'starting';
+  const hasInterviewAllowance = remaining > 0 || bonusAvailable > 0;
   const interviewClockStarted = startedAtRef.current !== null;
   const remainingSeconds = Math.max(0, callMaxSeconds - elapsedSeconds);
   const inWrapup = interviewClockStarted && elapsedSeconds >= callWrapupSeconds;
@@ -1204,7 +1207,7 @@ export function InterviewClient({
                 </div>
               </div>
               <span className="interview-cap-pill">
-                {remaining} {remaining === 1 ? 'attempt' : 'attempts'} left this week
+                {remaining} weekly left · {bonusAvailable} extra available
               </span>
             </div>
 
@@ -1265,7 +1268,16 @@ export function InterviewClient({
               </div>
             )}
 
-            {remaining <= 0 && (
+            {remaining <= 0 && bonusAvailable > 0 && (
+              <div className="interview-banner interview-banner-info" role="status">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>
+                  Your weekly limit is used. You still have {bonusAvailable} extra interview {bonusAvailable === 1 ? 'attempt' : 'attempts'} available.
+                </span>
+              </div>
+            )}
+
+            {!hasInterviewAllowance && (
               <div className="interview-banner interview-banner-info" role="status">
                 <AlertTriangle size={16} aria-hidden="true" />
                 <span>
@@ -1280,7 +1292,7 @@ export function InterviewClient({
                 type="button"
                 className="btn-primary interview-start-btn"
                 onClick={() => { void startInterview(); }}
-                disabled={setupDisabled || remaining <= 0}
+                disabled={setupDisabled || !hasInterviewAllowance}
               >
                 <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
                 {setupDisabled ? (
@@ -1583,6 +1595,12 @@ export function InterviewClient({
                     {remaining} of {weeklyCap}
                   </dd>
                 </div>
+                {bonusAvailable > 0 && (
+                  <div>
+                    <dt>Extra attempts available</dt>
+                    <dd className="tabular-nums">{bonusAvailable}</dd>
+                  </div>
+                )}
               </dl>
 
               {copy.tone !== 'error' && (
@@ -1592,7 +1610,7 @@ export function InterviewClient({
                 </p>
               )}
 
-              {remaining <= 0 && (
+              {!hasInterviewAllowance && (
                 <div className="interview-banner interview-banner-info" role="status">
                   <AlertTriangle size={16} aria-hidden="true" />
                   <span>
@@ -1607,7 +1625,7 @@ export function InterviewClient({
                   type="button"
                   className="btn-primary"
                   onClick={startAnother}
-                  disabled={remaining <= 0}
+                  disabled={!hasInterviewAllowance}
                 >
                   <RotateCcw size={16} aria-hidden="true" />
                   <span>Start another interview</span>
