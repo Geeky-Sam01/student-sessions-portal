@@ -54,7 +54,6 @@ export class CheckpointTracker {
   interviewerSpoke(): void {
     if (this.current) {
       this.asked = true;
-      this.consumedTurn = this.turn;
     }
   }
   candidateSpoke(text: string): void {
@@ -95,7 +94,7 @@ export class CheckpointTracker {
     const next = this.current;
     return next
       ? `Checkpoint ${currentPosition} recorded. Continue with checkpoint ${this.position}: ${next.question}`
-      : 'All checkpoints are covered or skipped. If you have not asked your closing question yet, ask it now, then use end_interview with outcome "completed".';
+      : 'All checkpoints are covered or skipped.';
   }
 
   async skip(position: number): Promise<string> {
@@ -116,6 +115,6 @@ export class CheckpointTracker {
       this.writing = false;
     }
     const next = this.current;
-    return next ? `Optional checkpoint skipped. Continue with checkpoint ${this.position}: ${next.question}` : 'No checkpoints remain. Ask your closing question, then use end_interview with outcome "completed".';
+    return next ? `Optional checkpoint skipped. Continue with checkpoint ${this.position}: ${next.question}` : 'No checkpoints remain.';
   }
 }

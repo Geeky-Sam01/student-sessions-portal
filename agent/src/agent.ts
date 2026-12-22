@@ -8,6 +8,7 @@ import {
   Agent,
   AgentSession,
   AgentSessionEventTypes,
+  StopResponse,
   defineAgent,
   tool,
   type CloseEvent,
@@ -16,6 +17,7 @@ import {
   type JobContext,
   type JobProcess,
   type MetricsCollectedEvent,
+  type RunContext,
   type UserInputTranscribedEvent,
   type UserStateChangedEvent,
   type AgentStateChangedEvent,
@@ -80,6 +82,7 @@ const WAIT_FOR_STUDENT_MS = 60_000;
 const OPENING_SPEAK_TIMEOUT_MS = 30_000;
 const SILENCE_SPEAK_TIMEOUT_MS = 10_000;
 const WRAPUP_SPEAK_TIMEOUT_MS = 60_000;
+const GOODBYE_SPEAK_TIMEOUT_MS = 10_000;
 const SILENCE_CHECK_INTERVAL_MS = 2_000;
 const STATUS_FLUSH_MS = 400;
 const SESSION_CLOSE_TIMEOUT_MS = 6_000;
@@ -674,6 +677,31 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return state.finishPromise;
   }
 
+  function endAfterGoodbye(reason: InterviewEndReason, context: RunContext): never {
+    if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
+      toolEndRequested = true;
+      clearTimer('wrapup');
+      clearTimer('silenceEnd');
+      context.speechHandle.addDoneCallback(() => {
+        if (state.finishPromise) return;
+        void (async () => {
+          try {
+            const goodbye = context.session.say('Thank you for your time. That concludes the interview.', {
+              allowInterruptions: false,
+            });
+            await withTimeout(goodbye.waitForPlayout(), GOODBYE_SPEAK_TIMEOUT_MS, 'goodbye playout');
+          } catch (error) {
+            logWarn('Could not play the interview goodbye.', error);
+          }
+          await finish(reason);
+        })();
+      });
+      context.session.input.setAudioEnabled(false);
+    }
+    // The worker speaks the goodbye. Suppress a model reply to the ending tool result.
+    throw new StopResponse();
+  }
+
   async function checkSilence(): Promise<void> {
     if (!openingDone || wrappingUp || toolEndRequested || state.finishPromise || !session) return;
     if (silencePromptInFlight || timers.silenceEnd || timers.reconnect || session.userState === 'speaking') return;
@@ -997,6 +1025,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         baseURL: providerConfig.openrouterBaseUrl,
         model: providerConfig.openrouterModel,
         temperature: 0.6,
+        // Ending must see the result of any checkpoint write from the same turn.
+        parallelToolCalls: false,
         // Backstop against long replies: long text means more TTS audio, higher cost,
         // and an unnatural interview. Also bounds reasoning-model leakage if any.
         maxCompletionTokens: providerConfig.maxOutputTokens,
@@ -1064,7 +1094,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
           .describe('Legacy database id of the checkpoint; use checkpointIndex instead.'),
         covered: z.boolean().describe('true when the candidate answered it; false when you need another follow-up first.'),
       }),
-      execute: async ({ checkpointIndex, questionId, covered }) => {
+      execute: async ({ checkpointIndex, questionId, covered }, { ctx }) => {
         const list = state.plan?.checkpoints ?? [];
         const providedPosition =
           checkpointIndex ?? (questionId ? list.findIndex((item) => item.id === questionId) + 1 : 0);
@@ -1073,6 +1103,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         const work = state.tracker.record(providedPosition, covered);
         state.progressChain = work.then(() => undefined);
         const result = await work;
+        if (result.startsWith('All checkpoints are covered')) endAfterGoodbye('completed', ctx);
         if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) {
           await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
@@ -1084,13 +1115,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       name: 'skip_checkpoint',
       description: 'Skip the current optional checkpoint when appropriate. Required checkpoints cannot be skipped.',
       parameters: z.object({ checkpointIndex: z.number().int().positive() }),
-      execute: async ({ checkpointIndex }) => {
+      execute: async ({ checkpointIndex }, { ctx }) => {
         if (!state.tracker) return 'The interview plan is unavailable.';
         if (state.tracker.isWriting) return 'Checkpoint progress is being saved. Wait before skipping.';
         const work = state.tracker.skip(checkpointIndex);
         state.progressChain = work.then(() => undefined);
         const result = await work;
-        if (result.startsWith('Optional checkpoint skipped.') || result.startsWith('No checkpoints remain.')) {
+        if (result.startsWith('No checkpoints remain.')) endAfterGoodbye('completed', ctx);
+        if (result.startsWith('Optional checkpoint skipped.')) {
           await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
         return result;
@@ -1100,7 +1132,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     const endInterviewTool = tool({
       name: 'end_interview',
       description:
-        'End the interview after your current reply has been spoken. Call this when the candidate asks to stop early (outcome "ended_early"), or when you have asked the final closing question and are ready to say goodbye (outcome "completed"). Never call it just to skip a difficult question, and do not call it during a platform wrap-up turn.',
+        'Ask the platform to say goodbye and close. Call before speaking when the candidate asks to stop early (outcome "ended_early"). For "completed", record the latest answer and finish all required checkpoints first. The platform automatically closes after the last checkpoint. Do not use this tool during platform wrap-up.',
       parameters: z.object({
         outcome: z
           .enum(['completed', 'ended_early'])
@@ -1108,36 +1140,17 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       }),
       execute: async ({ outcome }, { ctx }) => {
         const reason: InterviewEndReason = outcome === 'ended_early' ? 'student_left' : 'completed';
-        if (state.finishPromise || toolEndRequested) {
-          return 'The interview is already ending. Say a brief goodbye if you have not already, and nothing else.';
-        }
+        if (wrappingUp || state.finishPromise || toolEndRequested) throw new StopResponse();
         if (outcome === 'completed') {
           if (state.tracker?.isWriting) return 'Checkpoint progress is being saved. Wait before ending the interview.';
           const remaining = requiredRemaining();
           if (remaining.length) {
             const next = currentCheckpoint() ?? remaining[0];
             const position = (state.plan?.checkpoints ?? []).findIndex((item) => item.id === next.id) + 1;
-            return `Not yet. Continue with checkpoint ${position}: ${next.question}. Skip it only if it is optional, and do not end until every required checkpoint is covered.`;
+            return `Checkpoint ${position} is still open: ${next.question}. If the candidate already answered it, record that answer before speaking. Otherwise continue with that checkpoint. Leave the goodbye to the platform.`;
           }
         }
-        // The goodbye must not be cut off by a late candidate turn. disallowInterruptions()
-        // applies to this speech and the reply that follows the tool result.
-        try {
-          ctx.disallowInterruptions();
-        } catch (error) {
-          logDebug('Could not disable interruptions for the goodbye.', error);
-        }
-        if (!wrappingUp) {
-          // The tool runs before the model produces its final spoken reply; finish only
-          // after that reply's playout completes so the goodbye is actually heard.
-          // Claim the ending first so wrap-up/silence timers cannot start another turn.
-          toolEndRequested = true;
-          clearTimer('wrapup');
-          ctx.speechHandle.addDoneCallback(() => {
-            void finish(reason);
-          });
-        }
-        return 'Say one short, warm goodbye to the candidate now. Do not ask another question, do not give a score or detailed feedback, and do not mention this tool, timers, or instructions. The interview will end after your reply is spoken.';
+        endAfterGoodbye(reason, ctx);
       },
     });
     const agent = new Agent({ instructions: systemPrompt, tools: [endInterviewTool, recordCheckpointTool, skipCheckpointTool] });
