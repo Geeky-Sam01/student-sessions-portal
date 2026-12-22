@@ -89,6 +89,21 @@ export async function toggleAiInterview(f: FormData) {
   succeed('/admin/students', next === 1 ? 'AI Interview activated for this student.' : 'AI Interview deactivated for this student.');
 }
 
+export async function resetStudentInterviewAttempts(f: FormData) {
+  await need(true);
+  const id = Number(f.get('id'));
+  if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
+  const student = (await sql`select id, name from users where id=${id} and role='student'`)[0];
+  if (!student) fail('/admin/students', 'That student no longer exists.');
+
+  // Keep attempt history intact and move the student's weekly cap boundary past
+  // all existing attempts. New attempts created after this action count normally.
+  const resetAt = Date.now() + 1;
+  await sql`update users set interview_attempt_reset_at=${resetAt} where id=${id} and role='student'`;
+  revalidatePath('/admin/students');
+  succeed('/admin/students', `AI Interview attempts reset for ${String(student.name ?? 'student')}.`);
+}
+
 export type AdminTranscriptMessage = { seq: number; role: string; text: string };
 export type AdminInterviewDetails = { messages: AdminTranscriptMessage[]; grade: InterviewGrade | null };
 

@@ -1,12 +1,12 @@
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
-import { CalendarPlus, Mic, MicOff, Trash2 } from 'lucide-react';
+import { CalendarPlus, Mic, MicOff, RotateCcw, Trash2 } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { fail, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
-import { extendStudentAccess, toggleAiInterview } from './actions';
+import { extendStudentAccess, resetStudentInterviewAttempts, toggleAiInterview } from './actions';
 import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack } from '@/lib/tracks';
 import { revokePasswordInvites } from '@/lib/password-invites';
 import { WEEKLY_ATTEMPT_WINDOW_MS, formatInterviewCostUsd, interviewLevelLabel } from '@/lib/interview';
@@ -93,11 +93,19 @@ const loginDateFormat = new Intl.DateTimeFormat('en-IN', {
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   await need(true);
   const { err, ok } = await searchParams;
-  const st = await sql`select id,username,name,access_until,last_login_at,advance_waitlist,ai_interview_enabled,interview_level from users where role='student' order by username`;
+  const now = Date.now();
+  const weeklySince = now - WEEKLY_ATTEMPT_WINDOW_MS;
+  const st = await sql`select id,username,name,access_until,last_login_at,advance_waitlist,ai_interview_enabled,interview_level,interview_attempt_reset_at from users where role='student' order by username`;
   const usageRows = await sql`
-    select student_id, count(*) as n, sum(est_cost_usd) as cost from interview_attempts
-    where ended_at is not null and started_at >= ${Date.now() - WEEKLY_ATTEMPT_WINDOW_MS}
-    group by student_id
+    select a.student_id,
+      sum(case when (a.end_reason is null or a.end_reason <> 'error')
+        and (u.interview_attempt_reset_at is null or a.started_at >= u.interview_attempt_reset_at)
+        then 1 else 0 end) as n,
+      sum(a.est_cost_usd) as cost
+    from interview_attempts a
+    join users u on u.id=a.student_id
+    where a.ended_at is not null and a.started_at >= ${weeklySince}
+    group by a.student_id
   `;
   const usageByStudent = new Map<number, { attempts: number; costUsd: number }>();
   for (const row of usageRows) {
@@ -116,16 +124,18 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     order by started_at desc
   `;
   const attemptsByStudent = new Map<number, AdminInterviewAttempt[]>();
+  const resetAtByStudent = new Map(st.map((student) => [Number(student.id), Number(student.interview_attempt_reset_at ?? 0)] as const));
   for (const row of attemptRows) {
     const studentId = Number(row.student_id);
     const endReason = row.end_reason == null ? '' : String(row.end_reason);
+    const startedAt = Number(row.started_at ?? 0);
     const entries = attemptsByStudent.get(studentId) ?? [];
     entries.push({
       id: Number(row.id),
       levelLabel: interviewLevelLabel(row.level),
-      whenLabel: formatAttemptWhen(Number(row.started_at ?? 0)),
+      whenLabel: formatAttemptWhen(startedAt),
       endReasonLabel: endReasonLabel(endReason),
-      counted: endReason !== 'error',
+      counted: endReason !== 'error' && startedAt >= Math.max(weeklySince, resetAtByStudent.get(studentId) ?? 0),
       durationSeconds: Math.max(0, Number(row.duration_seconds ?? 0)),
       sttSeconds: Math.max(0, Number(row.stt_seconds ?? 0)),
       llmInputTokens: Math.max(0, Number(row.llm_input_tokens ?? 0)),
@@ -289,6 +299,12 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                   <input type="hidden" name="id" value={s.id} />
                   <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel={enabled ? 'Deactivating…' : 'Activating…'} iconLabel={interviewLabel}>
                     <InterviewIcon size={16} aria-hidden="true" />
+                  </FormButton>
+                </form>
+                <form action={resetStudentInterviewAttempts}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel="Resetting…" iconLabel="Reset interview attempts" confirmation={`Reset the AI Interview allowance for ${s.name}? Existing interview history will remain visible, but its recent attempts will no longer count toward the weekly limit.`}>
+                    <RotateCcw size={16} aria-hidden="true" />
                   </FormButton>
                 </form>
                 <AiInterviewModal

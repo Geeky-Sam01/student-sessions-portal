@@ -93,12 +93,14 @@ export async function POST(request: Request) {
   // Weekly cap counts ended attempts except network/infrastructure failures.
   const since = now - WEEKLY_ATTEMPT_WINDOW_MS;
   const countable = await sql`
-    select id, started_at from interview_attempts
-    where student_id=${studentId}
-      and started_at >= ${since}
-      and ended_at is not null
-      and (end_reason is null or end_reason <> 'error')
-    order by started_at asc
+    select a.id, a.started_at from interview_attempts a
+    join users u on u.id=a.student_id
+    where a.student_id=${studentId}
+      and a.started_at >= ${since}
+      and a.ended_at is not null
+      and (a.end_reason is null or a.end_reason <> 'error')
+      and (u.interview_attempt_reset_at is null or a.started_at >= u.interview_attempt_reset_at)
+    order by a.started_at asc
   `;
   const used = countable.length;
   if (used >= timing.weeklyAttemptCap) {
