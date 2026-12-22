@@ -31,6 +31,7 @@ import {
   INTERVIEW_CONTROL_TOPIC,
   INTERVIEW_CUE_PREFIX,
   INTERVIEW_END_REASONS,
+  INTERVIEW_SILENCE_COUNTDOWN_SECONDS,
   INTERVIEW_STATUS_TOPIC,
   INTERVIEW_WORKER_CLAIM_TIMEOUT_MS,
   encodeInterviewMessage,
@@ -58,7 +59,6 @@ import {
 import {
   buildInterviewSystemPrompt,
   buildOpeningInstruction,
-  buildSilenceInstruction,
   buildWrapupInstruction,
   sanitizeCandidateName,
 } from '../../lib/interview-prompt';
@@ -78,7 +78,7 @@ type InterviewProcessData = {
 
 const WAIT_FOR_STUDENT_MS = 60_000;
 const OPENING_SPEAK_TIMEOUT_MS = 30_000;
-const SILENCE_SPEAK_TIMEOUT_MS = 30_000;
+const SILENCE_SPEAK_TIMEOUT_MS = 10_000;
 const WRAPUP_SPEAK_TIMEOUT_MS = 60_000;
 const SILENCE_CHECK_INTERVAL_MS = 2_000;
 const STATUS_FLUSH_MS = 400;
@@ -202,10 +202,6 @@ function parseJobMetadata(raw: string | undefined, env: Record<string, string | 
       maxDurationSeconds - 1,
     );
     const silencePromptSeconds = clampInt(parsed.silencePromptSeconds, fallback.silencePromptSeconds, 5, 7200);
-    const silenceEndSeconds = Math.max(
-      silencePromptSeconds + 5,
-      clampInt(parsed.silenceEndSeconds, Math.max(fallback.silenceEndSeconds, silencePromptSeconds + 5), silencePromptSeconds + 5, 7200),
-    );
     const reconnectSeconds = clampInt(parsed.reconnectSeconds, fallback.reconnectSeconds, 5, 300);
     const studentName = sanitizeCandidateName(
       typeof parsed.studentName === 'string' ? parsed.studentName.trim().slice(0, 120) : undefined,
@@ -219,7 +215,6 @@ function parseJobMetadata(raw: string | undefined, env: Record<string, string | 
       maxDurationSeconds,
       wrapupSeconds,
       silencePromptSeconds,
-      silenceEndSeconds,
       reconnectSeconds,
     };
   } catch {
@@ -244,6 +239,7 @@ async function publishStatus(
   message: string,
   reason?: InterviewEndReason | string,
   checkpointProgress?: InterviewCheckpointProgress,
+  silenceCountdownSeconds?: number | null,
 ): Promise<void> {
   try {
     if (!(room as unknown as { isConnected?: boolean }).isConnected) return;
@@ -253,6 +249,7 @@ async function publishStatus(
       message,
       ...(reason ? { reason } : {}),
       ...(checkpointProgress ? { checkpointProgress } : {}),
+      silenceCountdownSeconds,
       at: Date.now(),
     };
     await withTimeout(
@@ -364,8 +361,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     progressChain: Promise.resolve() as Promise<void>,
     plan: null as InterviewPlan | null,
     tracker: null as CheckpointTracker | null,
-    turnsSinceProgress: 0,
-    steered: new Set<number>(),
     cueMessages: new Set<string>(),
     disconnectStatusSent: false,
     cueToken: randomUUID().replace(/-/g, '').slice(0, 12),
@@ -375,6 +370,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     wrapup?: NodeJS.Timeout;
     hardCap?: NodeJS.Timeout;
     watchdog?: NodeJS.Timeout;
+    silenceEnd?: NodeJS.Timeout;
     reconnect?: NodeJS.Timeout;
   } = {};
 
@@ -382,11 +378,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
   let openingDone = false;
   let wrappingUp = false;
   let toolEndRequested = false;
-  let agentState = 'initializing';
   let silenceBasisAt = Date.now();
-  let silencePrompted = false;
   let silencePromptInFlight = false;
-  let steeringInFlight = false;
   let markDone!: () => void;
   const donePromise = new Promise<void>((resolve) => {
     markDone = resolve;
@@ -414,7 +407,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
   function resetStudentActivity(): void {
     silenceBasisAt = Date.now();
-    silencePrompted = false;
+    if (timers.silenceEnd) {
+      clearTimer('silenceEnd');
+      void publishStatus(room, 'listening', '', undefined, undefined, null);
+    }
   }
 
   /** First checkpoint not yet covered; advances past rows the model reported as covered. */
@@ -590,7 +586,11 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     }
   }
 
-  async function speakInstruction(activeSession: AgentSession, instructions: string, timeoutMs: number): Promise<void> {
+  async function speakInstruction(
+    activeSession: AgentSession,
+    instructions: string,
+    timeoutMs: number,
+  ): Promise<void> {
     try {
       // Send instruction-only turns as a synthetic user message (prefixed as an
       // interviewer cue). System-only chats make reasoning models leak their
@@ -599,6 +599,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       state.cueMessages.add(cue);
       const handle = activeSession.generateReply({
         userInput: cue,
+        tools: [],
         allowInterruptions: false,
       });
       const playout = Promise.resolve(handle.waitForPlayout()).catch((error) => {
@@ -673,55 +674,39 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return state.finishPromise;
   }
 
-  /** Nudge the model back to the next checkpoint when it keeps talking past one. */
-  async function maybeSteerCheckpoint(): Promise<void> {
-    if (!openingDone || wrappingUp || toolEndRequested || state.finishPromise || !session) return;
-    if (!state.plan || state.turnsSinceProgress < 2) return;
-    if (steeringInFlight || silencePromptInFlight || silencePrompted) return;
-    if (agentState === 'speaking' || agentState === 'thinking') return;
-    const next = currentCheckpoint();
-    if (!next || state.steered.has(next.id)) return;
-    steeringInFlight = true;
-    state.turnsSinceProgress = 0;
-    state.steered.add(next.id);
-    try {
-      logInfo('Steering to the next checkpoint', { questionId: next.id });
-      await speakInstruction(
-        session,
-        `Move to checkpoint ${state.tracker?.position} now and ask this question in your own words: ${next.question}`,
-        SILENCE_SPEAK_TIMEOUT_MS,
-      );
-    } finally {
-      steeringInFlight = false;
-    }
-  }
-
   async function checkSilence(): Promise<void> {
     if (!openingDone || wrappingUp || toolEndRequested || state.finishPromise || !session) return;
-    if (steeringInFlight) return;
-    const quietMs = Date.now() - silenceBasisAt;
-    if (quietMs >= meta.silenceEndSeconds * 1000) {
-      await finish('silence_timeout');
-      return;
+    if (silencePromptInFlight || timers.silenceEnd || timers.reconnect || session.userState === 'speaking') return;
+    if (session.agentState === 'speaking' || session.agentState === 'thinking') return;
+    const quietSince = silenceBasisAt;
+    const quietMs = Date.now() - quietSince;
+    if (quietMs < meta.silencePromptSeconds * 1000) return;
+    const countdownMs = INTERVIEW_SILENCE_COUNTDOWN_SECONDS * 1000;
+    if (elapsedMs() + SILENCE_SPEAK_TIMEOUT_MS + countdownMs >= meta.wrapupSeconds * 1000) return;
+
+    silencePromptInFlight = true;
+    try {
+      logInfo('Silence watchdog checking on student', { quietSeconds: Math.round(quietMs / 1000) });
+      const handle = session.say('Are you still there?', { allowInterruptions: true, addToChatCtx: true });
+      let playoutFinished = false;
+      const playout = handle.waitForPlayout().then(() => { playoutFinished = true; });
+      await withTimeout(playout, SILENCE_SPEAK_TIMEOUT_MS, 'silence check playout');
+      if (!playoutFinished) handle.interrupt();
+    } catch (error) {
+      logWarn('Could not play silence check.', error);
+    } finally {
+      silencePromptInFlight = false;
     }
-    if (!silencePrompted && !silencePromptInFlight && quietMs >= meta.silencePromptSeconds * 1000) {
-      if (agentState === 'speaking' || agentState === 'thinking') return;
-      silencePrompted = true;
-      silencePromptInFlight = true;
-      try {
-        logInfo('Silence watchdog prompting student', { quietSeconds: Math.round(quietMs / 1000) });
-        await speakInstruction(session, buildSilenceInstruction(currentCheckpoint()?.question), SILENCE_SPEAK_TIMEOUT_MS);
-      } finally {
-        silencePromptInFlight = false;
-      }
-    }
+    if (silenceBasisAt !== quietSince || wrappingUp || toolEndRequested || state.finishPromise) return;
+
+    timers.silenceEnd = setTimeout(() => { void finish('silence_timeout'); }, countdownMs);
+    await publishStatus(room, 'listening', '', undefined, undefined, INTERVIEW_SILENCE_COUNTDOWN_SECONDS);
   }
 
   function startWatchdog(): void {
     clearTimer('watchdog');
     timers.watchdog = setInterval(() => {
       void checkSilence();
-      void maybeSteerCheckpoint();
     }, SILENCE_CHECK_INTERVAL_MS);
   }
 
@@ -751,6 +736,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     if (wrappingUp || toolEndRequested || state.finishPromise) return;
     wrappingUp = true;
     clearTimer('wrapup');
+    clearTimer('silenceEnd');
     // Give the wrap-up speech the remaining hard-cap window, then force the hard stop.
     scheduleHardCapTimer();
 
@@ -788,6 +774,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (participant?.identity !== studentIdentity) return;
       if (state.finishPromise) return;
       if (timers.reconnect) return;
+      resetStudentActivity();
       logWarn('Student disconnected; waiting for reconnect.', { reconnectSeconds: meta.reconnectSeconds });
       void publishStatus(room, 'connecting', START_MESSAGES.reconnecting);
       timers.reconnect = setTimeout(() => {
@@ -808,7 +795,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         clearTimer('reconnect');
         logInfo('Student reconnected within the grace period.');
         resetStudentActivity();
-        void publishStatus(room, 'listening', START_MESSAGES.reconnected);
+        void publishStatus(room, 'listening', START_MESSAGES.reconnected, undefined, undefined, null);
       }
     } catch (error) {
       logDebug('ParticipantConnected handler failed', error);
@@ -1033,7 +1020,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         turnHandling: {
           // Give candidates time to pause and think before treating their turn as complete.
           turnDetection: vad ? 'vad' : 'stt',
-          endpointing: { mode: 'fixed', minDelay: 2200, maxDelay: 4000 },
+          endpointing: { mode: 'fixed', minDelay: 3500, maxDelay: 4000 },
           interruption: {
             enabled: true,
             mode: 'vad',
@@ -1089,7 +1076,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) {
           await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
-        if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) state.turnsSinceProgress = 0;
         return result;
       },
     });
@@ -1107,7 +1093,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         if (result.startsWith('Optional checkpoint skipped.') || result.startsWith('No checkpoints remain.')) {
           await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
         }
-        if (result.startsWith('Optional checkpoint skipped.') || result.startsWith('No checkpoints remain.')) state.turnsSinceProgress = 0;
         return result;
       },
     });
@@ -1170,14 +1155,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
     session.on(AgentSessionEventTypes.UserStateChanged, (ev: UserStateChangedEvent) => {
       try {
-        if (ev.newState === 'speaking') resetStudentActivity();
+        if (ev.newState === 'speaking' || ev.oldState === 'speaking') resetStudentActivity();
       } catch (error) {
         logDebug('UserStateChanged handler failed', error);
       }
     });
 
     session.on(AgentSessionEventTypes.AgentStateChanged, (ev: AgentStateChangedEvent) => {
-      agentState = ev.newState;
+      if (ev.oldState === 'speaking' && !silencePromptInFlight) silenceBasisAt = Date.now();
     });
 
     session.on(AgentSessionEventTypes.ConversationItemAdded, (ev: ConversationItemAddedEvent) => {
@@ -1198,11 +1183,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
           state.tracker?.candidateSpoke(text);
         }
         enqueueMessage(role, text);
-        if (role === 'assistant') {
-          state.tracker?.interviewerSpoke();
-          state.turnsSinceProgress += 1;
-          void maybeSteerCheckpoint();
-        }
+        if (role === 'assistant') state.tracker?.interviewerSpoke();
       } catch (error) {
         logDebug('ConversationItemAdded handler failed', error);
       }

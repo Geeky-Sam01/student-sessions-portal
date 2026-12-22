@@ -170,7 +170,6 @@ export async function POST(request: Request) {
     maxDurationSeconds: timing.maxSeconds,
     wrapupSeconds: timing.wrapupSeconds,
     silencePromptSeconds: timing.silencePromptSeconds,
-    silenceEndSeconds: timing.silenceEndSeconds,
     reconnectSeconds: timing.reconnectSeconds,
   };
 

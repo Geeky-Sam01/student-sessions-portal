@@ -7,8 +7,7 @@ export const INTERVIEW_MAX_SECONDS = 1800;
 export const INTERVIEW_WORKER_CLAIM_TIMEOUT_MS = 60_000;
 export const INTERVIEW_WRAPUP_SECONDS = 1500;
 export const INTERVIEW_SILENCE_PROMPT_SECONDS = 90;
-export const INTERVIEW_SILENCE_END_SECONDS = 180;
-export const INTERVIEW_SILENCE_END_AFTER_PROMPT_SECONDS = 90;
+export const INTERVIEW_SILENCE_COUNTDOWN_SECONDS = 30;
 export const WEEKLY_ATTEMPT_CAP = 3;
 export const WEEKLY_ATTEMPT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const INTERVIEW_RECONNECT_SECONDS = 60;
@@ -196,6 +195,7 @@ export type InterviewStatusMessage = {
   message: string;
   reason?: InterviewEndReason | string;
   checkpointProgress?: InterviewCheckpointProgress;
+  silenceCountdownSeconds?: number | null;
   at?: number;
 };
 
@@ -232,7 +232,6 @@ export type InterviewTiming = {
   maxSeconds: number;
   wrapupSeconds: number;
   silencePromptSeconds: number;
-  silenceEndSeconds: number;
   weeklyAttemptCap: number;
   reconnectSeconds: number;
 };
@@ -257,17 +256,11 @@ export function getInterviewTiming(env: Record<string, string | undefined> = pro
     envInt(env, 'INTERVIEW_WRAPUP_SECONDS', defaultWrapup, 1, maxSeconds - 1),
   );
   const silencePromptSeconds = envInt(env, 'INTERVIEW_SILENCE_PROMPT_SECONDS', INTERVIEW_SILENCE_PROMPT_SECONDS, 5, 3600);
-  const defaultSilenceEnd = Math.min(maxSeconds, silencePromptSeconds + INTERVIEW_SILENCE_END_AFTER_PROMPT_SECONDS);
-  const silenceEndSeconds = Math.max(
-    silencePromptSeconds + 5,
-    envInt(env, 'INTERVIEW_SILENCE_END_SECONDS', defaultSilenceEnd, silencePromptSeconds + 5, 7200),
-  );
   const weeklyAttemptCap = envInt(env, 'WEEKLY_ATTEMPT_CAP', WEEKLY_ATTEMPT_CAP, 0, 100);
   return {
     maxSeconds,
     wrapupSeconds,
     silencePromptSeconds,
-    silenceEndSeconds,
     weeklyAttemptCap,
     reconnectSeconds: INTERVIEW_RECONNECT_SECONDS,
   };
@@ -296,7 +289,6 @@ export type InterviewJobMetadata = {
   maxDurationSeconds: number;
   wrapupSeconds: number;
   silencePromptSeconds: number;
-  silenceEndSeconds: number;
   reconnectSeconds: number;
 };
 
