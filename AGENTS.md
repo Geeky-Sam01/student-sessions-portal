@@ -18,6 +18,8 @@ npm run smoke           # optional read-only HTTP check; server must be running
 npm run security-check  # CI only, disposable SQLite database
 npm run seed            # creates/migrates schema and resets the admin password
 npm run migrate:interview-readiness # additive migration, no account updates
+npm run migrate:resource-date # additive resource creation timestamp
+npm run migrate:student-last-login # additive student login timestamp
 ```
 
 ## Required implementation rules

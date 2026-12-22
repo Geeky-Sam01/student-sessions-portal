@@ -6,7 +6,7 @@ import { sql } from './db';
 import { authSecret } from './env';
 
 export async function login(id: number, remember = true) {
-  const row = (await sql`select token_version from users where id=${id}`)[0];
+  const row = (await sql`select token_version, role from users where id=${id}`)[0];
   if (!row) throw new Error('Cannot create a session for a missing user.');
   const seconds = remember ? 30 * 24 * 60 * 60 : 12 * 60 * 60;
   const t = await new SignJWT({ id, tv: Number(row.token_version ?? 0) })
@@ -20,7 +20,13 @@ export async function login(id: number, remember = true) {
     path: '/',
   };
   if (remember) options.maxAge = seconds;
-  (await cookies()).set('s', t, options);
+  const cookieStore = await cookies();
+  if (row.role === 'student') {
+    const signedInAt = Date.now();
+    await sql`update users set last_login_at=${signedInAt} where id=${id} and role=${'student'}
+      and (last_login_at is null or last_login_at < ${signedInAt})`;
+  }
+  cookieStore.set('s', t, options);
 }
 
 // Re-checks the DB so deleted users / role changes take effect immediately.

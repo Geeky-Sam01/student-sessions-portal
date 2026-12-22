@@ -37,7 +37,7 @@ async function save(f: FormData) {
     if (old?.blob_path) await deleteBlob(old.blob_path);
   } else {
     const max = Number((await sql`select max(sort_order) as value from resources`)[0]?.value ?? 0);
-    await sql`insert into resources(title,category,description,url,sort_order) values (${title},${category || null},${description || null},${url},${max + 1})`;
+    await sql`insert into resources(title,category,description,url,sort_order,created_at) values (${title},${category || null},${description || null},${url},${max + 1},${Date.now()})`;
   }
 
   revalidatePath('/admin/materials');
@@ -66,7 +66,7 @@ export default async function ManageMaterialsPage({
 }) {
   await need(true);
   const params = await searchParams;
-  const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order from resources order by sort_order,id`;
+  const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order,created_at from resources order by sort_order,id`;
   const editingId = Number(params.edit) || 0;
   const editing = resources.find((resource) => Number(resource.id) === editingId);
 
