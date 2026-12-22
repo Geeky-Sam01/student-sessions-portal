@@ -18,7 +18,9 @@ export default async function SessionsPage() {
     const advanceProgressRow = (await sql`select progress,promo_active from track_progress where track_key='advance'`)[0];
     const advanceProgress = Math.max(0, Math.min(100, Number(advanceProgressRow?.progress ?? 0)));
     const advancePromoActive = Number(advanceProgressRow?.promo_active ?? 1) === 1;
-    const waitlistRow = (await sql`select advance_waitlist from users where id=${user.id}`)[0];
+    const previewRow = advancePromoActive && advanceProgress < 100
+      ? (await sql`select advance_waitlist,advance_preview_dismissed,advance_preview_price from users where id=${user.id}`)[0]
+      : undefined;
     const courseProgressRow = (await sql`
       select count(*) as completed
       from session_access a
@@ -71,7 +73,14 @@ export default async function SessionsPage() {
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy"><span className="track-kicker">ACCESS ENDED</span><span className="track-title">Advance track</span><span className="track-description">Renew your student access to open the Advance sessions and materials.</span></span>
             <span className="coming-soon-badge">Renew to unlock</span>
-          </article>) : advancePromoActive ? <AdvanceTrackPreview userId={user.id} progress={advanceProgress} total={ADVANCE_TRACK_TOTAL} joinedWaitlist={Number(waitlistRow?.advance_waitlist ?? 0) === 1} /> : <article className="track-card track-card-locked" aria-disabled="true">
+          </article>) : advancePromoActive ? <AdvanceTrackPreview
+            userId={user.id}
+            progress={advanceProgress}
+            total={ADVANCE_TRACK_TOTAL}
+            joinedWaitlist={Number(previewRow?.advance_waitlist ?? 0) === 1}
+            dismissedPreview={Number(previewRow?.advance_preview_dismissed ?? 0) === 1}
+            priceOverride={previewRow?.advance_preview_price == null ? null : Number(previewRow.advance_preview_price)}
+          /> : <article className="track-card track-card-locked" aria-disabled="true">
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy"><span className="track-kicker">YOUR NEXT TRACK</span><span className="track-title">Advance track</span><span className="track-description">The Advance Track preview is currently unavailable.</span></span>
             <span className="coming-soon-badge">Coming soon</span>

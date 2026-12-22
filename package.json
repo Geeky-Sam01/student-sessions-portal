@@ -11,6 +11,7 @@
     "seed": "node --env-file=.env.local scripts/seed.mjs",
     "migrate:interview-readiness": "node --env-file=.env.local scripts/migrate-interview-readiness.mjs",
     "migrate:resource-date": "node --env-file=.env.local scripts/migrate-resource-date.mjs",
+    "migrate:advance-preview-dismissal": "node --env-file=.env.local scripts/migrate-advance-preview-dismissal.mjs",
     "migrate:student-last-login": "node --env-file=.env.local scripts/migrate-student-last-login.mjs",
     "migrate:interview-attempt-reset": "node --env-file=.env.local scripts/migrate-interview-attempt-reset.mjs",
     "migrate:interview-attempt-bonus": "node --env-file=.env.local scripts/migrate-interview-attempt-bonus.mjs",

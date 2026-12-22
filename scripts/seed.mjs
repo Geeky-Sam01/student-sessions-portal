@@ -21,7 +21,7 @@ const defaultAccessUntil = expiryDate.toISOString().slice(0, 10);
 if (isPostgres) {
   const sql = neon(url);
   await sql.query(
-    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at bigint, interview_attempt_bonus_granted integer not null default 0)`,
+    `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, advance_preview_dismissed integer not null default 0, advance_preview_price integer, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at bigint, interview_attempt_bonus_granted integer not null default 0)`,
   );
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
@@ -32,6 +32,7 @@ if (isPostgres) {
   try { await sql.query(`alter table users add column access_until text`); } catch { /* already exists */ }
   await sql.query(`alter table users add column if not exists last_login_at bigint`);
   try { await sql.query(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
+  await sql.query(`alter table users add column if not exists advance_preview_dismissed integer not null default 0, add column if not exists advance_preview_price integer`);
   try { await sql.query(`alter table users add column ai_interview_enabled integer not null default 0`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
   await sql.query(`alter table users add column if not exists interview_attempt_reset_at bigint`);
@@ -102,7 +103,7 @@ if (isPostgres) {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(
-    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at integer, interview_attempt_bonus_granted integer not null default 0)`,
+    `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, advance_preview_dismissed integer not null default 0, advance_preview_price integer, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at integer, interview_attempt_bonus_granted integer not null default 0)`,
   );
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
@@ -116,6 +117,12 @@ if (isPostgres) {
     db.exec(`alter table users add column last_login_at integer`);
   }
   try { db.exec(`alter table users add column advance_waitlist integer not null default 0`); } catch { /* already exists */ }
+  if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'advance_preview_dismissed')) {
+    db.exec(`alter table users add column advance_preview_dismissed integer not null default 0`);
+  }
+  if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'advance_preview_price')) {
+    db.exec(`alter table users add column advance_preview_price integer`);
+  }
   try { db.exec(`alter table users add column ai_interview_enabled integer not null default 0`); } catch { /* already exists */ }
   try { db.exec(`alter table users add column interview_level text not null default 'early_career'`); } catch { /* already exists */ }
   if (!db.prepare(`pragma table_info(users)`).all().some((column) => column.name === 'interview_attempt_reset_at')) {

@@ -1,38 +1,41 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition, type TouchEvent } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, LockKeyhole, Sparkles, X } from 'lucide-react';
-import { joinAdvanceWaitlist } from './actions';
+import { startTransition, useEffect, useEffectEvent, useRef, useState, useTransition, type CSSProperties, type TouchEvent } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, Sparkles, X } from 'lucide-react';
+import { dismissAdvancePreview, joinAdvanceWaitlist } from './actions';
+
+const PREVIEW_READ_DURATION_MS = 3000;
+const formatPrice = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
 const previewSlides = [
   {
-    kicker: 'Session one · Make AI workflows useful',
-    title: 'From prompts to dependable workflows',
-    body: 'Connect model calls, tools, and structured outputs into a repeatable workflow. Learn where to add checks so a promising demo can become something you can rely on.',
+    kicker: 'Session one',
+    title: 'AI workflows with tool calling',
+    body: 'Connect model calls, tools, and structured outputs into a repeatable workflow. Add checks to make each step easier to verify.',
     visual: 'workflow',
   },
   {
-    kicker: 'Session two · Agentic RAG',
-    title: 'Give answers the right context',
-    body: 'Go beyond basic search and retrieval. Explore how an AI system can decide what to look up, gather supporting context, and ground a useful answer in your knowledge base.',
+    kicker: 'Session two',
+    title: 'Agentic RAG + MCP',
+    body: 'Build an agent that decides what to look up, uses Model Context Protocol (MCP) to connect to tools and data, and grounds its answers in retrieved sources.',
     visual: 'context',
   },
   {
-    kicker: 'Session three · Multi-agent research',
-    title: 'Coordinate agents around a real task',
-    body: 'Break a research task into focused roles, let agents work in parallel, and bring their findings together. Learn how to review the result and keep the process understandable.',
+    kicker: 'Session three · Second capstone project',
+    title: 'Multi-agent research',
+    body: 'Build a team of agents that research a question in parallel, check one another’s findings, and combine the evidence into a report.',
     visual: 'agents',
   },
   {
-    kicker: 'AI Interview · Practise at your level',
-    title: 'Walk in ready for the conversation',
-    body: 'Meet Maya for a live voice mock interview. Choose Early career, Mid-level, or Senior — each level has its own admin-tuned question set, so the difficulty and follow-ups match where you are.',
+    kicker: 'Interview practice',
+    title: 'AI Interview with Maya',
+    body: 'Practise in a live voice mock interview. Choose Early career, Mid-level, or Senior to get questions and follow-ups tailored to your level.',
     visual: 'interview-levels',
   },
   {
-    kicker: 'Get early access',
-    title: 'Be the first one to enroll',
-    body: 'Join the Advance Track wait-list for the launch date, full pricing, and first chance to reserve your place.',
+    kicker: 'Early access',
+    title: 'Advance Track waitlist',
+    body: 'Join the waitlist to hear when enrollment opens and get the first chance to reserve your place.',
     visual: 'early-access',
   },
 ];
@@ -131,122 +134,158 @@ function SessionDiagram({ visual }: { visual: string }) {
     <text className="advance-launch-button-text" x="200" y="306">THREE LEVELS · YOUR CHOICE</text>
   </svg>;
 
-  return <svg className="advance-diagram advance-diagram-launch" viewBox="0 0 400 360" role="img" aria-label="Advance Track enrollment preview with three sessions and an early access wait-list">
-    <rect className="advance-launch-card" x="40" y="32" width="320" height="296" rx="18" />
+  return <svg className="advance-diagram advance-diagram-launch" viewBox="0 0 400 360" role="img" aria-label="Advance Track curriculum: AI workflows with tool calling, Agentic RAG plus MCP, and a multi-agent research capstone">
+    <rect className="advance-launch-card" x="40" y="32" width="320" height="258" rx="18" />
     <rect className="advance-launch-chip" x="62" y="52" width="124" height="24" rx="12" />
     <circle className="advance-launch-dot" cx="77" cy="64" r="3" />
     <text className="advance-launch-chip-text" x="89" y="68">ADVANCE TRACK</text>
-    <text className="advance-launch-title" x="62" y="111">Enrollment opens soon</text>
-    <text className="advance-launch-subtitle" x="62" y="132">Be first to hear when the course is ready.</text>
+    <text className="advance-launch-title" x="62" y="111">Course sessions</text>
     <path className="advance-launch-divider" d="M62 151 H338" />
     <circle className="advance-launch-index" cx="77" cy="176" r="11" /><text className="advance-launch-number" x="77" y="179">01</text>
-    <text className="advance-launch-session" x="98" y="180">AI workflows</text>
-    <path className="advance-launch-arrow" d="M321 173 l5 4 -5 4" />
+    <text className="advance-launch-session" x="98" y="180">AI workflows with tool calling</text>
     <path className="advance-launch-divider" d="M62 198 H338" />
     <circle className="advance-launch-index" cx="77" cy="220" r="11" /><text className="advance-launch-number" x="77" y="223">02</text>
-    <text className="advance-launch-session" x="98" y="224">Agentic RAG</text>
-    <path className="advance-launch-arrow" d="M321 217 l5 4 -5 4" />
+    <text className="advance-launch-session" x="98" y="224">Agentic RAG + MCP</text>
     <path className="advance-launch-divider" d="M62 242 H338" />
     <circle className="advance-launch-index" cx="77" cy="264" r="11" /><text className="advance-launch-number" x="77" y="267">03</text>
-    <text className="advance-launch-session" x="98" y="268">Multi-agent research</text>
-    <path className="advance-launch-arrow" d="M321 261 l5 4 -5 4" />
-    <rect className="advance-launch-button" x="62" y="288" width="276" height="28" rx="7" />
-    <text className="advance-launch-button-text" x="200" y="306">JOIN THE WAIT-LIST</text>
-    <path className="advance-launch-button-arrow" d="M291 302 h12 m-4 -4 4 4 -4 4" />
+    <text className="advance-launch-session" x="98" y="268">Multi-agent research capstone</text>
   </svg>;
 }
 
-export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist }: { userId: number; progress: number; total: number; joinedWaitlist: boolean }) {
+export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, dismissedPreview, priceOverride }: {
+  userId: number;
+  progress: number;
+  total: number;
+  joinedWaitlist: boolean;
+  dismissedPreview: boolean;
+  priceOverride: number | null;
+}) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
+  const [canAdvance, setCanAdvance] = useState(false);
   const [joined, setJoined] = useState(joinedWaitlist);
   const [joinNotice, setJoinNotice] = useState('');
-  const [pending, startTransition] = useTransition();
-  const closeButton = useRef<HTMLButtonElement>(null);
+  const [joining, startJoinTransition] = useTransition();
+  const triggerButton = useRef<HTMLButtonElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  const joinButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  const touchStartX = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const storageKey = `advance-track-preview:v1:${userId}`;
+  const isFinalSlide = index === previewSlides.length - 1;
 
   useEffect(() => {
+    if (dismissedPreview) return;
+
+    let dismissedInBrowser = false;
     try {
-      if (window.localStorage.getItem(storageKey) !== 'dismissed') setOpen(true);
+      dismissedInBrowser = window.localStorage.getItem(storageKey) === 'dismissed';
     } catch {
+      // The account preference also works when browser storage is unavailable.
+    }
+
+    if (dismissedInBrowser) {
+      startTransition(async () => {
+        await dismissAdvancePreview().catch(() => false);
+      });
+    } else {
       setOpen(true);
     }
-  }, [storageKey]);
+  }, [dismissedPreview, storageKey]);
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) closePreview();
+    }
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      if (!event.repeat) moveSlide(event.key === 'ArrowRight' ? 1 : -1);
+    }
+    if (event.key === 'Tab' && dialog.current) {
+      const focusable = dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]');
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!dialog.current.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  });
 
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
+    const trigger = triggerButton.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    closeButton.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closePreview();
-        return;
-      }
-      if (event.key === 'ArrowRight' && !(event.target instanceof HTMLInputElement)) {
-        event.preventDefault();
-        setIndex((current) => Math.min(previewSlides.length - 1, current + 1));
-      }
-      if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement)) {
-        event.preventDefault();
-        setIndex((current) => Math.max(0, current - 1));
-      }
-      if (event.key === 'Tab' && dialog.current) {
-        const focusable = Array.from(dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
     window.addEventListener('keydown', onKeyDown);
+
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
+      const restoreFocus = previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : trigger;
+      restoreFocus?.focus({ preventScroll: true });
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open || isFinalSlide) return;
+    const timer = window.setTimeout(() => setCanAdvance(true), PREVIEW_READ_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, index, isFinalSlide]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (isFinalSlide) joinButton.current?.focus();
+    else nextButton.current?.focus();
+  }, [open, index, isFinalSlide]);
+
   function closePreview() {
+    if (!isFinalSlide) return;
     try {
       window.localStorage.setItem(storageKey, 'dismissed');
     } catch {
-      // The popup still closes when browser storage is unavailable.
+      // The server action still records the account preference.
     }
     setOpen(false);
+    if (!dismissedPreview) {
+      startTransition(async () => {
+        await dismissAdvancePreview().catch(() => false);
+      });
+    }
   }
 
   function openPreview() {
     setIndex(0);
+    setCanAdvance(false);
     setOpen(true);
   }
 
+  function moveSlide(direction: -1 | 1) {
+    if (direction === 1 && (!canAdvance || isFinalSlide)) return;
+    if (direction === -1 && index === 0) return;
+    setCanAdvance(false);
+    setIndex(index + direction);
+  }
+
   function onTouchEnd(event: TouchEvent<HTMLDivElement>) {
-    const start = touchStartX.current;
-    touchStartX.current = null;
-    if (start === null) return;
-    const delta = event.changedTouches[0].clientX - start;
-    if (Math.abs(delta) < 48) return;
-    setIndex((current) => Math.max(0, Math.min(previewSlides.length - 1, current + (delta < 0 ? 1 : -1))));
+    const start = touchStart.current;
+    touchStart.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+    const deltaX = touch.clientX - start.x;
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) <= Math.abs(touch.clientY - start.y)) return;
+    moveSlide(deltaX < 0 ? 1 : -1);
   }
 
   function joinWaitlist() {
-    startTransition(async () => {
-      const success = await joinAdvanceWaitlist();
+    if (joined || joining) return;
+    startJoinTransition(async () => {
+      const success = await joinAdvanceWaitlist().catch(() => false);
       setJoined(success);
-      setJoinNotice(success ? '' : 'The wait-list is currently closed.');
+      setJoinNotice(success ? 'You’re on the waitlist.' : 'We couldn’t add you to the waitlist. Try again later.');
     });
   }
 
@@ -255,6 +294,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist }:
 
   return <>
     <button
+      ref={triggerButton}
       type="button"
       className="track-card track-card-upcoming advance-preview-trigger"
       onClick={openPreview}
@@ -266,7 +306,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist }:
       <span className="track-copy">
         <span className="track-kicker">YOUR NEXT TRACK</span>
         <span className="track-title">Advance track</span>
-        <span className="track-description">{`A deeper ${total}-session track covering AI workflows, Agentic RAG, and multi-agent research.`}</span>
+        <span className="track-description">{`${total} sessions on AI workflows with tool calling, Agentic RAG + MCP, and multi-agent research.`}</span>
         <span className="track-progress-label">In progress <span>{clampedProgress}%</span></span>
         <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={clampedProgress}>
           <span className="track-progress-fill" style={{ width: `${clampedProgress}%` }} />
@@ -275,40 +315,75 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist }:
       <span className="coming-soon-badge">Explore preview</span>
     </button>
 
-    {open && <div className="advance-preview-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closePreview(); }}>
+    {open && <div className="advance-preview-overlay">
       <div
         id="advance-preview-dialog"
         className="advance-preview-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Advance track course preview"
+        aria-describedby="advance-preview-slide-title advance-preview-slide-body"
         ref={dialog}
+        style={{ '--advance-preview-read-duration': `${PREVIEW_READ_DURATION_MS}ms` } as CSSProperties}
       >
-        <div className="advance-preview-main" onTouchStart={(event) => { touchStartX.current = event.touches[0].clientX; }} onTouchEnd={onTouchEnd}>
-          <section className={`advance-preview-slide advance-preview-slide-${slide.visual}`} aria-live="polite">
+        <div className="advance-preview-main">
+          <section className={`advance-preview-slide advance-preview-slide-${slide.visual}`}>
             <header className="advance-preview-header">
               <p className="advance-preview-kicker">ADVANCE TRACK <span>·</span> COURSE PREVIEW</p>
-              <button ref={closeButton} type="button" className="advance-preview-close" aria-label="Close Advance track preview" onClick={closePreview}><X size={19} /></button>
+              {isFinalSlide && <button type="button" className="advance-preview-close" aria-label="Close Advance track preview" onClick={closePreview}><X size={19} aria-hidden="true" /></button>}
             </header>
-            <div className="advance-preview-slide-copy">
-              <p className="advance-preview-slide-kicker"><span>{String(index + 1).padStart(2, '0')}</span>{slide.kicker}</p>
-              <h3>{slide.title}</h3>
-              <p>{slide.body}</p>
-              {index === previewSlides.length - 1 && <div className="advance-preview-waitlist">
-                <p className="advance-preview-start-date"><CalendarDays size={15} aria-hidden="true" /> Starts the first week of January 2027</p>
-                <button type="button" className="advance-preview-join" onClick={joinWaitlist} disabled={joined || pending}>{joined ? 'You’re on the wait-list' : pending ? 'Joining…' : 'Join the wait-list'} <ArrowRight size={16} aria-hidden="true" /></button>
-                {joinNotice && <p className="advance-preview-fine" role="status">{joinNotice}</p>}
-                <p className="advance-preview-fine">One launch update, plus enrollment details. No spam.</p>
-              </div>}
+            <div
+              className="advance-preview-stage"
+              key={slide.visual}
+              tabIndex={0}
+              role="group"
+              aria-labelledby="advance-preview-slide-title"
+              onTouchStart={(event) => {
+                const touch = event.touches[0];
+                touchStart.current = { x: touch.clientX, y: touch.clientY };
+              }}
+              onTouchEnd={onTouchEnd}
+              onTouchCancel={() => { touchStart.current = null; }}
+            >
+              <div className="advance-preview-slide-copy">
+                <p className="advance-preview-slide-kicker"><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{slide.kicker}</p>
+                <h3 id="advance-preview-slide-title">{slide.title}</h3>
+                <p id="advance-preview-slide-body">{slide.body}</p>
+                {isFinalSlide && <div className="advance-preview-waitlist">
+                  <p className="advance-preview-price">
+                    <strong>{formatPrice.format(priceOverride ?? 1500)}</strong>
+                    {priceOverride === null && <s>{formatPrice.format(1999)}</s>}
+                    <span>{priceOverride === null ? 'Flat price for existing students' : 'Your flat price'}</span>
+                  </p>
+                  <p className="advance-preview-start-date"><CalendarDays size={15} aria-hidden="true" /> Starts the first week of January 2027</p>
+                  <button ref={joinButton} type="button" className="advance-preview-join" onClick={joinWaitlist} aria-disabled={joined || joining}>
+                    {joined ? 'You’re on the waitlist' : joining ? 'Joining…' : 'Join the waitlist'} {!joined && <ArrowRight size={16} aria-hidden="true" />}
+                  </button>
+                  {joinNotice && <p className="advance-preview-fine" role="status">{joinNotice}</p>}
+                  <p className="advance-preview-fine">One launch update with enrollment details.</p>
+                </div>}
+              </div>
+              <div className="advance-preview-art"><SessionDiagram visual={slide.visual} /></div>
             </div>
-            <div className="advance-preview-art"><SessionDiagram visual={slide.visual} /></div>
-            <div className="advance-preview-dots" aria-label="Preview slides">
-              {previewSlides.map((item, slideIndex) => <button key={item.visual} type="button" className={slideIndex === index ? 'is-active' : ''} aria-label={`Go to slide ${slideIndex + 1}: ${item.kicker}`} aria-current={slideIndex === index ? 'step' : undefined} onClick={() => setIndex(slideIndex)} />)}
-            </div>
-            <div className="advance-preview-controls">
-              <button type="button" className="advance-preview-back" onClick={() => setIndex((current) => Math.max(0, current - 1))} disabled={index === 0}><ArrowLeft size={15} aria-hidden="true" /> Back</button>
-              {index < previewSlides.length - 1 && <button type="button" className="advance-preview-next" onClick={() => setIndex((current) => Math.min(previewSlides.length - 1, current + 1))}>Next <ArrowRight size={15} aria-hidden="true" /></button>}
-            </div>
+            <footer className="advance-preview-footer">
+              <div className="advance-preview-dots" aria-hidden="true">
+                {previewSlides.map((item, slideIndex) => <span key={item.visual} className={slideIndex === index ? 'is-active' : ''} />)}
+              </div>
+              <div className="sr-only" role="status">
+                {`Slide ${index + 1} of ${previewSlides.length}. ${slide.title}. ${slide.body}`}
+              </div>
+              <span className="sr-only" role="status">{canAdvance && !isFinalSlide ? 'Next is available.' : ''}</span>
+              <div className="advance-preview-controls">
+                <button type="button" className="advance-preview-back" onClick={() => moveSlide(-1)} disabled={index === 0}><ArrowLeft size={15} aria-hidden="true" /> Back</button>
+                {!isFinalSlide && <>
+                  {!canAdvance && <span id="advance-preview-read-delay" className="sr-only">Next is available after three seconds.</span>}
+                  <button ref={nextButton} type="button" className="advance-preview-next" aria-disabled={!canAdvance} aria-describedby={canAdvance ? undefined : 'advance-preview-read-delay'} onClick={() => moveSlide(1)}>
+                    {!canAdvance && <span key={index} className="advance-preview-next-loader" aria-hidden="true" />}
+                    Next <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </>}
+              </div>
+            </footer>
           </section>
         </div>
       </div>
