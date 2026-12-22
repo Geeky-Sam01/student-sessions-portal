@@ -15,3 +15,18 @@ export async function joinAdvanceWaitlist() {
   revalidatePath('/admin/students');
   return true;
 }
+
+export async function dismissAdvancePreview() {
+  const user = await need();
+  if (user.role !== 'student') return false;
+
+  const [dismissal] = await sql`
+    update users set advance_preview_dismissed=${1}
+    where id=${user.id} and role=${'student'}
+    returning id
+  `;
+  if (!dismissal) return false;
+
+  revalidatePath('/sessions');
+  return true;
+}
