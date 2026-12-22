@@ -1,12 +1,12 @@
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
-import { CalendarPlus, Mic, MicOff, RotateCcw, Trash2 } from 'lucide-react';
+import { CalendarPlus, Mic, MicOff, Plus, Trash2 } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
 import { need } from '@/lib/auth';
 import { fail, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
-import { extendStudentAccess, resetStudentInterviewAttempts, toggleAiInterview } from './actions';
+import { extendStudentAccess, grantStudentInterviewAttempts, toggleAiInterview } from './actions';
 import { ADVANCE_TRACK_TOTAL, BASIC_TRACK_TOTAL, normalizeTrack } from '@/lib/tracks';
 import { revokePasswordInvites } from '@/lib/password-invites';
 import { WEEKLY_ATTEMPT_WINDOW_MS, formatInterviewCostUsd, interviewLevelLabel } from '@/lib/interview';
@@ -95,17 +95,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const { err, ok } = await searchParams;
   const now = Date.now();
   const weeklySince = now - WEEKLY_ATTEMPT_WINDOW_MS;
-  const st = await sql`select id,username,name,access_until,last_login_at,advance_waitlist,ai_interview_enabled,interview_level,interview_attempt_reset_at from users where role='student' order by username`;
+  const st = await sql`select id,username,name,access_until,last_login_at,advance_waitlist,ai_interview_enabled,interview_level,interview_attempt_bonus_granted from users where role='student' order by username`;
   const usageRows = await sql`
-    select a.student_id,
-      sum(case when (a.end_reason is null or a.end_reason <> 'error')
-        and (u.interview_attempt_reset_at is null or a.started_at >= u.interview_attempt_reset_at)
-        then 1 else 0 end) as n,
-      sum(a.est_cost_usd) as cost
-    from interview_attempts a
-    join users u on u.id=a.student_id
-    where a.ended_at is not null and a.started_at >= ${weeklySince}
-    group by a.student_id
+    select student_id, count(*) as n, sum(est_cost_usd) as cost
+    from interview_attempts
+    where ended_at is not null and started_at >= ${weeklySince}
+      and (end_reason is null or end_reason <> 'error')
+    group by student_id
   `;
   const usageByStudent = new Map<number, { attempts: number; costUsd: number }>();
   for (const row of usageRows) {
@@ -114,6 +110,15 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       costUsd: Math.max(0, Number(row.cost ?? 0)),
     });
   }
+  const bonusUsageRows = await sql`
+    select student_id, count(*) as n
+    from interview_attempts
+    where bonus_credit_used=1
+      and (ended_at is null or end_reason is null or end_reason <> 'error')
+    group by student_id
+  `;
+  const bonusUsedByStudent = new Map<number, number>();
+  for (const row of bonusUsageRows) bonusUsedByStudent.set(Number(row.student_id), Number(row.n ?? 0));
   // Attempt metadata only. Transcripts and grades are loaded on demand when a
   // details dialog is opened, instead of on every Students page render.
   const attemptRows = await sql`
@@ -124,7 +129,6 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     order by started_at desc
   `;
   const attemptsByStudent = new Map<number, AdminInterviewAttempt[]>();
-  const resetAtByStudent = new Map(st.map((student) => [Number(student.id), Number(student.interview_attempt_reset_at ?? 0)] as const));
   for (const row of attemptRows) {
     const studentId = Number(row.student_id);
     const endReason = row.end_reason == null ? '' : String(row.end_reason);
@@ -135,7 +139,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       levelLabel: interviewLevelLabel(row.level),
       whenLabel: formatAttemptWhen(startedAt),
       endReasonLabel: endReasonLabel(endReason),
-      counted: endReason !== 'error' && startedAt >= Math.max(weeklySince, resetAtByStudent.get(studentId) ?? 0),
+      counted: endReason !== 'error' && startedAt >= weeklySince,
       durationSeconds: Math.max(0, Number(row.duration_seconds ?? 0)),
       sttSeconds: Math.max(0, Number(row.stt_seconds ?? 0)),
       llmInputTokens: Math.max(0, Number(row.llm_input_tokens ?? 0)),
@@ -222,6 +226,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         const interviewLabel = enabled ? 'Deactivate AI Interview' : 'Activate AI Interview';
         const InterviewIcon = enabled ? MicOff : Mic;
         const attemptCount = usageByStudent.get(Number(s.id))?.attempts ?? 0;
+        const bonusCreditsAvailable = Math.max(0,
+          Number(s.interview_attempt_bonus_granted ?? 0) - (bonusUsedByStudent.get(Number(s.id)) ?? 0),
+        );
         const attempts = attemptsByStudent.get(Number(s.id)) ?? [];
         return {
           id: Number(s.id),
@@ -230,7 +237,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             student: String(s.username),
             access: s.access_until ? String(s.access_until).slice(0, 10) : null,
             lastLogin: lastLoginTime,
-            interview: `${Number(enabled)} ${attemptCount}`,
+            interview: `${Number(enabled)} ${attemptCount} ${bonusCreditsAvailable}`,
             waitlist: Number(waitlisted),
             sessions: basicCompleted + advanceCompleted,
           },
@@ -262,6 +269,11 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                 <p className="muted student-usage-line">
                   {attemptCount} attempt{attemptCount === 1 ? '' : 's'} in the last 7 days
                 </p>
+                {bonusCreditsAvailable > 0 && (
+                  <p className="muted student-usage-line">
+                    {bonusCreditsAvailable} extra attempt{bonusCreditsAvailable === 1 ? '' : 's'} available
+                  </p>
+                )}
               </div>
             </td>
             <td data-label="Advance wait-list" className="muted whitespace-nowrap">
@@ -301,10 +313,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
                     <InterviewIcon size={16} aria-hidden="true" />
                   </FormButton>
                 </form>
-                <form action={resetStudentInterviewAttempts}>
+                <form action={grantStudentInterviewAttempts}>
                   <input type="hidden" name="id" value={s.id} />
-                  <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel="Resetting…" iconLabel="Reset interview attempts" confirmation={`Reset the AI Interview allowance for ${s.name}? Existing interview history will remain visible, but its recent attempts will no longer count toward the weekly limit.`}>
-                    <RotateCcw size={16} aria-hidden="true" />
+                  <FormButton className={`btn-secondary ${styles.iconButton}`} pendingLabel="Adding…" iconLabel="Add 3 interview attempts" confirmation={`Add three one-time extra AI Interview attempts for ${s.name}? Existing interview history will stay unchanged; connection errors will not use a bonus attempt.`}>
+                    <Plus size={16} aria-hidden="true" />
                   </FormButton>
                 </form>
                 <AiInterviewModal

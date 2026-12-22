@@ -5,10 +5,10 @@
 - Allow an explicitly configured LiveKit Cloud agent to wake on room dispatch, and time out if the interviewer never joins.
 - Add a worker Dockerfile and deployment instructions while preserving heartbeat checks for self-hosted workers.
 
-## Admin interview allowance reset
+## Admin interview allowance grants
 
-- Let admins reset a student's weekly AI Interview allowance while preserving interview history.
-- Track the reset boundary per student so token checks and usage counts agree.
+- Let admins grant three extra AI Interview attempts to a student without changing existing interview history.
+- Track granted credits and which attempts use them; return credits for infrastructure errors.
 
 ## 2026-12-21 — Interview checkpoint fixes
 
