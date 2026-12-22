@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   INTERVIEW_CONTROL_TOPIC,
+  INTERVIEW_SILENCE_COUNTDOWN_SECONDS,
   INTERVIEW_STATUS_TOPIC,
   encodeInterviewMessage,
   formatInterviewCostUsd,
@@ -100,6 +101,7 @@ type TokenPayload = {
 
 type Timers = {
   tick?: number;
+  silenceTick?: number;
   endFallback?: number;
   disconnect?: number;
   agentLeft?: number;
@@ -324,6 +326,7 @@ export function InterviewClient({
   const [interviewerJoined, setInterviewerJoined] = useState(false);
   const [micTest, setMicTest] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [silenceSecondsLeft, setSilenceSecondsLeft] = useState<number | null>(null);
   const [callMaxSeconds, setCallMaxSeconds] = useState(maxSeconds);
   const [callWrapupSeconds, setCallWrapupSeconds] = useState(wrapupSeconds);
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
@@ -390,6 +393,19 @@ export function InterviewClient({
         delete timersRef.current[key];
       }
     });
+  }
+
+  function updateSilenceCountdown(seconds: number | null) {
+    clearTimer('silenceTick');
+    setSilenceSecondsLeft(seconds);
+    if (seconds === null) return;
+
+    const deadline = performance.now() + seconds * 1000;
+    timersRef.current.silenceTick = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+      setSilenceSecondsLeft(remaining);
+      if (remaining === 0) clearTimer('silenceTick');
+    }, 250);
   }
 
   function teardownRoom() {
@@ -475,6 +491,7 @@ export function InterviewClient({
       connectionLost: Boolean(next.connectionLost),
     };
     clearTimer('tick');
+    clearTimer('silenceTick');
     clearTimer('endFallback');
     clearTimer('agentLeft');
     phaseRef.current = 'ended';
@@ -536,7 +553,12 @@ export function InterviewClient({
       return;
     }
     if (!mountedRef.current) return;
+    const silenceSeconds = message.silenceCountdownSeconds;
+    if (silenceSeconds === null || silenceSeconds === INTERVIEW_SILENCE_COUNTDOWN_SECONDS) {
+      updateSilenceCountdown(silenceSeconds);
+    }
     if (state === 'wrapping_up') {
+      updateSilenceCountdown(null);
       statusFromAgentRef.current = Boolean(text);
       setWrappingUp(true);
       if (text) setStatusMessage(text);
@@ -581,6 +603,7 @@ export function InterviewClient({
       setMicError(null);
       setInterviewerJoined(false);
       setElapsedSeconds(0);
+      setSilenceSecondsLeft(null);
       setStatusMessage('Setting up your interview…');
       setActiveLevel(selectedLevel);
     }
@@ -954,6 +977,7 @@ export function InterviewClient({
     if (!room || phaseRef.current !== 'active' || endingRef.current || finishedRef.current) return;
     endingRef.current = true;
     setEnding(true);
+    updateSilenceCountdown(null);
     setStatusMessage('Ending interview…');
 
     clearTimer('endFallback');
@@ -1396,6 +1420,19 @@ export function InterviewClient({
                 </>
               )}
             </p>
+
+            {silenceSecondsLeft !== null && !ending && !showWrapup && !reconnecting && (
+              <div className="interview-banner interview-banner-warning">
+                <Timer size={16} aria-hidden="true" />
+                <div className="grow" role="status">
+                  <strong>Are you still there?</strong>
+                  <span className="interview-banner-sub">Speak to stay in the interview.</span>
+                </div>
+                <strong className="tabular-nums" role="timer" aria-label="Time before the interview ends">
+                  {formatInterviewSeconds(silenceSecondsLeft)}
+                </strong>
+              </div>
+            )}
 
             {checkpointProgress && checkpointProgress.total > 0 && (
               <section className="interview-checkpoint-progress" aria-label="Interview question progress">

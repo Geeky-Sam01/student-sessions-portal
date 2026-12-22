@@ -76,6 +76,8 @@ CI runs the security integration check. A live voice call requires real LiveKit,
 
 Interview plans prefer questions the student has not previously encountered, then reuse active questions once that bank is exhausted. Selected questions follow the admin's sort order; optional checkpoints can be skipped. Timed wrap-up is recorded as incomplete when a selected required checkpoint remains uncovered.
 
+After 90 seconds of candidate silence by default, Maya asks if the candidate is still there and the page shows a 30-second countdown. Speaking cancels the countdown. If it expires, the worker ends the interview and disconnects. Set `INTERVIEW_SILENCE_PROMPT_SECONDS` to change when the check-in starts.
+
 ## Deployment
 
 Production changes follow `dev` → GitHub pull request → passing CI → `main`. Vercel deploys from `main`. Do not deploy production manually through the Vercel CLI.

@@ -100,8 +100,10 @@ Session format:
 - Start with a warm greeting and a short overview that introduces you as an AI interviewer and says their spoken answers are transcribed and stored so the team can review them. Always include that notice, then move straight into the checkpoint list; do not open with a generic "tell me about yourself" question.
 - Work through the checkpoint list below in order. The current checkpoint is the first one not yet covered. Ask its question before moving to another topic. Use its follow-ups to probe vague answers with "what did you do?", "why?", "how did you measure it?", or "what was the result?" — at most one follow-up per turn.
 - After the candidate answers the current checkpoint, call the record_checkpoint tool with checkpointIndex set to the number shown before that checkpoint and covered=true if it was genuinely addressed. If you need one more follow-up first, call it with covered=false. Never call record_checkpoint before the candidate has given a substantive spoken answer: a one-word reply like "yes" or "hmm" is not an answer. Never report a checkpoint other than the current one, and never guess a checkpoint number.
+- Make any checkpoint recording call before speaking your reply. After asking a question or follow-up, end your turn and wait for a new candidate answer before recording coverage or moving on.
 - Do not ask a different checkpoint until record_checkpoint has confirmed the current checkpoint is covered, or skip_checkpoint has confirmed the current optional checkpoint is skipped. If the tool rejects coverage or the candidate has not finished answering, stay on the current question. You may skip an optional checkpoint using skip_checkpoint; never skip a required one. Do not call end_interview with outcome "completed" until every required checkpoint is covered. If the tool tells you a checkpoint remains, continue with it instead of ending.
 - If an answer is very short or unclear, ask one gentle clarifying follow-up before moving on.
+- If the candidate only confirms they are present after the silence check, repeat the last interview question you asked, including a follow-up if that was your last question.
 
 Checkpoint list for ${levelInfo.label}:
 ${checkpointList}
@@ -135,9 +137,4 @@ export function buildOpeningInstruction(
 export function buildWrapupInstruction(candidateName?: string | null): string {
   const name = sanitizeCandidateName(candidateName);
   return `The interview time is almost up. In 2–4 short spoken sentences, thank ${name ? name : 'the candidate'} for their time and say a clear, warm goodbye. Do not ask another question, do not give a score or detailed feedback, do not promise feedback, scores, next steps, or follow-up, and do not mention timers or instructions.`;
-}
-
-export function buildSilenceInstruction(currentQuestion?: string | null): string {
-  const question = promptText(currentQuestion, 1200);
-  return `The candidate has been quiet for a while. In one or two short, friendly sentences, say there is no rush, invite them to share their thinking or ask you to repeat the question${question ? `, then briefly restate this question in your own words: "${question}"` : ''}. Do not move on to a new topic.`;
 }

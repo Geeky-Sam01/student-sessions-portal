@@ -51,7 +51,12 @@ export class CheckpointTracker {
 
   get isWriting(): boolean { return this.writing; }
 
-  interviewerSpoke(): void { if (this.current) this.asked = true; }
+  interviewerSpoke(): void {
+    if (this.current) {
+      this.asked = true;
+      this.consumedTurn = this.turn;
+    }
+  }
   candidateSpoke(text: string): void {
     if (this.current && this.asked) {
       this.turn++;
@@ -73,7 +78,7 @@ export class CheckpointTracker {
     try {
       await this.persist(current.id, covered ? 'covered' : 'asked');
       this.statuses[current.id] = covered ? 'covered' : 'asked';
-      this.consumedTurn = observedTurn;
+      this.consumedTurn = Math.max(this.consumedTurn, observedTurn);
       if (covered) {
         this.index++;
         this.asked = false;

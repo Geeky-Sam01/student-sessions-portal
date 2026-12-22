@@ -26,6 +26,22 @@ test('checkpoint progress requires an interviewer turn and a fresh candidate tur
   assert.deepEqual(writes, ['41:asked', '41:covered']);
 });
 
+test('an unrecorded answer cannot cover a checkpoint once the interviewer asks a follow-up', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(questions, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('I worked on our deployment pipeline.');
+  tracker.interviewerSpoke();
+
+  assert.match(await tracker.record(1, true), /Wait for a new candidate answer/);
+  assert.equal(tracker.position, 1);
+  assert.deepEqual(writes, []);
+
+  tracker.candidateSpoke('I cut deployment time by replacing manual checks with CI.');
+  assert.match(await tracker.record(1, true), /Checkpoint 1 recorded/);
+  assert.deepEqual(writes, ['41:covered']);
+});
+
 test('failed and concurrent saves cannot advance a checkpoint', async () => {
   let release!: () => void;
   let fail = true;
