@@ -8,10 +8,31 @@ export const DEFAULT_OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 export const DEFAULT_INTERVIEW_MAX_OUTPUT_TOKENS = 150;
 
 type Env = Record<string, string | undefined>;
+export type InterviewFlow = 'reference' | 'decision';
 
 function value(env: Env, name: string, fallback = ''): string {
   const raw = env[name]?.trim();
   return raw ? raw : fallback;
+}
+
+function interviewModel(env: Env): string {
+  return value(env, 'INTERVIEW_OPENROUTER_MODEL', value(env, 'OPENROUTER_MODEL', DEFAULT_OPENROUTER_MODEL));
+}
+
+export function readInterviewFlow(env: Env = process.env): InterviewFlow {
+  return value(env, 'INTERVIEW_TURN_FLOW') === 'decision' ? 'decision' : 'reference';
+}
+
+export function readInterviewBuildId(env: Env = process.env): string {
+  return value(env, 'INTERVIEW_BUILD_ID', 'unknown');
+}
+
+export function interviewTurnMetricsEnabled(env: Env = process.env): boolean {
+  return value(env, 'INTERVIEW_TURN_METRICS') === '1';
+}
+
+export function readInterviewDecisionDeadline(env: Env = process.env): number {
+  return envInt(env, 'INTERVIEW_DECISION_DEADLINE_MS', 8000, 1000, 16000);
 }
 
 function envInt(env: Env, name: string, fallback: number, min: number, max: number): number {
@@ -86,7 +107,7 @@ export function readProviderConfig(env: Env = process.env): ProviderConfig | nul
       : undefined,
     openrouterApiKey: value(env, 'OPENROUTER_API_KEY'),
     openrouterBaseUrl: value(env, 'OPENROUTER_BASE_URL', DEFAULT_OPENROUTER_BASE_URL),
-    openrouterModel: value(env, 'OPENROUTER_MODEL', DEFAULT_OPENROUTER_MODEL),
+    openrouterModel: interviewModel(env),
     maxOutputTokens: envInt(
       env,
       'INTERVIEW_MAX_OUTPUT_TOKENS',
@@ -99,7 +120,7 @@ export function readProviderConfig(env: Env = process.env): ProviderConfig | nul
 
 export function providerLabels(env: Env = process.env): { llm: string; stt: string; tts: string } {
   return {
-    llm: `openrouter:${value(env, 'OPENROUTER_MODEL', DEFAULT_OPENROUTER_MODEL)}`,
+    llm: `openrouter:${interviewModel(env)}`,
     stt: `deepgram:${value(env, 'DEEPGRAM_STT_MODEL', DEFAULT_DEEPGRAM_STT_MODEL)}`,
     tts: `deepgram:${value(env, 'DEEPGRAM_TTS_MODEL', DEFAULT_DEEPGRAM_TTS_MODEL)}`,
   };

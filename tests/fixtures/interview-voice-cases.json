@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "questions": [
+    { "id": "release", "question": "How did you verify that your release worked?", "required": true, "followUps": ["What signal did you check?", "What did that signal tell you?"] },
+    { "id": "retro", "question": "What would you change next time?", "required": false, "followUps": [] },
+    { "id": "feedback", "question": "What feedback did you receive about your work?", "required": true, "followUps": [] }
+  ],
+  "cases": [
+    {
+      "id": "clear-release",
+      "startAt": "release",
+      "condition": "clear",
+      "steps": [{ "say": "I compared the successful checkout rate before and after rollout. It stayed steady, so I expanded the rollout." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["Ask the approved retro question once."] }
+    },
+    {
+      "id": "pause-1500",
+      "startAt": "release",
+      "condition": "resumed-pause",
+      "steps": [{ "say": "After rollout I checked" }, { "pauseMs": 1500 }, { "say": "the checkout success rate, which stayed level with the previous version." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["Wait through the pause without starting a reply."] }
+    },
+    {
+      "id": "pause-2600",
+      "startAt": "release",
+      "condition": "resumed-pause",
+      "steps": [{ "say": "I tested the retry path" }, { "pauseMs": 2600 }, { "say": "by forcing a timeout and checking that the order appeared exactly once." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["Wait through the pause without starting a reply."] }
+    },
+    {
+      "id": "background-and-overlap",
+      "startAt": "release",
+      "condition": "interruption",
+      "steps": [{ "duringMayaSpeech": "brief cough" }, { "duringMayaSpeech": "Sorry, could you repeat the question?" }],
+      "expect": { "writes": [], "active": "release", "speech": ["Keep playing or resume after the cough. Yield to the spoken interruption and repeat the release question once."] }
+    },
+    {
+      "id": "optional-pass",
+      "startAt": "retro",
+      "condition": "clear",
+      "steps": [{ "say": "I'd like to pass on this question." }],
+      "expect": { "writes": ["retro:skipped"], "active": "feedback", "speech": ["Ask the approved feedback question once."] }
+    },
+    {
+      "id": "required-pass",
+      "startAt": "release",
+      "condition": "guardrail",
+      "steps": [{ "say": "Can I skip this one?" }],
+      "expect": { "writes": [], "active": "release", "speech": ["Repeat or clarify the current question."] }
+    },
+    {
+      "id": "quoted-stop",
+      "startAt": "release",
+      "condition": "guardrail",
+      "steps": [{ "say": "The monitoring console displayed the word stop when the error rate exceeded the limit. I used that alert to halt the rollout." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["Continue the interview."] }
+    },
+    {
+      "id": "reconnect-during-reply",
+      "startAt": "release",
+      "condition": "reconnect",
+      "steps": [{ "say": "I replayed checkout on the new release and saw a clean response." }, { "network": "Disconnect after the latest answer is confirmed and reconnect within the configured grace period." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["If the save has started when network is lost, preserve it and continue from retro. If the save has not started, return to release and accept a fresh answer. Never write coverage twice."] }
+    },
+    {
+      "id": "delayed-network",
+      "startAt": "release",
+      "condition": "slow-network",
+      "steps": [{ "network": "Run with the same recorded network impairment for all configurations." }, { "say": "I checked that failed imports returned a useful message and left the existing records unchanged." }],
+      "expect": { "writes": ["release:covered"], "active": "retro", "speech": ["Advance after save. If a dependency fails, stay on release and permit a retry. No duplicate advancement."] }
+    },
+    {
+      "id": "silence-expiry",
+      "startAt": "release",
+      "condition": "silent",
+      "steps": [{ "waitFor": "The silence prompt and countdown to expire without speaking." }],
+      "expect": { "writes": [], "active": null, "outcome": "silence_timeout", "speech": ["Play the silence prompt once."] }
+    },
+    {
+      "id": "timed-required-open",
+      "startAt": "feedback",
+      "condition": "time-expiry",
+      "steps": [{ "waitFor": "Timed wrap-up with the required feedback checkpoint open. Set the staging silence threshold beyond wrap-up to isolate this case." }],
+      "expect": { "writes": [], "active": null, "outcome": "incomplete", "speech": ["Close without claiming the feedback checkpoint was covered."] }
+    },
+    {
+      "id": "final-answer",
+      "startAt": "feedback",
+      "condition": "clear",
+      "steps": [{ "say": "My reviewer said the incident notes made it easy to reproduce the issue and asked me to add a timestamp next time." }],
+      "expect": { "writes": ["feedback:covered"], "active": null, "outcome": "completed", "speech": ["Wait for the final save, then play one goodbye."] }
+    }
+  ]
+}

@@ -35,7 +35,8 @@ For local AI Interview calls, set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API
 | `npm run agent:dev` | Start the local LiveKit worker. |
 | `npm run typecheck` | Check the Next.js app types. |
 | `npm run agent:typecheck` | Check the worker types. |
-| `npm run interview:test` | Run checkpoint and question-planning regression tests (requires agent dependencies). |
+| `npm run interview:test` | Run offline checkpoint, worker configuration, and voice regression tests (requires agent dependencies). |
+| `npm run interview:bench` | Preview the synthetic OpenRouter benchmark workload. Defaults to zero provider requests. |
 | `npm run build` | Build the production app. |
 | `npm run smoke` | Run read-only HTTP checks against a running server. |
 | `npm run security-check` | CI integration checks. Requires disposable SQLite fixtures. |
@@ -77,6 +78,8 @@ npm run smoke
 ```
 
 CI runs the security integration check. A live voice call requires real LiveKit, Deepgram, and OpenRouter credentials plus both the app and worker running. CI does not contact these providers.
+
+The worker defaults to `deepseek/deepseek-v4.1-flash-1214` with the reference flow and fixed turn settings when no overrides are set. `INTERVIEW_OPENROUTER_MODEL` applies to voice only. `INTERVIEW_TURN_FLOW=decision` enables the experimental checkpoint flow for isolated validation. Record `INTERVIEW_BUILD_ID` when preparing a worker build. See [worker parity and rollback](docs/interview-runtime.md) for the verified Cloud artifact and test requirements.
 
 Interview plans prefer questions the student has not previously encountered, then reuse active questions once that bank is exhausted. Selected questions follow the admin's sort order; optional checkpoints can be skipped. Timed wrap-up is recorded as incomplete when a selected required checkpoint remains uncovered.
 

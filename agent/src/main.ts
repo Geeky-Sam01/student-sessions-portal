@@ -7,7 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { AgentServer, cli, initializeLogger, ServerOptions } from '@livekit/agents';
 import { INTERVIEW_AGENT_NAME } from '../../lib/interview';
 import { touchInterviewWorker } from '../../lib/interview-worker';
-import { missingLivekitEnv, missingProviderEnv, readLivekitEnv } from './config';
+import {
+  missingLivekitEnv,
+  missingProviderEnv,
+  readInterviewBuildId,
+  readInterviewFlow,
+  readLivekitEnv,
+  readProviderConfig,
+} from './config';
+import { readInterviewTurnProfiles } from './turn-policy';
 
 const argv = process.argv.slice(2);
 const wantsHelp = argv.includes('--help') || argv.includes('-h') || argv.length === 0;
@@ -24,7 +32,18 @@ if (!livekit && !wantsHelp) {
 const agentFile = fileURLToPath(new URL('./agent.ts', import.meta.url));
 
 if (livekit && !wantsHelp) {
-  console.log(`[interview-agent] Starting worker "${INTERVIEW_AGENT_NAME}" for ${livekit.url}`);
+  const providers = readProviderConfig();
+  console.log('[interview-agent] Starting worker', {
+    name: INTERVIEW_AGENT_NAME,
+    buildId: readInterviewBuildId(),
+    entrypoint: argv[0],
+    flow: readInterviewFlow(),
+    model: providers?.openrouterModel,
+    stt: providers?.deepgramSttModel,
+    voice: providers?.deepgramTtsModel,
+    speed: providers?.deepgramTtsSpeed,
+    turnProfiles: readInterviewTurnProfiles(),
+  });
   if (missingProviderEnv().length > 0) {
     console.warn(`[interview-agent] Warning: ${missingProviderEnv().join(', ')} not set; jobs will end with a configuration error until these are added to .env.local.`);
   }

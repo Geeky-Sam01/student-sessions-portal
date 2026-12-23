@@ -1,0 +1,58 @@
+# Interview worker runtime and production parity
+
+## LiveKit Cloud deployment
+
+Read-only Cloud data on 23 December 2026 identifies the deployment serving the configured `ai-interviewer` dispatch name.
+
+| Evidence | Observed |
+| --- | --- |
+| Current version | `LpyKrxRVAGJA`, active and available, deployed at 06:56:54 UTC |
+| Worker region | EU Central (`eu-central`, server region `osbxfra1a`) |
+| Status at lookup | Sleeping, zero replicas, deployment enabled |
+| Current build annotation | `change=checkpoint-decision-gate` |
+| Current build OCI manifest | `sha256:45fbc402470ad19ef44f2940798d3f70e7f9c90b5e3e21d01a9aba4163ee9c8d` from the build log |
+| Previous available version | `DxYKQBSL5CkH`, deployed 22 December at 19:45:25 UTC, tagged `main` at `78e7b9bde97ec7bd5983168becec81a57495cf44` |
+
+The current version has no recorded source revision. Its build copied `portal.package.json` and `portal.package-lock.json` into the container as the root manifests. The checked-in Dockerfile copies the root manifests directly, so the active build used a different build context. The annotation is consistent with a decision gate. The exact flow, effective model, STT model, TTS voice and speed, turn settings, and lockfile contents remain unverified. The Cloud secret metadata exposed no matching non-secret model or turn overrides. The version and build log identify the artifact independently of the source. [LiveKit Agents API](https://docs.livekit.io/reference/api/projects/agents/)
+
+The audit sample with `end_interview` at 06:47 UTC predates the current rollout. Cloud recording and hosted worker logs were enabled when checked. The project listed zero observability sessions between 06:57 and 14:54 UTC, so there is no post-rollout trace in that interval to validate the effective settings or flow. Use the audit for historical comparison and the current version and OCI manifest for deployment identity. [LiveKit agent log collection](https://docs.livekit.io/deploy/agents/logs/)
+
+## Source baselines
+
+| Source | Candidate-turn path |
+| --- | --- |
+| Prior cloud tag `78e7b9b` | LiveKit's streamed reply with `record_checkpoint`, `skip_checkpoint`, and `end_interview` |
+| Clean repository reference `9c375c2` | Same tools and fixed endpointing configuration as the prior tag |
+| Original working-tree experiment | One silent `decide_checkpoint` pass with worker-controlled speech and an internal `finish_interview` tool |
+| Candidate workspace | `INTERVIEW_TURN_FLOW=decision` opts into the checkpoint decision flow. Unset, blank, and unrecognized values select `reference`. |
+
+The `78e7b9b` and `9c375c2` source archives had identical Dockerfile and dependency lock hashes. The Dockerfile SHA-256 was `c4b902e92575f506506c28b37ae4d2247d9613bf9a745e6f604d63f81f5216e9`. The root lock SHA-256 was `6383bf1ffde549c1d788d50d19720ad25f24a80037c8a049bbdb2c93f183e313`. The worker lock SHA-256 was `dd6b2fc528f8bd68544eb46d9a85af2951f8ba2ba5689dabdbc3ac1f10fd1102`. These hashes refer to archive bytes. The worker SDK and provider plugins are pinned to `1.12.1`. The installed agent SDK reported `1.12.1`.
+
+The fixed reference uses 3,500–4,000 ms endpointing, 700 ms minimum interruption, a one-word guard, and 2,500 ms to resume a false interruption. VAD is selected when Silero preloads successfully, and STT drives turn detection when it does not. The shared model defaults to `deepseek/deepseek-v4.1-flash-1214`, the STT model to `nova-2`, and the TTS model to `aura-2-juno-en` at speed `1.20`. Record any overrides and the selected flow for each run.
+
+The worker resolves the voice model from `INTERVIEW_OPENROUTER_MODEL`, then `OPENROUTER_MODEL`, then the default. Usage labels use the same resolution. The admin grader uses its existing `OPENROUTER_MODEL` resolution. The worker reads process settings first, then the root `.env.local`, then the root `.env`. The Docker context excludes those env files. Cloud runtime values are injected independently. Supply `INTERVIEW_BUILD_ID` with the clean source revision and preserve the Cloud version and OCI digest in release evidence. The build ID is `unknown` when unspecified.
+
+## Comparing entrypoints
+
+| Entry point | Context and behavior |
+| --- | --- |
+| `npm --prefix agent run dev` | `tsx src/main.ts dev` from `agent/`. Bootstrap switches to the repo root. The health server binds to loopback by default and the worker uses debug logging. |
+| `npm --prefix agent run start` | `tsx src/main.ts start` from `agent/`. The same bootstrap and job entry point run with production server mode and info logging. |
+| Repository Dockerfile | Node 22 Bookworm Slim, both lockfiles, `lib/` and `agent/src/`, non-root runtime. Starts the same `main.ts start` from `/app`. Cloud deployments listen on `0.0.0.0` when `LIVEKIT_AGENT_DEPLOYMENT` is set. |
+
+The token endpoint checks access, configured questions, and attempts before issuing an explicit `ai-interviewer` dispatch. When self-hosted, it requires a heartbeat at most 45 seconds old. The worker begins heartbeats after registration and writes them every 10 seconds when healthy. In `INTERVIEW_WORKER_MODE=livekit-cloud`, the portal bypasses the heartbeat requirement so dispatch can wake the worker and waits up to 55 seconds for it to join. The next token request expires unclaimed attempts after 60 seconds with an `error` outcome, which is exempt from the weekly cap. SQLite is the local database. Neon is the production database. App and worker must share the database and LiveKit project within each tested environment.
+
+## Parity verification and rollback
+
+1. Retain the captured Cloud version, OCI manifest, previous version, and confirmed effective settings. Obtain the source bundle if exact active-version reproduction is required. Use `git archive` or a clean checkout of the chosen Git revision for code-controlled comparisons. The archive contains only tracked changes, so ensure every intended module is tracked before a release build.
+2. Run the same synthetic question plan and fixture revision through local `dev`, local `start`, and the image's default command. Use one isolated LiveKit test project and disposable databases. Begin with SQLite, then repeat the persistence checks on staging Neon using an app and worker pointing at the same staging database. Keep production credentials out of benchmark and staging environments.
+3. Compare the startup identity, resolved voice/model, actual VAD or STT selection, turn profile, greeting, repeat, optional skip, final answer persistence, worker goodbye, and readiness behavior. Save local and Cloud results separately and retain both end-of-speech-to-audible and confirmed-to-reply timings. Use the EU Central worker region for the comparable Cloud sample.
+4. Review the build and settings before promoting a worker. For rollback, restore the previous verified Cloud version and effective settings together, recheck the dispatch name and startup identity in staging, and run one synthetic interview. `DxYKQBSL5CkH` is the previous available image recorded above and still requires release-owner verification before use. On the candidate source, the reference controls are `INTERVIEW_TURN_FLOW=reference` and the pinned control model. Revert a voice-only override by unsetting `INTERVIEW_OPENROUTER_MODEL` when the shared fallback is already the control.
+
+### Verification performed
+
+- Read Cloud version, build log, and project metadata through the LiveKit connector. Installed `lk agent status` and `lk agent versions` could not resolve `api.livekit.cloud` in this shell.
+- Exported clean tracked snapshots of both Git revisions to isolated temporary directories and compared their Dockerfile and lockfiles. The dirty checkout was preserved.
+- Both `npm --prefix agent run dev -- --help` and `npm --prefix agent run start -- --help` reached the local CLI and exited zero without registering a worker.
+- Passed six offline config tests, covering flow default and opt-in, explicit build identity, model precedence and usage labels, TTS speed handling, root env order, and a mocked grader request under a different voice override.
+- The local Docker Linux daemon was unavailable. Docker startup parity, active-artifact source equivalence, and the matched staging Neon and Cloud audio replay remain pending.

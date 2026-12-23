@@ -1,6 +1,7 @@
 import type { InterviewCheckpointProgress, InterviewPlanCheckpoint } from './interview';
 
 type Status = 'asked' | 'covered' | 'skipped';
+export type CheckpointSaveResult = 'saved' | 'busy' | 'wrong_question' | 'no_answer' | 'acknowledgement' | 'required' | 'failed';
 type Persist = (id: number, status: Status) => Promise<void>;
 
 /** Tracks committed turns and advances only after checkpoint progress is saved. */
@@ -50,6 +51,8 @@ export class CheckpointTracker {
   }
 
   get isWriting(): boolean { return this.writing; }
+  get awaitingAnswer(): boolean { return this.asked; }
+  get hasFreshAnswer(): boolean { return this.asked && this.turn > this.consumedTurn; }
 
   interviewerSpoke(): void {
     if (this.current) {
@@ -63,14 +66,14 @@ export class CheckpointTracker {
     }
   }
 
-  async record(position: number, covered: boolean): Promise<string> {
+  async record(position: number, covered: boolean): Promise<CheckpointSaveResult> {
     const current = this.current;
     const currentPosition = this.position;
-    if (this.writing) return 'Checkpoint progress is being saved. Wait before recording it again.';
-    if (!current || position !== currentPosition) return `That is not the current checkpoint. Stay on checkpoint ${currentPosition}: ${current?.question ?? 'the remaining questions'}.`;
-    if (!this.asked || this.turn <= this.consumedTurn) return `Wait for a new candidate answer to checkpoint ${currentPosition} before recording it.`;
+    if (this.writing) return 'busy';
+    if (!current || position !== currentPosition) return 'wrong_question';
+    if (!this.hasFreshAnswer) return 'no_answer';
     if (covered && /^(?:yes|yeah|yep|no|nope|ok|okay|hmm|hm|uh|um|sure)[.!?,\s]*$/iu.test(this.lastTurn.trim())) {
-      return `That acknowledgement alone does not cover checkpoint ${currentPosition}. Ask a focused follow-up.`;
+      return 'acknowledgement';
     }
     const observedTurn = this.turn;
     this.writing = true;
@@ -86,22 +89,18 @@ export class CheckpointTracker {
         this.asked = false;
       }
     } catch {
-      return 'Checkpoint progress could not be saved. Stay on this question and retry recording it.';
+      return 'failed';
     } finally {
       this.writing = false;
     }
-    if (!covered) return `Noted. Ask one focused follow-up on checkpoint ${currentPosition}, then record it after the candidate answers.`;
-    const next = this.current;
-    return next
-      ? `Checkpoint ${currentPosition} recorded. Continue with checkpoint ${this.position}: ${next.question}`
-      : 'All checkpoints are covered or skipped.';
+    return 'saved';
   }
 
-  async skip(position: number): Promise<string> {
+  async skip(position: number): Promise<CheckpointSaveResult> {
     const current = this.current;
-    if (this.writing) return 'Checkpoint progress is being saved. Wait before skipping.';
-    if (!current || position !== this.position) return 'Only the current checkpoint may be skipped.';
-    if (current.required) return 'This checkpoint is required and cannot be skipped.';
+    if (this.writing) return 'busy';
+    if (!current || position !== this.position) return 'wrong_question';
+    if (current.required) return 'required';
     this.writing = true;
     try {
       await this.persist(current.id, 'skipped');
@@ -110,11 +109,10 @@ export class CheckpointTracker {
       this.asked = false;
       this.consumedTurn = this.turn;
     } catch {
-      return 'Checkpoint progress could not be saved. Stay on this question and retry skipping it.';
+      return 'failed';
     } finally {
       this.writing = false;
     }
-    const next = this.current;
-    return next ? `Optional checkpoint skipped. Continue with checkpoint ${this.position}: ${next.question}` : 'No checkpoints remain.';
+    return 'saved';
   }
 }
