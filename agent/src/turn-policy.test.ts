@@ -9,18 +9,24 @@ const vad = { minSilenceDuration: 550 };
 const inferenceExecutor = { doInference: async () => undefined };
 const control = { mode: 'fixed', minDelay: 3500, maxDelay: 4000 };
 
-test('the default and unknown profile values preserve the fixed worker settings', async () => {
-  for (const env of [{}, { INTERVIEW_ENDPOINTING_PROFILE: 'other', INTERVIEW_INTERRUPTION_PROFILE: 'other' }]) {
-    const { turnHandling } = await resolveInterviewTurnPolicy({ vad, profiles: readInterviewTurnProfiles(env) });
-    assert.deepEqual(turnHandling, {
-      turnDetection: 'vad',
-      endpointing: control,
-      interruption: {
-        enabled: true, mode: 'vad', minDuration: 700, minWords: 1,
-        falseInterruptionTimeout: 2500, resumeFalseInterruption: true,
+test('the default and unknown endpointing profile values select contextual timing when available', async () => {
+  for (const env of [{}, { INTERVIEW_ENDPOINTING_PROFILE: 'other' }]) {
+    assert.equal(readInterviewTurnProfiles(env).endpointing, 'contextual');
+    const { turnHandling, diagnostics } = await resolveInterviewTurnPolicy({
+      vad, inferenceExecutor, profiles: readInterviewTurnProfiles(env),
+      createDetector: () => {
+        const detector = new inference.TurnDetector({ version: 'v1-mini', executor: inferenceExecutor });
+        detector.supportsLanguage = async () => true;
+        return detector;
       },
-      preemptiveGeneration: { enabled: false },
     });
+    assert.equal(diagnostics.turnDetection, 'turn-detector-v1-mini');
+    assert.deepEqual(turnHandling.endpointing, { mode: 'fixed', minDelay: 350, maxDelay: 3500 });
+    assert.deepEqual(turnHandling.interruption, {
+      enabled: true, mode: 'vad', minDuration: 700, minWords: 1,
+      falseInterruptionTimeout: 2500, resumeFalseInterruption: true,
+    });
+    assert.equal(diagnostics.endpointingProfile, 'contextual');
   }
 });
 

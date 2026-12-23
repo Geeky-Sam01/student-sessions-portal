@@ -14,7 +14,7 @@ const endpointingProfiles = {
 export function readInterviewTurnProfiles(env: Record<string, string | undefined> = process.env): TurnProfiles {
   const endpointing = env.INTERVIEW_ENDPOINTING_PROFILE?.trim();
   return {
-    endpointing: endpointing === 'contextual' || endpointing === 'dynamic' ? endpointing : 'control',
+    endpointing: endpointing === 'dynamic' || endpointing === 'control' ? endpointing : 'contextual',
     interruption: env.INTERVIEW_INTERRUPTION_PROFILE?.trim() === 'responsive' ? 'responsive' : 'control',
   };
 }
