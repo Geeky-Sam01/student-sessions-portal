@@ -131,7 +131,7 @@ const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
 const TIME_UP_GRACE_SECONDS = 20;
 const SPEAKING_RELEASE_MS = 650;
-const OPENING_DISCLOSURE = 'Your spoken answers will be transcribed and stored so the team can review them.';
+const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgress | null {
   if (!value || typeof value !== 'object') return null;
@@ -334,9 +334,14 @@ function currentQuestionExchange(entries: TranscriptEntry[], startOrder: number)
   if (questionIndex < 0) return null;
   const opening = currentEntries[questionIndex];
   let question = opening.text.trim();
-  if (startOrder === 0 && question.startsWith('Hi ')) {
-    const disclosureEnd = question.indexOf(OPENING_DISCLOSURE);
-    if (disclosureEnd >= 0) question = question.slice(disclosureEnd + OPENING_DISCLOSURE.length).trim();
+  if (startOrder === 0 && (/^(?:hi|hello|hey)\b/i.test(question) || /\bMaya\b[^.!?]*\bAI interviewer\b/i.test(question))) {
+    // The introductory disclosure is spoken before the first question and may be paraphrased.
+    const sentences = Array.from(sentenceSegmenter.segment(question), ({ segment }) => segment);
+    const disclosure = sentences.findIndex((sentence) => (
+      /\b(?:transcrib(?:e|ed|ing)|transcription)\b/i.test(sentence) &&
+      /\b(?:answers?|responses?|review|stored|saved)\b/i.test(sentence)
+    ));
+    if (disclosure >= 0) question = sentences.slice(disclosure + 1).join('').trim();
     else if (opening.interim) return null;
   }
   if (!question) return null;
