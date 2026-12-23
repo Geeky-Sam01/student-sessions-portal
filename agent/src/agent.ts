@@ -12,6 +12,8 @@ import {
   defineAgent,
   tool,
   type CloseEvent,
+  type ChatContext,
+  type ChatMessage,
   type ConversationItemAddedEvent,
   type ErrorEvent,
   type JobContext,
@@ -23,7 +25,6 @@ import {
   type AgentStateChangedEvent,
 } from '@livekit/agents';
 import * as deepgram from '@livekit/agents-plugin-deepgram';
-import * as openai from '@livekit/agents-plugin-openai';
 import { VAD } from '@livekit/agents-plugin-silero';
 import { randomUUID } from 'node:crypto';
 import { RoomEvent, type RemoteParticipant, type Room } from '@livekit/rtc-node';
@@ -65,12 +66,33 @@ import {
   sanitizeCandidateName,
 } from '../../lib/interview-prompt';
 import {
+  interviewTurnMetricsEnabled,
   missingProviderEnv,
   providerLabels,
+  readInterviewBuildId,
+  readInterviewDecisionDeadline,
+  readInterviewFlow,
   readProviderConfig,
   type ProviderConfig,
 } from './config';
 import { CheckpointTracker } from '../../lib/interview-checkpoints';
+import { FINISH_INTERVIEW_TOOL, InterviewTurnAgent } from './interview-turn';
+import { createInterviewModel } from './interview-model';
+import { createReferenceInterviewTools } from './reference-interview';
+import { attachTurnMetrics, TurnMetrics } from './turn-metrics';
+import { preloadInterviewVad, resolveInterviewTurnPolicy } from './turn-policy';
+import { buildDecisionOpening } from './response-style';
+
+class ReferenceInterviewAgent extends Agent {
+  constructor(options: ConstructorParameters<typeof Agent>[0], private readonly timing?: TurnMetrics) {
+    super(options);
+  }
+
+  override async onUserTurnCompleted(chatCtx: ChatContext, message: ChatMessage): Promise<void> {
+    this.timing?.confirm(message.id);
+    await super.onUserTurnCompleted(chatCtx, message);
+  }
+}
 
 type SileroVad = Awaited<ReturnType<typeof VAD.load>>;
 
@@ -269,6 +291,10 @@ async function publishStatus(
 }
 
 async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<void> {
+  const flow = readInterviewFlow();
+  const turnMetrics = interviewTurnMetricsEnabled()
+    ? new TurnMetrics((trace) => logInfo('Interview turn timing', { flow, ...trace }))
+    : undefined;
   const jobStartWall = Date.now();
   const meta = parseJobMetadata(ctx.job.metadata, process.env);
 
@@ -351,6 +377,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
   // Mutable job state
   // ---------------------------------------------------------------------------
   let session: AgentSession | null = null;
+  let decisionAgent: InterviewTurnAgent | undefined;
   let providerConfig: ProviderConfig | null = readProviderConfig();
   const state = {
     attemptId: meta.attemptId,
@@ -369,6 +396,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     cueToken: randomUUID().replace(/-/g, '').slice(0, 12),
   };
   const metricsFallback = { llmInput: 0, llmOutput: 0, sttMs: 0, ttsChars: 0 };
+  const decisionUsage = { llmInput: 0, llmOutput: 0 };
   const timers: {
     wrapup?: NodeJS.Timeout;
     hardCap?: NodeJS.Timeout;
@@ -414,11 +442,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       clearTimer('silenceEnd');
       void publishStatus(room, 'listening', '', undefined, undefined, null);
     }
-  }
-
-  /** First checkpoint not yet covered; advances past rows the model reported as covered. */
-  function currentCheckpoint(): InterviewPlanCheckpoint | null {
-    return state.tracker?.current ?? null;
   }
 
   function requiredRemaining(): InterviewPlanCheckpoint[] {
@@ -506,6 +529,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       sttMs = metricsFallback.sttMs;
       ttsChars = metricsFallback.ttsChars;
     }
+    llmInput += decisionUsage.llmInput;
+    llmOutput += decisionUsage.llmOutput;
 
     return {
       llmInputTokens: Math.max(0, Math.round(llmInput)),
@@ -593,6 +618,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     activeSession: AgentSession,
     instructions: string,
     timeoutMs: number,
+    kind: 'greeting' | 'wrap_up',
   ): Promise<void> {
     try {
       // Send instruction-only turns as a synthetic user message (prefixed as an
@@ -605,6 +631,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         tools: [],
         allowInterruptions: false,
       });
+      turnMetrics?.labelSpeech(handle.id, kind);
       const playout = Promise.resolve(handle.waitForPlayout()).catch((error) => {
         logDebug('speech playout ended early', error);
       });
@@ -619,6 +646,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     options: { message?: string; durationOverrideSeconds?: number } = {},
   ): Promise<void> {
     if (state.finishPromise) return state.finishPromise;
+    decisionAgent?.invalidateDecision();
 
     state.finishPromise = (async () => {
       clearAllTimers();
@@ -626,7 +654,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       const statusState: InterviewStatusMessage['state'] = reason === 'error' ? 'error' : 'ended';
 
       // Tell the student why the interview ended while the room is still connected.
-      await publishStatus(room, statusState, message, reason);
+      await publishStatus(room, statusState, message, reason, state.tracker?.progress);
 
       // Stop the voice session promptly (also halts any in-flight generation/TTS).
       const activeSession = session;
@@ -689,6 +717,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
             const goodbye = context.session.say('Thank you for your time. That concludes the interview.', {
               allowInterruptions: false,
             });
+            turnMetrics?.labelSpeech(goodbye.id, 'goodbye');
             await withTimeout(goodbye.waitForPlayout(), GOODBYE_SPEAK_TIMEOUT_MS, 'goodbye playout');
           } catch (error) {
             logWarn('Could not play the interview goodbye.', error);
@@ -716,6 +745,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     try {
       logInfo('Silence watchdog checking on student', { quietSeconds: Math.round(quietMs / 1000) });
       const handle = session.say('Are you still there?', { allowInterruptions: true, addToChatCtx: true });
+      turnMetrics?.labelSpeech(handle.id, 'silence_prompt');
       let playoutFinished = false;
       const playout = handle.waitForPlayout().then(() => { playoutFinished = true; });
       await withTimeout(playout, SILENCE_SPEAK_TIMEOUT_MS, 'silence check playout');
@@ -763,6 +793,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
   async function beginWrapup(): Promise<void> {
     if (wrappingUp || toolEndRequested || state.finishPromise) return;
     wrappingUp = true;
+    decisionAgent?.invalidateDecision();
     clearTimer('wrapup');
     clearTimer('silenceEnd');
     // Give the wrap-up speech the remaining hard-cap window, then force the hard stop.
@@ -772,7 +803,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     if (session) {
       const remaining = Math.max(5_000, Math.min(WRAPUP_SPEAK_TIMEOUT_MS, meta.maxDurationSeconds * 1000 - elapsedMs()));
       logInfo('Starting wrap-up');
-      await speakInstruction(session, buildWrapupInstruction(meta.studentName), remaining);
+      await speakInstruction(session, buildWrapupInstruction(meta.studentName), remaining, 'wrap_up');
     }
     if (state.finishPromise) return;
     await withTimeout(state.progressChain, TRANSCRIPT_FLUSH_TIMEOUT_MS, 'checkpoint flush');
@@ -802,6 +833,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (participant?.identity !== studentIdentity) return;
       if (state.finishPromise) return;
       if (timers.reconnect) return;
+      decisionAgent?.invalidateDecision();
       resetStudentActivity();
       logWarn('Student disconnected; waiting for reconnect.', { reconnectSeconds: meta.reconnectSeconds });
       void publishStatus(room, 'connecting', START_MESSAGES.reconnecting);
@@ -840,6 +872,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
   // Safety net: if the job is torn down before finish() ran, record an error-exempt attempt.
   ctx.addShutdownCallback(async () => {
+    decisionAgent?.invalidateDecision();
     try {
       if (state.finishPromise) {
         await withTimeout(state.finishPromise, 9_000, 'finish during shutdown');
@@ -981,6 +1014,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       return;
     }
     logInfo('Voice providers configured', {
+      buildId: readInterviewBuildId(),
+      flow,
       stt: providerConfig.deepgramSttModel,
       tts: providerConfig.deepgramTtsModel,
       ttsSpeed: providerConfig.deepgramTtsSpeed,
@@ -1002,6 +1037,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     // Build the voice pipeline: Silero VAD + Deepgram STT -> OpenRouter LLM -> Deepgram TTS.
     const vad = ctx.proc.userData?.vad;
     const systemPrompt = buildInterviewSystemPrompt({
+      flow,
       level: meta.level,
       candidateName: meta.studentName,
       maxSeconds: meta.maxDurationSeconds,
@@ -1011,7 +1047,11 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     });
 
     let newSession: AgentSession;
+    let sessionModel: ReturnType<typeof createInterviewModel>;
+    let decisionModel: ReturnType<typeof createInterviewModel>;
     try {
+      const { turnHandling, diagnostics } = await resolveInterviewTurnPolicy({ vad, inferenceExecutor: ctx.inferenceExecutor });
+      logInfo('Interview turn policy configured', diagnostics);
       const stt = new deepgram.STT({
         apiKey: providerConfig.deepgramApiKey,
         model: providerConfig.deepgramSttModel,
@@ -1020,20 +1060,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         smartFormat: true,
         punctuate: true,
       });
-      const llm = new openai.LLM({
-        apiKey: providerConfig.openrouterApiKey,
-        baseURL: providerConfig.openrouterBaseUrl,
-        model: providerConfig.openrouterModel,
-        temperature: 0.6,
-        // Ending must see the result of any checkpoint write from the same turn.
-        parallelToolCalls: false,
-        // Backstop against long replies: long text means more TTS audio, higher cost,
-        // and an unnatural interview. Also bounds reasoning-model leakage if any.
-        maxCompletionTokens: providerConfig.maxOutputTokens,
-        // Reasoning models can emit planning text as assistant content, which is then
-        // spoken/billed by TTS. Disable reasoning for the live voice conversation.
-        reasoningEffort: 'none',
-      });
+      sessionModel = createInterviewModel(providerConfig);
+      decisionModel = flow === 'decision' ? createInterviewModel(providerConfig) : sessionModel;
+      if (flow === 'decision') {
+        decisionModel.on('metrics_collected', (metrics) => {
+          decisionUsage.llmInput += toCount(metrics.promptTokens);
+          decisionUsage.llmOutput += toCount(metrics.completionTokens);
+        });
+      }
       const tts = new deepgram.TTS({
         apiKey: providerConfig.deepgramApiKey,
         model: providerConfig.deepgramTtsModel,
@@ -1043,25 +1077,11 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       newSession = new AgentSession({
         ...(vad ? { vad } : {}),
         stt,
-        llm,
+        llm: sessionModel,
         tts,
         // We run our own silence watchdog, so do not let the SDK mark the user "away".
         userAwayTimeout: null,
-        turnHandling: {
-          // Give candidates time to pause and think before treating their turn as complete.
-          turnDetection: vad ? 'vad' : 'stt',
-          endpointing: { mode: 'fixed', minDelay: 3500, maxDelay: 4000 },
-          interruption: {
-            enabled: true,
-            mode: 'vad',
-            minDuration: 700,
-            minWords: 1,
-            falseInterruptionTimeout: 2500,
-            resumeFalseInterruption: true,
-          },
-          // Never pre-generate replies before the student has finished their turn.
-          preemptiveGeneration: { enabled: false },
-        },
+        turnHandling,
       });
     } catch (error) {
       logError('Could not create the agent session.', error);
@@ -1072,88 +1092,52 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     }
 
     session = newSession;
+    if (turnMetrics) attachTurnMetrics(session, turnMetrics);
 
-    // Silent progress signal from the model. The worker validates the id against
-    // the plan snapshot so the model cannot report unrelated checkpoints.
-    const recordCheckpointTool = tool({
-      name: 'record_checkpoint',
-      description:
-        'Call only after the candidate has given a substantive spoken answer to the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was genuinely addressed, or covered=false when you need one more follow-up first. This tool is silent; do not mention it to the candidate.',
-      parameters: z.object({
-        checkpointIndex: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe('The number shown before the current checkpoint in the checkpoint list.'),
-        questionId: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe('Legacy database id of the checkpoint; use checkpointIndex instead.'),
-        covered: z.boolean().describe('true when the candidate answered it; false when you need another follow-up first.'),
-      }),
-      execute: async ({ checkpointIndex, questionId, covered }, { ctx }) => {
-        const list = state.plan?.checkpoints ?? [];
-        const providedPosition =
-          checkpointIndex ?? (questionId ? list.findIndex((item) => item.id === questionId) + 1 : 0);
-        if (!state.tracker) return 'The interview plan is unavailable.';
-        if (state.tracker.isWriting) return 'Checkpoint progress is being saved. Wait before recording it again.';
-        const work = state.tracker.record(providedPosition, covered);
-        state.progressChain = work.then(() => undefined);
-        const result = await work;
-        if (result.startsWith('All checkpoints are covered')) endAfterGoodbye('completed', ctx);
-        if (result.startsWith('Checkpoint ') || result.startsWith('Noted.')) {
-          await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
-        }
-        return result;
-      },
-    });
-
-    const skipCheckpointTool = tool({
-      name: 'skip_checkpoint',
-      description: 'Skip the current optional checkpoint when appropriate. Required checkpoints cannot be skipped.',
-      parameters: z.object({ checkpointIndex: z.number().int().positive() }),
-      execute: async ({ checkpointIndex }, { ctx }) => {
-        if (!state.tracker) return 'The interview plan is unavailable.';
-        if (state.tracker.isWriting) return 'Checkpoint progress is being saved. Wait before skipping.';
-        const work = state.tracker.skip(checkpointIndex);
-        state.progressChain = work.then(() => undefined);
-        const result = await work;
-        if (result.startsWith('No checkpoints remain.')) endAfterGoodbye('completed', ctx);
-        if (result.startsWith('Optional checkpoint skipped.')) {
-          await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
-        }
-        return result;
-      },
-    });
-
-    const endInterviewTool = tool({
-      name: 'end_interview',
-      description:
-        'Ask the platform to say goodbye and close. Call before speaking when the candidate asks to stop early (outcome "ended_early"). For "completed", record the latest answer and finish all required checkpoints first. The platform automatically closes after the last checkpoint. Do not use this tool during platform wrap-up.',
-      parameters: z.object({
-        outcome: z
-          .enum(['completed', 'ended_early'])
-          .describe('"ended_early" when the candidate asks to stop; "completed" after the interview naturally reaches its closing.'),
-      }),
-      execute: async ({ outcome }, { ctx }) => {
-        const reason: InterviewEndReason = outcome === 'ended_early' ? 'student_left' : 'completed';
-        if (wrappingUp || state.finishPromise || toolEndRequested) throw new StopResponse();
-        if (outcome === 'completed') {
-          if (state.tracker?.isWriting) return 'Checkpoint progress is being saved. Wait before ending the interview.';
-          const remaining = requiredRemaining();
-          if (remaining.length) {
-            const next = currentCheckpoint() ?? remaining[0];
-            const position = (state.plan?.checkpoints ?? []).findIndex((item) => item.id === next.id) + 1;
-            return `Checkpoint ${position} is still open: ${next.question}. If the candidate already answered it, record that answer before speaking. Otherwise continue with that checkpoint. Leave the goodbye to the platform.`;
-          }
+    // This tool is emitted only by InterviewTurnAgent after its worker-side checks.
+    const finishTool = tool({
+      name: FINISH_INTERVIEW_TOOL,
+      description: 'Play the worker goodbye and close the session.',
+      parameters: z.object({ reason: z.enum(['completed', 'student_left']), turnId: z.string().min(1) }),
+      execute: async ({ reason, turnId }, { ctx }) => {
+        if (!decisionAgent?.takeFinishDecision(turnId, reason) || (reason === 'completed' && requiredRemaining().length)) {
+          throw new StopResponse();
         }
         endAfterGoodbye(reason, ctx);
       },
     });
-    const agent = new Agent({ instructions: systemPrompt, tools: [endInterviewTool, recordCheckpointTool, skipCheckpointTool] });
+    decisionAgent = flow === 'decision' ? new InterviewTurnAgent({
+      instructions: systemPrompt,
+      tools: [finishTool],
+      tracker: state.tracker!,
+      model: decisionModel,
+      timing: turnMetrics,
+      decisionDeadlineMs: readInterviewDecisionDeadline(),
+      isCue: (text) => state.cueMessages.has(text),
+      isActive: () => openingDone && !wrappingUp && !toolEndRequested && !state.finishPromise && !timers.reconnect,
+      onSave: (work) => { state.progressChain = work.then(() => undefined); },
+      onProgress: (position, action) => {
+        logInfo('Saved checkpoint decision', { attemptId: state.attemptId, position, action });
+        if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
+          void publishStatus(room, 'listening', '', undefined, state.tracker?.progress);
+        }
+      },
+      onDecisionMiss: (position, attempt, reason) => {
+        logWarn('No valid checkpoint decision', { attemptId: state.attemptId, position, attempt, reason });
+      },
+    }) : undefined;
+    const agent = decisionAgent ?? new ReferenceInterviewAgent({
+      instructions: systemPrompt,
+      tools: [...createReferenceInterviewTools({
+        tracker: state.tracker!,
+        checkpoints: state.plan?.checkpoints ?? [],
+        isClosing: () => wrappingUp || toolEndRequested || Boolean(state.finishPromise),
+        onSave: (work) => { state.progressChain = work.then(() => undefined); },
+        timing: turnMetrics,
+        onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
+        onFinish: endAfterGoodbye,
+      })],
+    }, turnMetrics);
 
     // ---- Session events -------------------------------------------------------
     session.on(AgentSessionEventTypes.UserInputTranscribed, (ev: UserInputTranscribedEvent) => {
@@ -1168,6 +1152,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
     session.on(AgentSessionEventTypes.UserStateChanged, (ev: UserStateChangedEvent) => {
       try {
+        if (ev.newState === 'speaking') decisionAgent?.invalidateDecision();
         if (ev.newState === 'speaking' || ev.oldState === 'speaking') resetStudentActivity();
       } catch (error) {
         logDebug('UserStateChanged handler failed', error);
@@ -1193,10 +1178,13 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         state.seenItems.add(key);
         if (role === 'user') {
           resetStudentActivity();
-          state.tracker?.candidateSpoke(text);
+          if (!decisionAgent) state.tracker?.candidateSpoke(text);
         }
         enqueueMessage(role, text);
-        if (role === 'assistant') state.tracker?.interviewerSpoke();
+        if (role === 'assistant') {
+          if (decisionAgent) decisionAgent.interviewerSpoke(item);
+          else state.tracker?.interviewerSpoke();
+        }
       } catch (error) {
         logDebug('ConversationItemAdded handler failed', error);
       }
@@ -1292,12 +1280,22 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     if (timeLeftToWrapup > 6_000) {
       await publishStatus(room, 'listening', START_MESSAGES.listening);
       const openingBudget = Math.max(3_000, Math.min(OPENING_SPEAK_TIMEOUT_MS, timeLeftToWrapup - 1_500));
-      logInfo('Generating opening greeting');
-      await speakInstruction(
-        session,
-        buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.plan?.checkpoints[0]?.question),
-        openingBudget,
-      );
+      if (decisionAgent) {
+        const greeting = session.say(
+          buildDecisionOpening(meta.studentName, meta.maxDurationSeconds, decisionAgent.nextQuestion()),
+          { allowInterruptions: false, addToChatCtx: true },
+        );
+        turnMetrics?.labelSpeech(greeting.id, 'greeting');
+        await withTimeout(greeting.waitForPlayout(), openingBudget, 'opening greeting playout');
+      } else {
+        logInfo('Generating opening greeting');
+        await speakInstruction(
+          session,
+          buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.plan?.checkpoints[0]?.question),
+          openingBudget,
+          'greeting',
+        );
+      }
       if (state.finishPromise) {
         await withTimeout(state.finishPromise, 12_000, 'finish');
         return;
@@ -1339,12 +1337,12 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
 export default defineAgent<InterviewProcessData>({
   prewarm: async (proc: JobProcess<InterviewProcessData>) => {
-    try {
-      const vad = await VAD.load();
+    const vad = await preloadInterviewVad(() => VAD.load(), (error) => {
+      logWarn('Could not preload Silero VAD; falling back to STT turn detection.', error);
+    });
+    if (vad) {
       if (proc.userData) proc.userData.vad = vad;
       logInfo('Silero VAD preloaded');
-    } catch (error) {
-      logWarn('Could not preload Silero VAD; falling back to STT turn detection.', error);
     }
   },
   entry: async (ctx: JobContext<InterviewProcessData>) => {

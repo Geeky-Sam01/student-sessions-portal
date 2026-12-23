@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interview audio timing loopback</title>
+<h1>Interview audio timing loopback</h1>
+<p>Measures synthetic candidate audio and a WebRTC reply on the same browser audio clock. The call stays in this tab and uses no microphone.</p>
+<button id="run">Run loopback</button>
+<pre id="result" aria-live="polite"></pre>
+<script type="module">
+const button = document.querySelector('#run');
+const result = document.querySelector('#result');
+
+// Keep both source taps and the received media on one render clock. Observe
+// sample energy in each input independently without retaining audio.
+const probe = `
+  class VoiceEnergy extends AudioWorkletProcessor {
+    active = [false, false, false];
+    process(inputs) {
+      for (let index = 0; index < inputs.length; index++) {
+        const samples = inputs[index][0];
+        let squares = 0;
+        for (const sample of samples ?? []) squares += sample * sample;
+        const on = samples && squares / samples.length >= (this.active[index] ? 0.0004 : 0.001);
+        if (Boolean(on) !== this.active[index]) {
+          this.active[index] = Boolean(on);
+          this.port.postMessage({ index, on: Boolean(on), frame: currentFrame });
+        }
+      }
+      return true;
+    }
+  }
+  registerProcessor('voice-energy', VoiceEnergy);
+`;
+
+const cases = [
+  { name: 'clear ending', offset: 0, candidate: [[0, 0.24]], confirm: 0.54, reply: 0.94 },
+  { name: 'resumed pause', offset: 2.1, candidate: [[0, 0.24], [2.04, 2.30]], confirm: 2.74, reply: 3.14 },
+];
+
+async function waitUntil(predicate, message, timeoutMs = 8000) {
+  const start = performance.now();
+  while (!predicate()) {
+    if (performance.now() - start > timeoutMs) throw new Error(message);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+async function setLocalAndGather(peer, description) {
+  await peer.setLocalDescription(description);
+  await waitUntil(() => peer.iceGatheringState === 'complete', 'ICE gathering timed out');
+  return peer.localDescription;
+}
+
+function signal(audio, output, start, end, frequency) {
+  const oscillator = audio.createOscillator();
+  oscillator.frequency.value = frequency;
+  const volume = audio.createGain();
+  volume.gain.setValueAtTime(0, start);
+  volume.gain.linearRampToValueAtTime(0.24, start + 0.004);
+  volume.gain.setValueAtTime(0.24, end - 0.004);
+  volume.gain.linearRampToValueAtTime(0, end);
+  oscillator.connect(volume).connect(output);
+  oscillator.start(start);
+  oscillator.stop(end);
+}
+
+async function measure() {
+  const audio = new AudioContext();
+  const sender = new RTCPeerConnection({ iceServers: [] });
+  const receiver = new RTCPeerConnection({ iceServers: [] });
+  try {
+    await audio.resume();
+    const module = URL.createObjectURL(new Blob([probe], { type: 'text/javascript' }));
+    try {
+      await audio.audioWorklet.addModule(module);
+    } finally {
+      URL.revokeObjectURL(module);
+    }
+    const tap = new AudioWorkletNode(audio, 'voice-energy', { numberOfInputs: 3 });
+    tap.connect(audio.destination); // The processor outputs silence.
+    const events = [];
+    tap.port.onmessage = ({ data }) => events.push(data);
+
+    const candidate = audio.createGain();
+    candidate.connect(tap, 0, 0);
+    const reply = audio.createGain();
+    reply.connect(tap, 0, 1);
+    const outgoing = audio.createMediaStreamDestination();
+    reply.connect(outgoing);
+    sender.addTrack(outgoing.stream.getAudioTracks()[0], outgoing.stream);
+    let remote;
+    receiver.ontrack = ({ track }) => {
+      remote = audio.createMediaStreamSource(new MediaStream([track]));
+      remote.connect(tap, 0, 2);
+    };
+    await receiver.setRemoteDescription(await setLocalAndGather(sender, await sender.createOffer()));
+    await sender.setRemoteDescription(await setLocalAndGather(receiver, await receiver.createAnswer()));
+    await waitUntil(() => remote && sender.connectionState === 'connected' && receiver.connectionState === 'connected',
+      'WebRTC loopback connection timed out');
+
+    const base = audio.currentTime + 0.8;
+    for (const turn of cases) {
+      for (const [start, end] of turn.candidate) {
+        signal(audio, candidate, base + turn.offset + start, base + turn.offset + end, 310);
+      }
+      signal(audio, reply, base + turn.offset + turn.reply, base + turn.offset + turn.reply + 0.38, 495);
+    }
+    await waitUntil(() => audio.currentTime >= base + 6.3, 'Audio render clock timed out', 12000);
+
+    const ms = (frame) => Math.round(frame * 1000 / audio.sampleRate);
+    const observed = (input, on, start, end) => events
+      .filter((event) => event.index === input && event.on === on &&
+        event.frame / audio.sampleRate >= start && event.frame / audio.sampleRate < end)
+      .map((event) => event.frame);
+    const turns = cases.map((turn) => {
+      const start = base + turn.offset;
+      const confirm = start + turn.confirm;
+      const ends = observed(0, false, start - 0.02, confirm);
+      const candidateEnd = ends.at(-1);
+      const expectedEnd = start + turn.candidate.at(-1)[1];
+      const [originalReply] = observed(1, true, confirm, start + turn.reply + 0.2);
+      const [remoteReply] = observed(2, true, confirm, start + turn.reply + 0.9);
+      if (ends.length !== turn.candidate.length || candidateEnd === undefined ||
+          originalReply === undefined || remoteReply === undefined) {
+        throw new Error('Missing audio energy for ' + turn.name);
+      }
+      if (Math.abs(ms(candidateEnd) - Math.round(expectedEnd * 1000)) > 12 ||
+          Math.abs(ms(originalReply) - Math.round((start + turn.reply) * 1000)) > 12 ||
+          remoteReply < originalReply) {
+        throw new Error('Audio energy failed loopback timing checks for ' + turn.name);
+      }
+      return {
+        condition: turn.name,
+        candidateSegments: ends.length,
+        speechEndToRemoteEnergyMs: ms(remoteReply - candidateEnd),
+        syntheticConfirmationToRemoteEnergyMs: ms(remoteReply - Math.round(confirm * audio.sampleRate)),
+        sourceToRemoteEnergyMs: ms(remoteReply - originalReply),
+      };
+    });
+    return { status: 'passed', transport: 'in-browser WebRTC loopback', sampleRateHz: audio.sampleRate, turns };
+  } finally {
+    sender.close();
+    receiver.close();
+    await audio.close();
+  }
+}
+
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  result.textContent = 'Measuring…';
+  try {
+    result.textContent = JSON.stringify(await measure(), null, 2);
+  } catch (error) {
+    result.textContent = JSON.stringify({ status: 'failed', message: String(error) }, null, 2);
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</html>

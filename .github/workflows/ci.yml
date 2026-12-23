@@ -52,7 +52,7 @@ jobs:
           wait $p2 || ok=1
           exit $ok
 
-      - name: Interview checkpoint tests
+      - name: Offline interview regression tests
         run: npm run interview:test
 
       - name: Create CI environment
