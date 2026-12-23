@@ -39,6 +39,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@livekit/agents": "1.12.1",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
