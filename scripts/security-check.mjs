@@ -519,20 +519,21 @@ try {
         let observedMaxSeconds = 1800;
 
         try {
-          const disabledToken = await postInterviewToken(cookie, {});
-          check(
-            'disabled student is rejected from interview token minting',
-            disabledToken.response.status === 403 && disabledToken.json?.code === 'not_enabled',
-            `status ${disabledToken.response.status}, code ${disabledToken.json?.code ?? 'none'}`,
-          );
-
+          const trialPage = await fetch(`${base}/interview`, { headers: { cookie } });
+          check('free trial is visible before activation', (await trialPage.text()).includes('Free 10-minute trial'));
+          const starts = await Promise.all([postInterviewToken(cookie, {}), postInterviewToken(cookie, {})]);
+          const first = starts.find(item => item.response.status === 200)?.json;
+          check('only one simultaneous trial can start', first?.maxSeconds === 600 && first.wrapupSeconds === 540 &&
+            starts.some(item => item.response.status === 409) && interviewAttempts(interviewUserId).length === 1);
+          closeInterviewAttempt(first.attemptId, 'error');
+          const retry = await postInterviewToken(cookie, {});
+          check('technical failure releases the trial', retry.response.status === 200 && retry.json.maxSeconds === 600);
+          closeInterviewAttempt(retry.json.attemptId, 'ended_early');
+          const blocked = await postInterviewToken(cookie, { level: 'senior' });
+          check('ending early uses the trial across all levels', blocked.response.status === 403 && blocked.json?.code === 'trial_used');
           const lockedPage = await fetch(`${base}/interview`, { headers: { cookie } });
           const lockedHtml = await lockedPage.text();
-          check(
-            'disabled student sees the locked AI Interview page',
-            lockedPage.status === 200 && /ai interview/i.test(lockedHtml) && /locked/i.test(lockedHtml),
-            `status ${lockedPage.status}`,
-          );
+          check('locked start explains the upgrade', lockedHtml.includes('Advance AI Track') && lockedHtml.includes('trial-lock'));
 
           const anonymousInterviewPage = await fetch(`${base}/interview`, { redirect: 'manual' });
           check(
@@ -572,7 +573,7 @@ try {
             const unlockedHtml = await unlockedPage.text();
             check(
               'active student sees the unlocked AI Interview page',
-              unlockedPage.status === 200 && /start interview/i.test(unlockedHtml),
+              unlockedPage.status === 200 && /start interview/i.test(unlockedHtml) && !unlockedHtml.includes('trial-lock') && /3(?:<!-- -->)? weekly left/.test(unlockedHtml),
               `status ${unlockedPage.status}`,
             );
 

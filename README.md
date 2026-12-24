@@ -85,6 +85,10 @@ Interview plans prefer questions the student has not previously encountered, the
 
 After 90 seconds of candidate silence by default, Maya asks if the candidate is still there and the page shows a 30-second countdown. Speaking cancels the countdown. If it expires, the worker ends the interview and disconnects. Set `INTERVIEW_SILENCE_PROMPT_SECONDS` to change when the check-in starts.
 
+## AI Interview trial
+
+Set DATABASE_URL in the process environment and run `npm run migrate:interview-trial` before deploying. This adds a trial flag and a unique partial index without changing account settings. Students with active portal access and no prior non-error interview can try one 10-minute session before activation. Ending early uses it. Errors release it. Trials never reduce activated weekly or bonus allowances.
+
 ## Deployment
 
 For existing databases, run `npm run migrate:resource-date`, `npm run migrate:student-last-login`, `npm run migrate:interview-attempt-reset`, and `npm run migrate:interview-attempt-bonus` before deploying the table changes. These migrations preserve existing rows. Resources added before the migration have no recorded creation date, and student login history starts with each student's next successful sign-in.

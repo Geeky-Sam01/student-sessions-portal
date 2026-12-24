@@ -122,7 +122,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   // Attempt metadata only. Transcripts and grades are loaded on demand when a
   // details dialog is opened, instead of on every Students page render.
   const attemptRows = await sql`
-    select id, student_id, level, started_at, ended_at, end_reason, duration_seconds, stt_seconds,
+    select id, student_id, is_trial, level, started_at, ended_at, end_reason, duration_seconds, stt_seconds,
            llm_input_tokens, llm_output_tokens, tts_characters, est_cost_usd
     from interview_attempts
     where ended_at is not null
@@ -139,7 +139,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       levelLabel: interviewLevelLabel(row.level),
       whenLabel: formatAttemptWhen(startedAt),
       endReasonLabel: endReasonLabel(endReason),
-      counted: endReason !== 'error' && startedAt >= weeklySince,
+      counted: !Number(row.is_trial) && endReason !== 'error' && startedAt >= weeklySince,
       durationSeconds: Math.max(0, Number(row.duration_seconds ?? 0)),
       sttSeconds: Math.max(0, Number(row.stt_seconds ?? 0)),
       llmInputTokens: Math.max(0, Number(row.llm_input_tokens ?? 0)),
