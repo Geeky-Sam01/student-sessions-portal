@@ -1127,7 +1127,7 @@ export function InterviewClient({
     if (!micReady) {
       if (!mountedRef.current) return;
       try {
-        await postControl(activeRoom, { type: 'end' });
+        await postControl(activeRoom, { type: 'microphone_failed' });
       } catch {
         // The agent may already be gone; there is nothing else to notify.
       }

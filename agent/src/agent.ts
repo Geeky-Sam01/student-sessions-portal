@@ -819,7 +819,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (topicArg !== INTERVIEW_CONTROL_TOPIC) return;
       if (state.finishPromise) return;
       const message = parseInterviewMessage<{ type?: string }>(payloadArg);
-      if (!message || message.type !== 'end') return;
+      if (!message) return;
+      if (message.type === 'microphone_failed') {
+        if (participantArg?.identity !== studentIdentity) return;
+        if (participantArg.trackPublications.size > 0) return;
+        void finish('error', { message: 'Microphone setup failed. Check microphone permissions and try again.', durationOverrideSeconds: 0 });
+        return;
+      }
+      if (message.type !== 'end') return;
       if (participantArg?.identity && participantArg.identity !== studentIdentity) return;
       logInfo('Student ended the interview explicitly.');
       void finish('student_left');
@@ -988,7 +995,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (roomGone) {
         await finish('error', { message: 'The interview room closed before the interview could start.' });
       } else {
-        await finish('student_left', {
+        await finish('error', {
           message: 'The interview ended because the student did not join in time.',
           durationOverrideSeconds: 0,
         });
