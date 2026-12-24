@@ -9,7 +9,7 @@ type Role = 'admin' | 'student';
 export function Breadcrumbs({ role }: { role: Role }) {
   const pathname = usePathname();
   const crumbs = pathname === '/sessions/basic'
-    ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Basic track' }]
+    ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Core track' }]
     : pathname === '/sessions/advance'
       ? [{ label: 'Tracks', href: '/sessions' }, { label: 'Advance track' }]
     : pathname === '/admin/sessions'

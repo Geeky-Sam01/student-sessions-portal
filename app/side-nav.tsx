@@ -31,7 +31,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
               aria-label={link.label}
               aria-current={active ? 'page' : undefined}
             >
-              <link.icon className="nav-icon" aria-hidden="true" strokeWidth={1.8} />
+              <span className={link.href === '/interview' ? 'nav-icon-wrap interview-indicator' : 'nav-icon-wrap'}><link.icon className="nav-icon" aria-hidden="true" strokeWidth={1.8} /></span>
               <span>{link.label}</span>
             </Link>
           );

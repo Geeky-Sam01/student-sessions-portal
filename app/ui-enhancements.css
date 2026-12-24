@@ -25,7 +25,7 @@
 .sidebar-collapsed .sidebar-brand-row { flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 12px; }
 .sidebar-collapsed .sidebar-brand-row .brand-lockup { flex: 0 0 auto; padding: 4px 0; }
 .sidebar-collapsed .brand-copy,
-.sidebar-collapsed .nav-link > span,
+.sidebar-collapsed .nav-link > span:not(.nav-icon-wrap),
 .sidebar-collapsed .account-info,
 .sidebar-collapsed .logout-btn > span {
   opacity: 0;
@@ -234,22 +234,21 @@
 
 .login-layout { position: relative; isolation: isolate; overflow: hidden; background: #080808; }
 .login-layout::before {
-  content: ""; position: absolute; z-index: -1; inset: -15%; pointer-events: none;
-  background:
-    radial-gradient(ellipse at 24% 32%, #ffffff19 0, transparent 34%),
-    radial-gradient(ellipse at 74% 68%, #aaaaaa18 0, transparent 38%),
-    radial-gradient(ellipse at 52% 8%, #66666612 0, transparent 42%);
-  filter: blur(20px); animation: login-gradient-drift 24s ease-in-out infinite alternate;
-  will-change: transform;
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  width: clamp(300px, 45vw, 720px); aspect-ratio: 1; left: -12%; top: -20%;
+  border-radius: 50%; background: radial-gradient(circle, #6d5aa666 0%, #44366538 38%, transparent 70%);
+  filter: blur(24px); animation: login-orb-drift 18s ease-in-out infinite alternate;
 }
 .login-layout::after {
-  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 25%, #080808b8 100%);
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  width: clamp(280px, 40vw, 640px); aspect-ratio: 1; right: -12%; bottom: -25%;
+  border-radius: 50%; background: radial-gradient(circle, #477a9960 0%, #263d5b38 38%, transparent 70%);
+  filter: blur(28px); animation: login-orb-drift 23s ease-in-out infinite alternate-reverse;
 }
 .login-shell { position: relative; z-index: 1; }
-@keyframes login-gradient-drift {
-  from { transform: translate3d(-2%, -1%, 0); }
-  to { transform: translate3d(2%, 1.5%, 0); }
+@keyframes login-orb-drift {
+  from { transform: translate3d(-8%, -4%, 0); }
+  to { transform: translate3d(20%, 15%, 0); }
 }
 
 @media (max-width: 680px) {
@@ -268,7 +267,7 @@
 @media (prefers-reduced-motion: reduce) {
   .card::after, .track-card::after { animation: none !important; }
   .animate-in,
-  .login-layout::before { animation: none; }
+  .login-layout::before, .login-layout::after { animation: none; }
 
   .brand-logo__figure,
   .brand-logo__head,

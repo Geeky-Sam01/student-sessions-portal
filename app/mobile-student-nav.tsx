@@ -20,7 +20,7 @@ export function MobileStudentNav({ accessUntil, logoutAction }: { accessUntil?: 
     {links.map(({ href, label, icon: Icon }) => {
       const active = pathname === href || pathname.startsWith(`${href}/`);
       return <Link key={href} href={href} className="mobile-student-nav-link" aria-current={active ? 'page' : undefined}>
-        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+        <span className={href === '/interview' ? 'nav-icon-wrap interview-indicator' : 'nav-icon-wrap'}><Icon size={18} strokeWidth={1.8} aria-hidden="true" /></span>
         <span>{label}</span>
       </Link>;
     })}

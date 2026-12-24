@@ -46,7 +46,7 @@ export default async function AdminTracksPage({ searchParams }: { searchParams: 
     {err && <p role="alert" className="alert-error">{err}</p>}
     {ok && <p role="status" className="alert-success">{ok}</p>}
     <section className="admin-section">
-      <h2>Basic</h2>
+      <h2>Core</h2>
       <p className="muted">{`${basicCount} of ${BASIC_TRACK_TOTAL} sessions created.`}</p>
     </section>
     <section className="admin-section">

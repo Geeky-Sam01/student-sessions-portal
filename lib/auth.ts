@@ -8,7 +8,7 @@ import { authSecret } from './env';
 export async function login(id: number, remember = true) {
   const row = (await sql`select token_version, role from users where id=${id}`)[0];
   if (!row) throw new Error('Cannot create a session for a missing user.');
-  const seconds = remember ? 30 * 24 * 60 * 60 : 12 * 60 * 60;
+  const seconds = remember ? 30 * 24 * 60 * 60 : 30 * 60;
   const t = await new SignJWT({ id, tv: Number(row.token_version ?? 0) })
     .setProtectedHeader({ alg: 'HS256' })
     .setExpirationTime(`${seconds}s`)

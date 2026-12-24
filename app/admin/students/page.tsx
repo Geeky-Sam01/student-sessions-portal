@@ -282,7 +282,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             <td data-label="Sessions">
               <div className="student-cell">
                 <p className="student-count-line">
-                  Basic <span className="tabular-nums">{basicCompleted} / {BASIC_TRACK_TOTAL}</span>
+                  Core <span className="tabular-nums">{basicCompleted} / {BASIC_TRACK_TOTAL}</span>
                 </p>
                 <p className="student-count-line">
                   Advance <span className="tabular-nums">{advanceCompleted} / {ADVANCE_TRACK_TOTAL}</span>
