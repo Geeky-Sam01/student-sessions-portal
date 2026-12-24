@@ -22,7 +22,8 @@
     "agent:start": "npm --prefix agent run start",
     "agent:typecheck": "npm --prefix agent run typecheck",
     "interview:bench": "node agent/node_modules/tsx/dist/cli.mjs agent/scripts/benchmark-interview.ts",
-    "interview:test": "node --import ./agent/node_modules/tsx/dist/loader.mjs --test tests/interview-checkpoints.test.ts agent/src/config.test.ts agent/src/interview-turn.test.ts agent/src/reference-interview.test.ts agent/src/response-style.test.ts agent/src/turn-metrics.test.ts agent/src/turn-policy.test.ts",
+    "interview:test:local": "node --import ./agent/node_modules/tsx/dist/loader.mjs --test agent/src/interview-local.test.ts",
+    "interview:test": "node --import ./agent/node_modules/tsx/dist/loader.mjs --test tests/interview-checkpoints.test.ts agent/src/config.test.ts agent/src/interview-turn.test.ts agent/src/reference-interview.test.ts agent/src/response-style.test.ts agent/src/turn-metrics.test.ts agent/src/turn-policy.test.ts agent/src/interview-local.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

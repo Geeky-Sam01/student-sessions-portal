@@ -1,4 +1,4 @@
-import { StopResponse, tool, type RunContext } from '@livekit/agents';
+import { ToolResult, tool, type RunContext } from '@livekit/agents';
 import { z } from 'zod';
 import type { CheckpointSaveResult, CheckpointTracker } from '../../lib/interview-checkpoints';
 import type { InterviewPlanCheckpoint } from '../../lib/interview';
@@ -20,7 +20,7 @@ export function createReferenceInterviewTools({
   const recordCheckpoint = tool({
     name: 'record_checkpoint',
     description:
-      'Call only after the candidate has given a substantive spoken answer to the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was genuinely addressed, or covered=false when you need one more follow-up first. This tool is silent; do not mention it to the candidate.',
+      'Call only after the candidate has given a substantive spoken answer to the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was genuinely addressed, or covered=false when you need one more follow-up first. Call before speaking. Wait for the result before asking the next question. This tool is silent; do not mention it to the candidate.',
     parameters: z.object({
       checkpointIndex: z.number().int().positive().optional()
         .describe('The number shown before the current checkpoint in the checkpoint list.'),
@@ -38,8 +38,11 @@ export function createReferenceInterviewTools({
       timing?.speechSaveFinished(ctx.speechHandle.id, result === 'saved');
       switch (result) {
         case 'saved':
-          if (isClosing()) throw new StopResponse();
-          if (!tracker.current) onFinish('completed', ctx);
+          if (isClosing()) return new ToolResult(undefined, { replyRequired: false });
+          if (!tracker.current) {
+            onFinish('completed', ctx);
+            return new ToolResult(undefined, { replyRequired: false });
+          }
           await onProgress();
           return covered
             ? (tracker.current ? `Checkpoint ${position} recorded. Continue with checkpoint ${tracker.position}: ${tracker.current.question}` : 'All checkpoints are covered or skipped.')
@@ -66,10 +69,10 @@ export function createReferenceInterviewTools({
       timing?.speechSaveFinished(ctx.speechHandle.id, result === 'saved');
       switch (result) {
         case 'saved':
-          if (isClosing()) throw new StopResponse();
+          if (isClosing()) return new ToolResult(undefined, { replyRequired: false });
           if (!tracker.current) {
             onFinish('completed', ctx);
-            return 'No checkpoints remain.';
+            return new ToolResult(undefined, { replyRequired: false });
           }
           await onProgress();
           return `Optional checkpoint skipped. Continue with checkpoint ${tracker.position}: ${tracker.current.question}`;
@@ -90,7 +93,7 @@ export function createReferenceInterviewTools({
         .describe('"ended_early" when the candidate asks to stop; "completed" after the interview naturally reaches its closing.'),
     }),
     execute: async ({ outcome }, { ctx }) => {
-      if (isClosing()) throw new StopResponse();
+      if (isClosing()) return new ToolResult(undefined, { replyRequired: false });
       if (outcome === 'completed') {
         if (tracker.isWriting) return 'Checkpoint progress is being saved. Wait before ending the interview.';
         const remaining = tracker.requiredRemaining;
@@ -101,6 +104,7 @@ export function createReferenceInterviewTools({
         }
       }
       onFinish(outcome === 'ended_early' ? 'student_left' : 'completed', ctx);
+      return new ToolResult(undefined, { replyRequired: false });
     },
   });
 

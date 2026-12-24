@@ -3,6 +3,7 @@
 // reconnect grace, usage accounting and guarded attempt finalization.
 
 import './bootstrap';
+import { createGoodbyeScheduler } from './goodbye';
 
 import {
   Agent,
@@ -706,29 +707,19 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return state.finishPromise;
   }
 
-  function scheduleGoodbye(reason: InterviewEndReason, context: RunContext) {
-    if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
+  const scheduleGoodbye = createGoodbyeScheduler({
+    isClosing: () => wrappingUp || toolEndRequested || Boolean(state.finishPromise),
+    beginClosing: () => {
       toolEndRequested = true;
       clearTimer('wrapup');
       clearTimer('silenceEnd');
-      context.speechHandle.addDoneCallback(() => {
-        if (state.finishPromise) return;
-        void (async () => {
-          try {
-            const goodbye = context.session.say('Thank you for your time. That concludes the interview.', {
-              allowInterruptions: false,
-            });
-            turnMetrics?.labelSpeech(goodbye.id, 'goodbye');
-            await withTimeout(goodbye.waitForPlayout(), GOODBYE_SPEAK_TIMEOUT_MS, 'goodbye playout');
-          } catch (error) {
-            logWarn('Could not play the interview goodbye.', error);
-          }
-          await finish(reason);
-        })();
-      });
-      context.session.input.setAudioEnabled(false);
-    }
-  }
+    },
+    hasFinished: () => Boolean(state.finishPromise),
+    labelGoodbye: id => turnMetrics?.labelSpeech(id, 'goodbye'),
+    waitForGoodbye: work => withTimeout(work, GOODBYE_SPEAK_TIMEOUT_MS, 'goodbye playout'),
+    onError: error => logWarn('Could not play the interview goodbye.', error),
+    finish,
+  });
 
   async function checkSilence(): Promise<void> {
     if (!openingDone || wrappingUp || toolEndRequested || state.finishPromise || !session) return;
@@ -1144,7 +1135,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
         onFinish: (reason, context) => {
           scheduleGoodbye(reason, context);
-          throw new StopResponse();
         },
       })],
     }, turnMetrics);
