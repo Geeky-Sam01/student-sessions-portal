@@ -24,7 +24,7 @@ The audit sample with `end_interview` at 06:47 UTC predates the current rollout.
 | Prior cloud tag `78e7b9b` | LiveKit's streamed reply with `record_checkpoint`, `skip_checkpoint`, and `end_interview` |
 | Clean repository reference `9c375c2` | Same tools and fixed endpointing configuration as the prior tag |
 | Original working-tree experiment | One silent `decide_checkpoint` pass with worker-controlled speech and an internal `finish_interview` tool |
-| Candidate workspace | `INTERVIEW_TURN_FLOW=decision` opts into the checkpoint decision flow. Unset, blank, and unrecognized values select `reference`. |
+| Candidate workspace | The checkpoint decision flow is the default. Only `INTERVIEW_TURN_FLOW=reference` restores the model-directed flow. |
 
 The `78e7b9b` and `9c375c2` source archives had identical Dockerfile and dependency lock hashes. The Dockerfile SHA-256 was `c4b902e92575f506506c28b37ae4d2247d9613bf9a745e6f604d63f81f5216e9`. The root lock SHA-256 was `6383bf1ffde549c1d788d50d19720ad25f24a80037c8a049bbdb2c93f183e313`. The worker lock SHA-256 was `dd6b2fc528f8bd68544eb46d9a85af2951f8ba2ba5689dabdbc3ac1f10fd1102`. These hashes refer to archive bytes. The worker SDK and provider plugins are pinned to `1.12.1`. The installed agent SDK reported `1.12.1`.
 

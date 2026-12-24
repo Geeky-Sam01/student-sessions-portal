@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Room as LiveKitRoom, TextStreamReader } from 'livekit-client';
@@ -18,7 +18,6 @@ import {
   Mic,
   MicOff,
   PhoneOff,
-  Radio,
   RotateCcw,
   ShieldCheck,
   Timer,
@@ -29,7 +28,6 @@ import {
   INTERVIEW_SILENCE_COUNTDOWN_SECONDS,
   INTERVIEW_STATUS_TOPIC,
   encodeInterviewMessage,
-  formatInterviewCostUsd,
   formatInterviewSeconds,
   isInterviewCueText,
   normalizeInterviewLevel,
@@ -38,7 +36,7 @@ import {
   type InterviewCheckpointProgress,
   type InterviewStatusMessage,
 } from '@/lib/interview';
-import { InterviewFullscreen, useInterviewBattery, useInterviewWakeLock } from './interview-device';
+import { useInterviewBattery, useInterviewWakeLock } from './interview-device';
 
 export type InterviewLevelOption = {
   key: InterviewLevel;
@@ -54,7 +52,7 @@ export type InterviewAttemptSummary = {
   durationSeconds: number;
   endReason: string;
   counted: boolean;
-  costUsd: number;
+  grade: { score: number; summary: string } | null;
 };
 
 type InterviewClientProps = {
@@ -72,29 +70,6 @@ type InterviewClientProps = {
 };
 
 type Phase = 'idle' | 'starting' | 'active' | 'ended';
-type Speaker = 'interviewer' | 'student';
-
-type TranscriptEntry = {
-  key: string;
-  streamId: string;
-  speaker: Speaker;
-  text: string;
-  interim: boolean;
-  order: number;
-};
-
-type TranscriptSegment = {
-  key: string;
-  speaker: Speaker;
-  text: string;
-  interim: boolean;
-};
-
-type QuestionExchange = {
-  question: string;
-  responses: TranscriptSegment[];
-};
-
 type Outcome = {
   reason: string;
   message?: string;
@@ -116,25 +91,15 @@ type Timers = {
   endFallback?: number;
   disconnect?: number;
   agentLeft?: number;
-  transcript?: number;
   speaking?: number;
 };
 
-// lk.transcription text streams: delta streams for agent speech, full-text replacement
-// streams for student STT. Finality is carried by this attribute when present; a stream
-// close only implies finality when the attribute is absent.
 const TRANSCRIPTION_TOPIC = 'lk.transcription';
-const SEGMENT_ID_ATTR = 'lk.segment_id';
-const FINAL_ATTR = 'lk.transcription_final';
-
-const MAX_TRANSCRIPT_SEGMENTS = 50;
-const TRANSCRIPT_FLUSH_MS = 70;
 const END_FALLBACK_MS = 8000;
 const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
 const TIME_UP_GRACE_SECONDS = 20;
 const SPEAKING_RELEASE_MS = 650;
-const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgress | null {
   if (!value || typeof value !== 'object') return null;
@@ -154,10 +119,6 @@ function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgres
   };
 }
 
-const SPEAKER_LABELS: Record<Speaker, string> = {
-  interviewer: 'Maya · AI interviewer',
-  student: 'You',
-};
 
 function unwrapTimedString(line: string): string | undefined {
   const trimmed = line.trim();
@@ -231,7 +192,7 @@ function outcomeCopy(outcome: Outcome): {
       return {
         tone: 'success',
         title: 'Interview complete',
-        body: 'The interview finished its wrap-up and ended normally. Scores and feedback are not shown in the portal.',
+        body: 'The interview finished its wrap-up and ended normally. You can revisit this session in Recent attempts.',
         detail: custom || undefined,
       };
     case 'incomplete':
@@ -313,149 +274,6 @@ function postControl(room: LiveKitRoom, message: unknown): Promise<void> {
   );
 }
 
-// Speech-to-text can emit several segments for one answer as the student pauses.
-function mergeTranscriptTurns(entries: TranscriptEntry[]): TranscriptSegment[] {
-  const turns: TranscriptSegment[] = [];
-  for (const { key, speaker, text, interim } of entries) {
-    const last = turns[turns.length - 1];
-    if (last?.speaker === speaker) {
-      last.text = `${last.text} ${text}`.replace(/\s+/g, ' ').trim();
-      last.interim = interim;
-    } else {
-      turns.push({ key, speaker, text, interim });
-    }
-  }
-  return turns;
-}
-
-function currentQuestionExchange(entries: TranscriptEntry[], startOrder: number): QuestionExchange | null {
-  const currentEntries = entries.filter((entry) => entry.order >= startOrder && (
-    entry.speaker === 'student' || !/^are you still there\s*[?.!]?$/i.test(entry.text.trim())
-  ));
-  const questionIndex = currentEntries.findIndex((entry) => entry.speaker === 'interviewer');
-  // Ignore student segments that arrive before Maya starts the new question.
-  if (questionIndex < 0) return null;
-  const opening = currentEntries[questionIndex];
-  let question = opening.text.trim();
-  if (startOrder === 0 && (/^(?:hi|hello|hey)\b/i.test(question) || /\bMaya\b[^.!?]*\bAI interviewer\b/i.test(question))) {
-    // The introductory disclosure is spoken before the first question and may be paraphrased.
-    const sentences = Array.from(sentenceSegmenter.segment(question), ({ segment }) => segment);
-    const disclosure = sentences.findIndex((sentence) => (
-      /\b(?:transcrib(?:e|ed|ing)|transcription)\b/i.test(sentence) &&
-      /\b(?:answers?|responses?|review|stored|saved)\b/i.test(sentence)
-    ));
-    if (disclosure >= 0) question = sentences.slice(disclosure + 1).join('').trim();
-    else if (opening.interim) return null;
-  }
-  if (!question) return null;
-  return { question, responses: mergeTranscriptTurns(currentEntries.slice(questionIndex + 1)) };
-}
-
-function CurrentQuestion({ exchange }: { exchange: QuestionExchange | null }) {
-  const question = exchange?.question;
-  const previewRef = useRef<HTMLParagraphElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [isClamped, setIsClamped] = useState(false);
-
-  useLayoutEffect(() => {
-    const preview = previewRef.current;
-    if (!preview) return;
-    const measure = () => setIsClamped(preview.scrollHeight > preview.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(preview);
-    return () => observer.disconnect();
-  }, [question]);
-
-  return (
-    <section className="interview-current-question" aria-labelledby="interview-question-title">
-      <div className="interview-question-head">
-        <h3 id="interview-question-title">Current question</h3>
-        {isClamped && (
-          <button type="button" onClick={() => dialogRef.current?.showModal()}>
-            Read full question
-          </button>
-        )}
-      </div>
-      {question ? (
-        <>
-          <p ref={previewRef} className="interview-question-preview">{question}</p>
-          <dialog ref={dialogRef} className="interview-question-dialog" aria-labelledby="interview-full-question-title">
-            <div className="interview-question-head">
-              <h3 id="interview-full-question-title">Current question</h3>
-              <form method="dialog"><button type="submit" autoFocus>Close</button></form>
-            </div>
-            <p>{question}</p>
-          </dialog>
-          {exchange.responses.length > 0 && <TranscriptTurns transcript={exchange.responses} current />}
-        </>
-      ) : (
-        <p className="interview-note">Waiting for Maya’s question…</p>
-      )}
-    </section>
-  );
-}
-
-function TranscriptTurns({ transcript, current = false }: { transcript: TranscriptSegment[]; current?: boolean }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [following, setFollowing] = useState(true);
-
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (following && list) list.scrollTop = list.scrollHeight;
-  }, [following, transcript]);
-
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!following || !list) return;
-    const observer = new ResizeObserver(() => {
-      list.scrollTop = list.scrollHeight;
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [following]);
-
-  return (
-    <>
-      <div
-        className={`interview-transcript${current ? ' interview-question-responses' : ''}`}
-        ref={listRef}
-        role="log"
-        aria-label={current ? 'Current question responses' : 'Interview transcript'}
-        tabIndex={0}
-        onScroll={({ currentTarget: list }) => {
-          setFollowing(list.scrollHeight - list.clientHeight - list.scrollTop <= 2);
-        }}
-      >
-        {transcript.map((segment) => (
-          <div
-            className={`interview-turn interview-turn-${segment.speaker}${segment.interim ? ' interview-turn-interim' : ''}`}
-            key={segment.key}
-          >
-            <span className="interview-turn-speaker">{SPEAKER_LABELS[segment.speaker]}</span>
-            <p className="interview-turn-text">
-              {segment.text}
-              {segment.interim ? ' …' : ''}
-            </p>
-          </div>
-        ))}
-      </div>
-      {current && !following && (
-        <button
-          type="button"
-          className="interview-jump-to-live"
-          onClick={() => {
-            listRef.current?.focus({ preventScroll: true });
-            setFollowing(true);
-          }}
-        >
-          Jump to latest response
-        </button>
-      )}
-    </>
-  );
-}
-
 export function InterviewClient({
   initialLevel,
   levels,
@@ -474,7 +292,63 @@ export function InterviewClient({
   const [phase, setPhase] = useState<Phase>('idle');
   const batteryStatus = useInterviewBattery();
   useInterviewWakeLock(phase === 'active');
-  const fullscreenTargetRef = useRef<HTMLDivElement>(null);
+  const exitDialog = useRef<HTMLDialogElement>(null);
+  const warningAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fullscreenRequestedRef = useRef(false);
+  const [screenWarning, setScreenWarning] = useState('');
+  const [screenFullscreen, setScreenFullscreen] = useState(false);
+  const monitoringScreen = phase === 'starting' || phase === 'active';
+
+  useEffect(() => {
+    if (!monitoringScreen) return;
+    function warn(message: string) {
+      setScreenWarning(message);
+      const audio = warningAudioRef.current;
+      if (audio) {
+        audio.currentTime = 0;
+        void audio.play().catch(() => undefined);
+      }
+    }
+    function onFullscreenChange() {
+      const active = Boolean(document.fullscreenElement);
+      setScreenFullscreen(active);
+      if (!active && fullscreenRequestedRef.current) {
+        warn('Full screen was exited. Return to full screen to continue.');
+      }
+      if (active) {
+        fullscreenRequestedRef.current = true;
+        setScreenWarning('');
+      }
+    }
+    function onVisibilityChange() {
+      if (document.hidden) warn('Tab switching was detected. Return to the interview tab.');
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    onFullscreenChange();
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (fullscreenRequestedRef.current && document.fullscreenElement === document.documentElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+      fullscreenRequestedRef.current = false;
+      setScreenWarning('');
+    };
+  }, [monitoringScreen]);
+
+  function enterInterviewFullscreen() {
+    if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) {
+      setScreenWarning('Full screen is unavailable in this browser.');
+      return;
+    }
+    void document.documentElement.requestFullscreen().then(() => {
+      fullscreenRequestedRef.current = true;
+      setScreenWarning('');
+    }).catch(() => {
+      setScreenWarning('Full screen could not be enabled. Use the button to try again.');
+    });
+  }
   const [selectedLevel, setSelectedLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
   const [activeLevel, setActiveLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
   const [startError, setStartError] = useState<{ message: string; weeklyLimit?: boolean } | null>(null);
@@ -493,8 +367,7 @@ export function InterviewClient({
   const [silenceSecondsLeft, setSilenceSecondsLeft] = useState<number | null>(null);
   const [callMaxSeconds, setCallMaxSeconds] = useState(maxSeconds);
   const [callWrapupSeconds, setCallWrapupSeconds] = useState(wrapupSeconds);
-  const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
-  const [questionExchange, setQuestionExchange] = useState<QuestionExchange | null>(null);
+  const [hasAnswer, setHasAnswer] = useState(false);
   const [checkpointProgress, setCheckpointProgress] = useState<InterviewCheckpointProgress | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -511,9 +384,6 @@ export function InterviewClient({
   const maxSecondsRef = useRef(maxSeconds);
   const wrapupSecondsRef = useRef(wrapupSeconds);
   const timersRef = useRef<Timers>({});
-  const transcriptMapRef = useRef<Map<string, TranscriptEntry>>(new Map());
-  const transcriptOrderRef = useRef(0);
-  const transcriptCheckpointRef = useRef<{ current: number | null; startOrder: number } | null>(null);
   // Remote audio tracks are NOT auto-played by livekit-client; each subscribed track must be
   // attached to an element. Keep the created elements so they can be detached on teardown.
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -595,35 +465,6 @@ export function InterviewClient({
     }
   }
 
-  function flushTranscriptSync() {
-    const pending = timersRef.current.transcript;
-    if (pending !== undefined) {
-      window.clearTimeout(pending);
-      delete timersRef.current.transcript;
-    }
-    if (!mountedRef.current) return;
-    const entries = Array.from(transcriptMapRef.current.values())
-      .filter((entry) => entry.text.trim())
-      .sort((a, b) => a.order - b.order);
-    setTranscript(mergeTranscriptTurns(entries.slice(-MAX_TRANSCRIPT_SEGMENTS)));
-    const checkpoint = transcriptCheckpointRef.current;
-    setQuestionExchange(checkpoint?.current === null ? null : currentQuestionExchange(entries, checkpoint?.startOrder ?? 0));
-  }
-
-  // Transcriptions arrive in small chunks; batching them into one paint per frame
-  // keeps the bubble growing smoothly instead of re-rendering on every token.
-  function scheduleTranscriptSync(immediate = false) {
-    if (immediate) {
-      flushTranscriptSync();
-      return;
-    }
-    if (timersRef.current.transcript !== undefined) return;
-    timersRef.current.transcript = window.setTimeout(() => {
-      delete timersRef.current.transcript;
-      flushTranscriptSync();
-    }, TRANSCRIPT_FLUSH_MS);
-  }
-
   function finalize(next: { reason: string; message?: string; connectionLost?: boolean }) {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -688,16 +529,7 @@ export function InterviewClient({
   function handleAgentStatus(message: InterviewStatusMessage) {
     if (finishedRef.current || !mountedRef.current) return;
     const progress = normalizeCheckpointProgress(message.checkpointProgress);
-    if (progress) {
-      const previous = transcriptCheckpointRef.current;
-      if (previous?.current !== progress.current) {
-        // Keep segment order across STT replacements, even when final text arrives after advancement.
-        const startOrder = !previous && progress.current === 1 ? 0 : transcriptOrderRef.current;
-        transcriptCheckpointRef.current = { current: progress.current, startOrder };
-        flushTranscriptSync();
-      }
-      setCheckpointProgress(progress);
-    }
+    if (progress) setCheckpointProgress(progress);
     const text = typeof message.message === 'string' ? message.message.trim() : '';
     const state = message.state;
     if (state === 'ended' || state === 'error') {
@@ -734,22 +566,21 @@ export function InterviewClient({
 
   async function startInterview() {
     if (startingRef.current || phaseRef.current !== 'idle') return;
+    warningAudioRef.current = new Audio('/interview-warning.wav');
+    warningAudioRef.current.preload = 'auto';
+    enterInterviewFullscreen();
     startingRef.current = true;
     finishedRef.current = false;
     endingRef.current = false;
     intentionalRef.current = false;
     statusFromAgentRef.current = false;
     clearAllTimers();
-    transcriptMapRef.current.clear();
-    transcriptOrderRef.current = 0;
-    transcriptCheckpointRef.current = null;
     startedAtRef.current = null;
 
     if (mountedRef.current) {
       setStartError(null);
       setOutcome(null);
-      setTranscript([]);
-      setQuestionExchange(null);
+      setHasAnswer(false);
       setCheckpointProgress(null);
       setEnding(false);
       setWrappingUp(false);
@@ -935,92 +766,43 @@ export function InterviewClient({
       }
     });
 
-    // --- Live transcription streams (independent reader alongside the SDK converter) ------
+    // Use speech events only to start the clock and detect an answer for grading.
     const handleTranscription = async (
       reader: TextStreamReader,
       participantInfo: { identity: string },
     ) => {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || roomRef.current !== activeRoom) return;
+      const student = participantInfo.identity === activeRoom.localParticipant.identity;
+      const decoder = new TranscriptChunkDecoder();
+      let text = '';
       try {
-        const info = reader.info;
-        const attributes: Record<string, unknown> = info.attributes ?? {};
-        const rawSegmentId = attributes[SEGMENT_ID_ATTR];
-        const segmentId = typeof rawSegmentId === 'string' && rawSegmentId ? rawSegmentId : info.id;
-        const streamId = info.id;
-        const localIdentity = activeRoom.localParticipant?.identity ?? '';
-        const speaker: Speaker =
-          participantInfo?.identity && localIdentity && participantInfo.identity === localIdentity
-            ? 'student'
-            : 'interviewer';
-        const rawFinal: unknown = attributes[FINAL_ATTR];
-        const declaredFinal: boolean | undefined = rawFinal === undefined
-          ? undefined
-          : rawFinal === 'true' || rawFinal === '1' || rawFinal === true;
-        const key = `${speaker}:${segmentId}`;
-        const map = transcriptMapRef.current;
-        const existing = map.get(key);
-        const order = existing ? existing.order : transcriptOrderRef.current++;
-        // A fresh stream id for a segment replaces the accumulated text (non-delta STT updates).
-        map.set(key, { key, streamId, speaker, text: '', interim: true, order });
-
-        const decoder = new TranscriptChunkDecoder();
-        let text = '';
-        let lastSignature = '';
-
-        const emit = (nextText: string, isFinal: boolean) => {
-          if (!mountedRef.current) return;
-          const current = map.get(key);
-          if (!current || current.streamId !== streamId) return; // superseded by a newer stream
-          // Synthetic interviewer cues (opening/wrap-up/silence stage directions sent as
-          // user turns for the LLM) must never render as the student's words.
-          if (speaker !== 'student' && isInterviewCueText(nextText)) {
-            if (current.text) {
-              map.delete(key);
-              scheduleTranscriptSync(true);
-            }
+        for await (const chunk of reader) {
+          if (!mountedRef.current || finishedRef.current || roomRef.current !== activeRoom) return;
+          if (student) {
+            if (!chunk.trim()) continue;
+            setHasAnswer(true);
             return;
           }
-          const signature = `${isFinal ? '1' : '0'}|${nextText}`;
-          if (signature === lastSignature) return;
-          lastSignature = signature;
-          if (!nextText && !isFinal) return;
-          if (!nextText && isFinal && !current.text) {
-            map.delete(key);
-            scheduleTranscriptSync(true);
+          if (startedAtRef.current !== null) return;
+          text += decoder.push(chunk);
+          if (text.trim() && !isInterviewCueText(text)) {
+            beginInterviewClock();
             return;
           }
-          // Maya's first spoken words are the real start of the interview clock.
-          if (speaker === 'interviewer' && nextText.trim()) beginInterviewClock();
-          map.set(key, { ...current, text: nextText, interim: !isFinal });
-          scheduleTranscriptSync(isFinal);
-        };
-
-        let closedFinal = declaredFinal ?? true;
-        try {
-          for await (const chunk of reader) {
-            text += decoder.push(typeof chunk === 'string' ? chunk : String(chunk ?? ''));
-            emit(text, declaredFinal ?? false);
-          }
-          text += decoder.flush();
-        } catch {
-          // Stream ended abnormally (sender left mid-segment): close out what we have.
-          text += decoder.flush();
-          closedFinal = true;
         }
-        // Agent speech is a delta stream: its header keeps `lk.transcription_final="false"`
-        // and closing the stream is the final signal. Student STT streams instead carry
-        // finality on the header and are replaced by newer streams for the same segment.
-        if (speaker === 'interviewer') closedFinal = true;
-        emit(text, closedFinal);
+        text += decoder.flush();
+        if (!student && roomRef.current === activeRoom && text.trim() && !isInterviewCueText(text)) {
+          beginInterviewClock();
+        }
       } catch {
-        // Transcription is best-effort and must never interrupt the audio interview.
+        // A stream may close while the room disconnects.
       }
     };
 
     try {
       activeRoom.registerTextStreamHandler(TRANSCRIPTION_TOPIC, handleTranscription);
     } catch {
-      // If a handler was already registered, the interview still works without our transcript.
+      // Audio can continue if the SDK already registered a handler.
     }
 
     // --- Connection/audio lifecycle --------------------------------------------------------
@@ -1127,7 +909,7 @@ export function InterviewClient({
     if (!micReady) {
       if (!mountedRef.current) return;
       try {
-        await postControl(activeRoom, { type: 'end' });
+        await postControl(activeRoom, { type: 'microphone_failed' });
       } catch {
         // The agent may already be gone; there is nothing else to notify.
       }
@@ -1234,13 +1016,9 @@ export function InterviewClient({
     statusFromAgentRef.current = false;
     startedAtRef.current = null;
     micBusyRef.current = false;
-    transcriptMapRef.current.clear();
-    transcriptOrderRef.current = 0;
-    transcriptCheckpointRef.current = null;
     if (!mountedRef.current) return;
     setOutcome(null);
-    setTranscript([]);
-    setQuestionExchange(null);
+    setHasAnswer(false);
     setCheckpointProgress(null);
     setElapsedSeconds(0);
     setStatusMessage('');
@@ -1343,7 +1121,20 @@ export function InterviewClient({
             : micMuted
               ? 'Mic muted'
               : 'Your turn';
-  const setupWrapupLabel = formatInterviewSeconds(Math.max(0, maxSeconds - wrapupSeconds));
+  const wrapMinutes = Math.max(0, maxSeconds - wrapupSeconds) / 60;
+  const wrapLabel = Number.isInteger(wrapMinutes)
+    ? `${wrapMinutes} minute${wrapMinutes === 1 ? '' : 's'}`
+    : `${maxSeconds - wrapupSeconds} seconds`;
+  const exitNote = trial ? 'Ending early uses your free trial.'
+    : remaining > 0 ? 'Ending early uses one weekly attempt.' : 'Ending early uses one extra attempt.';
+  const advanceLink = <Link className="text-link" href="/sessions#advance-preview">Preview Advance track</Link>;
+
+  useEffect(() => {
+    if (phase === 'active' || phase === 'ended') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      document.getElementById(phase === 'active' ? 'interview-call-title' : 'interview-outcome-title')?.focus({ preventScroll: true });
+    }
+  }, [phase]);
   const lowBatteryWarning = batteryStatus === 'low' && (
     <div className="interview-banner interview-banner-warning" role="status">
       <BatteryLow size={16} aria-hidden="true" />
@@ -1354,7 +1145,7 @@ export function InterviewClient({
   return (
     <div className={`interview-shell${phase === 'active' ? ' is-active' : ''}`}>
       {(phase === 'idle' || phase === 'starting') && (
-        <div className="interview-layout interview-layout-single">
+        <div className="interview-layout">
           <section className="interview-panel interview-start-card" aria-labelledby="interview-start-title">
             <div className="interview-start-head">
               <div className="interview-start-title">
@@ -1370,99 +1161,107 @@ export function InterviewClient({
               </span>
             </div>
 
-            <fieldset className="interview-levels" disabled={setupDisabled}>
-              <legend>Choose your level</legend>
-              {levels.map((option) => {
-                const checked = option.key === selectedLevel;
-                return (
-                  <label
-                    key={option.key}
-                    className={`interview-level${checked ? ' is-selected' : ''}${setupDisabled ? ' is-disabled' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="interview-level"
-                      value={option.key}
-                      checked={checked}
-                      disabled={setupDisabled}
-                      onChange={() => setSelectedLevel(option.key)}
-                    />
-                    <span className="interview-level-title">{option.label}</span>
-                    <span className="interview-level-radio" aria-hidden="true" />
-                  </label>
-                );
-              })}
-            </fieldset>
+            {locked && <div id="trial-lock" className="interview-fact" role="note">
+              <LockKeyhole size={16} aria-hidden="true" />
+              <div><strong>{lockMessage}</strong>{advanceLink}</div>
+            </div>}
+            {!locked && <>
+              <fieldset className="interview-levels" disabled={setupDisabled}>
+                <legend>Choose your level</legend>
+                {levels.map((option) => {
+                  const checked = option.key === selectedLevel;
+                  return (
+                    <label
+                      key={option.key}
+                      className={`interview-level${checked ? ' is-selected' : ''}${setupDisabled ? ' is-disabled' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="interview-level"
+                        value={option.key}
+                        checked={checked}
+                        disabled={setupDisabled}
+                        onChange={() => setSelectedLevel(option.key)}
+                      />
+                      <span className="interview-level-title">{option.label}</span>
+                      <span className="interview-level-radio" aria-hidden="true" />
+                    </label>
+                  );
+                })}
+              </fieldset>
 
-            <div className="interview-mic-check">
-              <Mic size={15} strokeWidth={1.8} aria-hidden="true" />
-              <span className={`interview-mic-dot${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true" />
-              <span className="interview-mic-label" role="status">
-                {micTest === 'ready'
-                  ? 'Microphone ready'
-                  : micTest === 'error'
-                    ? 'Microphone permission needed'
-                    : micTest === 'checking'
-                      ? 'Checking microphone…'
-                      : 'Microphone not tested'}
-              </span>
-              <button
-                type="button"
-                className="interview-mic-test"
-                onClick={() => { void testMicrophone(); }}
-                disabled={setupDisabled || micTest === 'checking'}
-              >
-                Test
-              </button>
-            </div>
-
-            <p className="interview-note interview-start-privacy">
-              Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
-              browser will request microphone access when you test or start.
-            </p>
-
-            {lowBatteryWarning}
-            {batteryStatus === 'unavailable' && (
-              <p className="interview-note">If you’re on battery power, plug in before starting.</p>
-            )}
-
-            {startError && (
-              <div className={startError.weeklyLimit ? 'interview-banner interview-banner-warning' : 'alert-error'} role="alert">
-                {startError.weeklyLimit && <AlertTriangle size={16} aria-hidden="true" />}
-                <span>{startError.message}</span>
+              <div className="interview-mic-check">
+                <Mic size={15} strokeWidth={1.8} aria-hidden="true" />
+                <span className={`interview-mic-dot${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true" />
+                <span className="interview-mic-label" role="status">
+                  {micTest === 'ready'
+                    ? 'Microphone ready'
+                    : micTest === 'error'
+                      ? 'Microphone permission needed'
+                      : micTest === 'checking'
+                        ? 'Checking microphone…'
+                        : 'Microphone not tested'}
+                </span>
+                <button
+                  type="button"
+                  className="interview-mic-test"
+                  onClick={() => { void testMicrophone(); }}
+                  disabled={setupDisabled || micTest === 'checking'}
+                >
+                  Test
+                </button>
               </div>
-            )}
-            {!startError?.weeklyLimit && weeklyLimitWarning}
 
-            <div className="interview-start-action" title={locked ? lockMessage : undefined}>
-              <button
-                type="button"
-                className="btn-primary interview-start-btn"
-                aria-describedby={locked ? 'trial-lock' : undefined}
-                onClick={() => { void startInterview(); }}
-                disabled={setupDisabled || !hasInterviewAllowance}
-              >
-                <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
-                {locked ? <LockKeyhole size={16} aria-hidden="true" /> : setupDisabled ? (
-                  <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={16} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            {trial && (
-              <p id="trial-lock" className="interview-note" style={{ textAlign: 'center' }}>
-                {locked ? lockMessage : 'One free interview per student. Ending early uses your trial.'}
+              <p className="interview-note interview-start-privacy">
+                Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
+                browser will request microphone access when you test or start.
               </p>
-            )}
-            {setupDisabled && (
-              <p className="interview-status" role="status" aria-live="polite">
-                <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                <span>{statusMessage || 'Setting up your interview…'}</span>
-              </p>
-            )}
 
+              {lowBatteryWarning}
+              {batteryStatus === 'unavailable' && (
+                <p className="interview-note">If you’re on battery power, plug in before starting.</p>
+              )}
+
+              {startError && (
+                <div className={startError.weeklyLimit ? 'interview-banner interview-banner-warning' : 'alert-error'} role="alert">
+                  {startError.weeklyLimit && <AlertTriangle size={16} aria-hidden="true" />}
+                  <span>{startError.message}</span>
+                </div>
+              )}
+              {!startError?.weeklyLimit && weeklyLimitWarning}
+
+              <p className="interview-note text-center">
+                Up to {maxSeconds / 60} minutes · The timer starts when Maya speaks.
+              </p>
+              <div className="interview-start-action">
+                <button
+                  type="button"
+                  className="btn-primary interview-start-btn"
+                  onClick={() => { void startInterview(); }}
+                  disabled={setupDisabled || !hasInterviewAllowance}
+                >
+                  <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
+                  {setupDisabled ? (
+                    <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={16} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              {trial && (
+                <p className="interview-note" style={{ textAlign: 'center' }}>
+                  One free interview per student. Ending early uses your trial.
+                </p>
+              )}
+              {setupDisabled && (
+                <p className="interview-status" role="status" aria-live="polite">
+                  <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
+                  <span>{statusMessage || 'Setting up your interview…'}</span>
+                </p>
+              )}
+
+            </>}
             <details className="interview-disclosure">
               <summary>How it works<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               <ul className="interview-facts" aria-label="Interview overview">
@@ -1476,8 +1275,8 @@ export function InterviewClient({
                 <li className="interview-fact">
                   <Timer size={16} aria-hidden="true" />
                   <div>
-                    <strong>Wrap-up starts around {setupWrapupLabel}</strong>
-                    <span>Maya guides you to finish your final answers during the wrap-up window.</span>
+                    <strong>Maya starts wrapping up with about {wrapLabel} left</strong>
+                    <span>Use this time to finish your last answer.</span>
                   </div>
                 </li>
                 {!trial && (
@@ -1498,12 +1297,11 @@ export function InterviewClient({
                 </li>
               </ul>
               <p className="interview-note">
-                Feedback isn&apos;t shown during the interview or immediately after it ends. Use the live voice
-                session as practice, and follow the live transcript while you speak.
+                After review, open Recent attempts to see your grade and feedback.
               </p>
             </details>
 
-            <details className="interview-disclosure">
+            <details className="interview-disclosure" open={locked || undefined}>
               <summary>Recent attempts<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               {recentAttempts.length === 0 ? (
                 <p className="interview-empty">
@@ -1519,11 +1317,15 @@ export function InterviewClient({
                       </div>
                       <div className="interview-history-meta">
                         <span>{formatInterviewSeconds(attempt.durationSeconds)}</span>
-                        <span>~{formatInterviewCostUsd(attempt.costUsd)} est.</span>
+
                         <span className={attempt.counted ? '' : 'interview-history-uncounted'}>
                           {endReasonLabel(attempt.endReason)}
                         </span>
                       </div>
+                      {attempt.grade && <div className="interview-grade">
+                        <strong>Interview grade · {attempt.grade.score}/100</strong>
+                        <p>{attempt.grade.summary}</p>
+                      </div>}
                     </li>
                   ))}
                 </ul>
@@ -1537,17 +1339,12 @@ export function InterviewClient({
       )}
 
       {phase === 'active' && (
-        <div className="interview-layout interview-layout-single" ref={fullscreenTargetRef}>
+        <div className="interview-layout">
           <section className="interview-panel interview-call" aria-labelledby="interview-call-title">
             <div className="interview-call-head">
               <div className="interview-call-person">
-                <span className="interview-avatar" aria-hidden="true">
-                  <Radio size={20} strokeWidth={1.8} />
-                </span>
-                <div>
-                  <h2 id="interview-call-title">Maya · AI interviewer</h2>
-                  <p className="interview-call-sub">{activeLevelLabel} interview</p>
-                </div>
+                <h2 tabIndex={-1} id="interview-call-title">Maya · AI interviewer</h2>
+                <p className="interview-call-sub">{activeLevelLabel} interview</p>
               </div>
               <div className="interview-timer-wrap">
                 <span className="interview-timer-label">
@@ -1561,33 +1358,20 @@ export function InterviewClient({
                   {interviewClockStarted ? formatInterviewSeconds(remainingSeconds) : 'when Maya speaks'}
                 </span>
               </div>
+              {!screenFullscreen && (
+                <button type="button" className="btn-secondary" onClick={enterInterviewFullscreen}>
+                  Enter full screen
+                </button>
+              )}
             </div>
 
-            <div className="interview-call-status-row">
-              <p className="interview-status" role="status" aria-live="polite">
-                {ending || timeUp || reconnecting ? (
-                  <>
-                    <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                    <span>{ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}</span>
-                  </>
-                ) : (
-                  <>
-                    {mayaSpeaking ? (
-                      <span className="interview-voice-wave" aria-hidden="true">
-                        {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
-                      </span>
-                    ) : micMuted ? (
-                      <MicOff size={14} aria-hidden="true" />
-                    ) : (
-                      <span className="interview-live-dot" aria-hidden="true" />
-                    )}
-                    <span>{liveStatus}</span>
-                    {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
-                  </>
-                )}
-              </p>
-              <InterviewFullscreen targetRef={fullscreenTargetRef} />
-            </div>
+            {screenWarning && (
+              <div className="interview-banner interview-banner-warning" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{screenWarning}</span>
+                <button type="button" className="interview-small-btn" onClick={() => setScreenWarning('')}>Dismiss</button>
+              </div>
+            )}
 
             {lowBatteryWarning}
 
@@ -1605,7 +1389,7 @@ export function InterviewClient({
             )}
 
             {checkpointProgress && checkpointProgress.total > 0 && (
-              <section className="interview-checkpoint-progress" aria-label="Interview question progress">
+              <section aria-live="polite" className="interview-checkpoint-progress" aria-label="Interview question progress">
                 <strong className="interview-checkpoint-label">
                   {checkpointProgress.current === null
                     ? `${checkpointProgress.completed} of ${checkpointProgress.total} complete`
@@ -1618,11 +1402,7 @@ export function InterviewClient({
                       className={`interview-checkpoint-step is-${status}`}
                       aria-label={`Question ${index + 1}: ${status === 'covered' ? 'complete' : status === 'skipped' ? 'skipped' : status === 'current' ? 'in progress' : 'up next'}`}
                       aria-current={status === 'current' ? 'step' : undefined}
-                    >
-                      <span className="interview-checkpoint-node">
-                        {status === 'covered' ? <CheckCircle2 size={16} aria-hidden="true" /> : status === 'skipped' ? '–' : index + 1}
-                      </span>
-                    </li>
+                    />
                   ))}
                 </ol>
               </section>
@@ -1661,9 +1441,19 @@ export function InterviewClient({
               </div>
             )}
 
-            {!showWrapup && !timeUp && checkpointProgress?.current !== null && (
-              <CurrentQuestion key={checkpointProgress?.current ?? 1} exchange={questionExchange} />
-            )}
+            <div className="interview-stage">
+              <div className="interview-orb" data-speaking={mayaSpeaking} aria-hidden="true">
+                {micMuted && !mayaSpeaking ? <MicOff size={32} /> : (
+                  <span className="interview-voice-wave">
+                    {Array.from({ length: 9 }, (_, index) => <i key={index} />)}
+                  </span>
+                )}
+              </div>
+              <p className="interview-voice-status" role="status">
+                {ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}
+              </p>
+              {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
+            </div>
 
             <div className="interview-controls">
               <button
@@ -1681,7 +1471,7 @@ export function InterviewClient({
               <button
                 type="button"
                 className="btn-secondary interview-end-btn"
-                onClick={() => { void endInterview(); }}
+                onClick={() => exitDialog.current?.showModal()}
                 disabled={ending}
               >
                 {ending ? (
@@ -1691,10 +1481,18 @@ export function InterviewClient({
                 )}
                 <span>{ending ? 'Ending interview…' : 'End interview'}</span>
               </button>
-              <span className="interview-note interview-controls-note">
-                {trial ? 'Ending early uses your free trial.' : 'Ending early counts as one of your weekly attempts.'}
-              </span>
             </div>
+            <dialog ref={exitDialog} className="interview-exit-dialog" aria-labelledby="exit-title">
+              <h3 id="exit-title">End this interview?</h3>
+              <p>{exitNote} You can’t resume this call.</p>
+              <form method="dialog" className="interview-actions mt-4">
+                <button className="btn-primary" type="submit">Continue interview</button>
+                <button className="btn-secondary" type="button" onClick={() => {
+                  exitDialog.current?.close();
+                  void endInterview();
+                }}>End interview</button>
+              </form>
+            </dialog>
           </section>
         </div>
       )}
@@ -1707,7 +1505,7 @@ export function InterviewClient({
             ? AlertTriangle
             : PhoneOff;
         return (
-          <div className={`interview-layout${transcript.length > 0 ? '' : ' interview-layout-single'}`}>
+          <div className="interview-layout">
             <section
               className={`interview-panel interview-outcome interview-outcome-${copy.tone}`}
               aria-labelledby="interview-outcome-title"
@@ -1718,7 +1516,7 @@ export function InterviewClient({
                 </span>
                 <div>
                   <p className="eyebrow">AI Interview</p>
-                  <h2 id="interview-outcome-title">{copy.title}</h2>
+                  <h2 tabIndex={-1} id="interview-outcome-title">{copy.title}</h2>
                 </div>
               </div>
 
@@ -1727,6 +1525,16 @@ export function InterviewClient({
               </p>
               {copy.detail && <p className="interview-note">{copy.detail}</p>}
 
+              {copy.tone !== 'error' && (
+                <div className="interview-grade">
+                  {hasAnswer ? (
+                    <>
+                      <strong>Interview grading will appear here</strong>
+                      <p>After review, find your score and feedback in Recent attempts.</p>
+                    </>
+                  ) : <strong>No answers recorded for grading</strong>}
+                </div>
+              )}
               <dl className="interview-outcome-stats">
                 <div>
                   <dt>Level</dt>
@@ -1752,11 +1560,10 @@ export function InterviewClient({
                 )}
               </dl>
 
-              {trial && locked && <p className="interview-note">{lockMessage}</p>}
+              {trial && locked && <p className="interview-note">{lockMessage} {advanceLink}</p>}
               {!trial && copy.tone !== 'error' && (
                 <p className="interview-note">
-                  This attempt counts toward your weekly limit. Only attempts that end because of a network
-                  error are left out of the cap.
+                  This interview used one attempt. Technical errors don’t count.
                 </p>
               )}
 
@@ -1779,12 +1586,6 @@ export function InterviewClient({
               </div>
             </section>
 
-            {transcript.length > 0 && (
-              <aside className="interview-panel interview-transcript-panel" aria-labelledby="interview-transcript-title">
-                <h3 id="interview-transcript-title">Interview transcript</h3>
-                <TranscriptTurns transcript={transcript} />
-              </aside>
-            )}
           </div>
         );
       })()}

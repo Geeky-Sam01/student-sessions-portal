@@ -175,6 +175,11 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
   const isFinalSlide = index === previewSlides.length - 1;
 
   useEffect(() => {
+    if (window.location.hash === '#advance-preview') {
+      openPreview();
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      return;
+    }
     if (dismissedPreview) return;
 
     let dismissedInBrowser = false;
@@ -294,6 +299,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
 
   return <>
     <button
+      id="advance-preview"
       ref={triggerButton}
       type="button"
       className="track-card track-card-upcoming advance-preview-trigger"

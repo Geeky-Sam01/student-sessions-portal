@@ -207,7 +207,7 @@ export type InterviewCheckpointProgress = {
 };
 
 export type InterviewControlMessage = {
-  type: 'end';
+  type: 'end' | 'microphone_failed';
 };
 
 export function parseInterviewMessage<T = unknown>(data: unknown): T | null {

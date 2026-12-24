@@ -30,11 +30,11 @@ function runIsolated(script: string, cwd: string, env: NodeJS.ProcessEnv) {
   return JSON.parse(result.stdout);
 }
 
-test('the worker defaults to reference flow and requires an explicit decision opt-in', () => {
-  for (const value of [undefined, '', 'reference', 'unknown']) {
-    assert.equal(readInterviewFlow({ INTERVIEW_TURN_FLOW: value }), 'reference');
+test('the worker owns checkpoint progression unless explicitly rolled back', () => {
+  for (const value of [undefined, '', 'decision', 'unknown']) {
+    assert.equal(readInterviewFlow({ INTERVIEW_TURN_FLOW: value }), 'decision');
   }
-  assert.equal(readInterviewFlow({ INTERVIEW_TURN_FLOW: ' decision ' }), 'decision');
+  assert.equal(readInterviewFlow({ INTERVIEW_TURN_FLOW: ' reference ' }), 'reference');
 });
 
 test('build identity is explicit and missing identity remains unknown', () => {

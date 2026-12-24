@@ -9,6 +9,7 @@ import {
   AgentSession,
   AgentSessionEventTypes,
   StopResponse,
+  ToolResult,
   defineAgent,
   tool,
   type CloseEvent,
@@ -705,7 +706,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return state.finishPromise;
   }
 
-  function endAfterGoodbye(reason: InterviewEndReason, context: RunContext): never {
+  function scheduleGoodbye(reason: InterviewEndReason, context: RunContext) {
     if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
       toolEndRequested = true;
       clearTimer('wrapup');
@@ -727,8 +728,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       });
       context.session.input.setAudioEnabled(false);
     }
-    // The worker speaks the goodbye. Suppress a model reply to the ending tool result.
-    throw new StopResponse();
   }
 
   async function checkSilence(): Promise<void> {
@@ -819,7 +818,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (topicArg !== INTERVIEW_CONTROL_TOPIC) return;
       if (state.finishPromise) return;
       const message = parseInterviewMessage<{ type?: string }>(payloadArg);
-      if (!message || message.type !== 'end') return;
+      if (!message) return;
+      if (message.type === 'microphone_failed') {
+        if (participantArg?.identity !== studentIdentity) return;
+        if (participantArg.trackPublications.size > 0) return;
+        void finish('error', { message: 'Microphone setup failed. Check microphone permissions and try again.', durationOverrideSeconds: 0 });
+        return;
+      }
+      if (message.type !== 'end') return;
       if (participantArg?.identity && participantArg.identity !== studentIdentity) return;
       logInfo('Student ended the interview explicitly.');
       void finish('student_left');
@@ -988,7 +994,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       if (roomGone) {
         await finish('error', { message: 'The interview room closed before the interview could start.' });
       } else {
-        await finish('student_left', {
+        await finish('error', {
           message: 'The interview ended because the student did not join in time.',
           durationOverrideSeconds: 0,
         });
@@ -1103,7 +1109,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         if (!decisionAgent?.takeFinishDecision(turnId, reason) || (reason === 'completed' && requiredRemaining().length)) {
           throw new StopResponse();
         }
-        endAfterGoodbye(reason, ctx);
+        scheduleGoodbye(reason, ctx);
+        return new ToolResult(undefined, { replyRequired: false });
       },
     });
     decisionAgent = flow === 'decision' ? new InterviewTurnAgent({
@@ -1135,7 +1142,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         onSave: (work) => { state.progressChain = work.then(() => undefined); },
         timing: turnMetrics,
         onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
-        onFinish: endAfterGoodbye,
+        onFinish: (reason, context) => {
+          scheduleGoodbye(reason, context);
+          throw new StopResponse();
+        },
       })],
     }, turnMetrics);
 
