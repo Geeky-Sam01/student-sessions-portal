@@ -1,6 +1,7 @@
+import { hasUsedInterview } from '@/lib/interview-trial';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, LockKeyhole, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ShieldAlert } from 'lucide-react';
 import { me } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { studentAccessIsActive } from '@/lib/student-access';
@@ -44,39 +45,6 @@ export default async function InterviewPage() {
   const enabled = Number(user.ai_interview_enabled ?? 0) === 1;
   const accessActive = studentAccessIsActive(user.access_until);
 
-  if (!enabled) {
-    return (
-      <div className="interview-shell">
-        <section className="interview-panel interview-locked" aria-labelledby="interview-locked-title">
-          <span className="interview-locked-icon" aria-hidden="true">
-            <LockKeyhole size={23} strokeWidth={1.8} />
-          </span>
-          <div className="interview-locked-copy">
-            <span className="interview-cap-pill">Locked</span>
-            <h2 id="interview-locked-title">AI Interview is locked for your account</h2>
-            <p>
-              An admin needs to activate AI Interview for your account before you can start a live voice mock
-              interview. Once it is activated, you will be able to choose a level, start an interview and see
-              your weekly attempts here.
-            </p>
-            {!accessActive && (
-              <p className="interview-note">
-                Your portal access has also expired. Renew your access so student features are ready when AI
-                Interview is activated.
-              </p>
-            )}
-            <div className="interview-actions">
-              <Link className="btn-primary" href="/sessions">
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>Back to Tracks</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   if (!accessActive) {
     return (
       <div className="interview-shell">
@@ -103,7 +71,8 @@ export default async function InterviewPage() {
     );
   }
 
-  const timing = getInterviewTiming(process.env);
+  const timing = getInterviewTiming(process.env, !enabled);
+  const locked = !enabled && await hasUsedInterview(Number(user.id));
   const since = Date.now() - WEEKLY_ATTEMPT_WINDOW_MS;
 
   // Countable attempts: ended attempts in the last 7 days, excluding network errors.
@@ -111,7 +80,7 @@ export default async function InterviewPage() {
     select count(*) as used
     from interview_attempts
     where student_id=${user.id}
-      and started_at >= ${since}
+      and is_trial=0 and started_at >= ${since}
       and ended_at is not null
       and (end_reason is null or end_reason <> 'error')
   `;
@@ -120,7 +89,7 @@ export default async function InterviewPage() {
     select count(*) as used
     from interview_attempts
     where student_id=${user.id}
-      and started_at >= ${since}
+      and is_trial=0 and started_at >= ${since}
       and ended_at is not null
       and (end_reason is null or end_reason <> 'error')
       and coalesce(bonus_credit_used,0) <> 1
@@ -162,6 +131,8 @@ export default async function InterviewPage() {
 
   return (
     <InterviewClient
+      trial={!enabled}
+      locked={locked}
       initialLevel={normalizeInterviewLevel(user.interview_level)}
       levels={INTERVIEW_LEVELS.map(({ key, label, summary, description }) => ({
         key,
@@ -174,7 +145,7 @@ export default async function InterviewPage() {
       weeklyCap={timing.weeklyAttemptCap}
       used={used}
       remaining={remaining}
-      bonusAvailable={bonusAvailable}
+      bonusAvailable={enabled ? bonusAvailable : 0}
       recentAttempts={recentAttempts}
     />
   );

@@ -248,7 +248,7 @@ function envInt(env: Record<string, string | undefined>, name: string, fallback:
  * Server/agent-side timing. Defaults are the production values; the env overrides
  * let local testing shorten the timers without editing code.
  */
-export function getInterviewTiming(env: Record<string, string | undefined> = process.env): InterviewTiming {
+export function getInterviewTiming(env: Record<string, string | undefined> = process.env, trial = false): InterviewTiming {
   const maxSeconds = envInt(env, 'INTERVIEW_MAX_SECONDS', INTERVIEW_MAX_SECONDS, 15, 7200);
   const defaultWrapup = Math.max(5, maxSeconds - 300);
   const wrapupSeconds = Math.min(
@@ -258,8 +258,8 @@ export function getInterviewTiming(env: Record<string, string | undefined> = pro
   const silencePromptSeconds = envInt(env, 'INTERVIEW_SILENCE_PROMPT_SECONDS', INTERVIEW_SILENCE_PROMPT_SECONDS, 5, 3600);
   const weeklyAttemptCap = envInt(env, 'WEEKLY_ATTEMPT_CAP', WEEKLY_ATTEMPT_CAP, 0, 100);
   return {
-    maxSeconds,
-    wrapupSeconds,
+    maxSeconds: trial ? 600 : maxSeconds,
+    wrapupSeconds: trial ? 540 : wrapupSeconds,
     silencePromptSeconds,
     weeklyAttemptCap,
     reconnectSeconds: INTERVIEW_RECONNECT_SECONDS,

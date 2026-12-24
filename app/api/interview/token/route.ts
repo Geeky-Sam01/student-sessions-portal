@@ -1,3 +1,4 @@
+import { hasUsedInterview } from '@/lib/interview-trial';
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from 'livekit-server-sdk';
 import { me } from '@/lib/auth';
 import { sql } from '@/lib/db';
@@ -41,9 +42,7 @@ export async function POST(request: Request) {
   if (user.role !== 'student') {
     return jsonError(403, 'not_student', 'AI Interview is available to students only.');
   }
-  if (Number(user.ai_interview_enabled ?? 0) !== 1) {
-    return jsonError(403, 'not_enabled', 'AI Interview has not been activated for your account yet.');
-  }
+  const trial = Number(user.ai_interview_enabled ?? 0) !== 1;
   if (!studentAccessIsActive(user.access_until)) {
     return jsonError(403, 'access_expired', 'Your portal access has expired. Renew access to use AI Interview.');
   }
@@ -52,19 +51,20 @@ export async function POST(request: Request) {
   if (!config) {
     return jsonError(503, 'not_configured', "AI Interview isn't ready yet. Please ask your admin to finish setting it up, then try again.");
   }
-  const timing = getInterviewTiming(process.env);
+  const timing = getInterviewTiming(process.env, trial);
   const studentId = Number(user.id);
   const now = Date.now();
 
   // An attempt left open by a crashed worker must not lock the student out forever.
-  const staleAfterMs = timing.maxSeconds * 1000 + 5 * 60 * 1000;
+  const fullTiming = getInterviewTiming(process.env);
   const openAttempts = await sql`
-    select id, started_at, worker_claimed_at from interview_attempts
+    select id, started_at, is_trial, worker_claimed_at from interview_attempts
     where student_id=${studentId} and ended_at is null
     order by started_at desc
   `;
   let hasActiveAttempt = false;
   for (const row of openAttempts) {
+    const staleAfterMs = (Number(row.is_trial) ? 600 : fullTiming.maxSeconds) * 1000 + 300000;
     const startedAt = Number(row.started_at ?? 0);
     const pendingTooLong = row.worker_claimed_at == null && now - startedAt >= INTERVIEW_WORKER_CLAIM_TIMEOUT_MS;
     if (pendingTooLong || now - startedAt >= staleAfterMs) {
@@ -86,6 +86,9 @@ export async function POST(request: Request) {
   if (hasActiveAttempt) {
     return jsonError(409, 'in_progress', 'You already have an interview in progress. Finish it before starting another.');
   }
+  if (trial && await hasUsedInterview(studentId)) {
+    return jsonError(403, 'trial_used', 'More interviews are available with the Advance AI Track.');
+  }
   if (process.env.INTERVIEW_WORKER_MODE !== 'livekit-cloud' && !(await interviewWorkerIsReady())) {
     return jsonError(503, 'worker_unavailable', "AI Interview is temporarily unavailable. Please try again in a minute.");
   }
@@ -95,7 +98,7 @@ export async function POST(request: Request) {
   const countable = await sql`
     select id, started_at, bonus_credit_used from interview_attempts
     where student_id=${studentId}
-      and started_at >= ${since}
+      and is_trial=0 and started_at >= ${since}
       and ended_at is not null
       and (end_reason is null or end_reason <> 'error')
     order by started_at asc
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
   const bonusGranted = Math.max(0, Number(bonusGrantRows[0]?.interview_attempt_bonus_granted ?? 0));
   const bonusSpent = Math.max(0, Number(bonusSpentRows[0]?.n ?? 0));
   const bonusAvailable = Math.max(0, bonusGranted - bonusSpent);
-  const usesBonusCredit = standardUsed.length >= timing.weeklyAttemptCap;
+  const usesBonusCredit = !trial && standardUsed.length >= timing.weeklyAttemptCap;
   if (usesBonusCredit && bonusAvailable === 0) {
     const oldest = standardUsed.length ? Number(standardUsed[0].started_at ?? now) : now;
     const resetsAt = new Date(oldest + WEEKLY_ATTEMPT_WINDOW_MS).toISOString();
@@ -162,10 +165,16 @@ export async function POST(request: Request) {
   let attemptId: number;
   try {
     const inserted = await sql`
-      insert into interview_attempts(student_id, level, room_name, started_at, bonus_credit_used)
-      values (${studentId}, ${level}, ${roomName}, ${now}, ${usesBonusCredit ? 1 : 0})
+      insert into interview_attempts(student_id, level, room_name, started_at, bonus_credit_used, is_trial)
+      select ${studentId}, ${level}, ${roomName}, ${now}, ${usesBonusCredit ? 1 : 0}, ${trial ? 1 : 0}
+      from users where id=${studentId} and ai_interview_enabled=${trial ? 0 : 1}
+        and (ai_interview_enabled=1 or not exists (
+          select 1 from interview_attempts where student_id=${studentId}
+            and ended_at is not null and (end_reason is null or end_reason <> 'error')
+        ))
       returning id
     `;
+    if (!inserted.length) return jsonError(403, 'access_changed', 'Interview access changed. Refresh and try again.');
     attemptId = Number(inserted[0]?.id);
     if (!Number.isInteger(attemptId) || attemptId < 1) throw new Error('Failed to create interview attempt.');
   } catch (error) {

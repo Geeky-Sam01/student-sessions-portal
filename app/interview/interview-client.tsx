@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Clock,
   LoaderCircle,
+  LockKeyhole,
   Mic,
   MicOff,
   PhoneOff,
@@ -61,6 +62,8 @@ type InterviewClientProps = {
   levels: ReadonlyArray<InterviewLevelOption>;
   maxSeconds: number;
   wrapupSeconds: number;
+  trial: boolean;
+  locked: boolean;
   weeklyCap: number;
   used: number;
   remaining: number;
@@ -265,8 +268,8 @@ function outcomeCopy(outcome: Outcome): {
         tone: 'error',
         title: outcome.connectionLost ? 'Connection lost' : 'Interview interrupted',
         body: outcome.connectionLost
-          ? "Connection lost. This network-error attempt doesn't count against your weekly limit."
-          : 'Connection problem — this attempt does not count against your weekly limit.',
+          ? "Connection lost. This network-error attempt doesn't count against your allowance."
+          : 'Connection problem — this attempt does not count against your allowance.',
         detail: custom || undefined,
       };
     default:
@@ -282,8 +285,8 @@ function tokenFallbackMessage(status: number, code: string): string {
   if (code === 'access_expired') {
     return 'Your portal access has expired. Renew access to use AI Interview.';
   }
-  if (code === 'not_enabled') {
-    return "AI Interview hasn't been activated for your account yet.";
+  if (code === 'trial_used' || code === 'access_changed') {
+    return "Refresh to see your current interview access.";
   }
   if (code === 'not_student') {
     return 'AI Interview is available to students only.';
@@ -458,6 +461,8 @@ export function InterviewClient({
   levels,
   maxSeconds,
   wrapupSeconds,
+  trial,
+  locked,
   weeklyCap,
   used,
   remaining,
@@ -781,6 +786,7 @@ export function InterviewClient({
       if (!res.ok) {
         const serverMessage = typeof data?.error === 'string' ? data.error.trim() : '';
         const code = typeof data?.code === 'string' ? data.code : '';
+        if (code === 'trial_used' || code === 'access_changed') router.refresh();
         if (mountedRef.current) {
           startingRef.current = false;
           setStartError({
@@ -1306,8 +1312,9 @@ export function InterviewClient({
   const activeLevelOption = levels.find((option) => option.key === activeLevel);
   const activeLevelLabel = activeLevelOption?.label ?? 'Practice';
   const setupDisabled = phase === 'starting';
-  const hasInterviewAllowance = remaining > 0 || bonusAvailable > 0;
-  const weeklyLimitWarning = remaining <= 0 && (
+  const hasInterviewAllowance = trial ? !locked : remaining > 0 || bonusAvailable > 0;
+  const lockMessage = 'More interviews are available with the Advance AI Track.';
+  const weeklyLimitWarning = !trial && remaining <= 0 && (
     <div className="interview-banner interview-banner-warning" role="status">
       <AlertTriangle size={16} aria-hidden="true" />
       <span>
@@ -1359,7 +1366,7 @@ export function InterviewClient({
                 </div>
               </div>
               <span className={`interview-cap-pill${remaining <= 0 ? ' interview-banner-warning' : ''}`}>
-                {remaining} weekly left · {bonusAvailable} extra available
+                {trial ? (locked ? 'Locked' : 'Free 10-minute trial') : `${remaining} weekly left · ${bonusAvailable} extra available`}
               </span>
             </div>
 
@@ -1427,15 +1434,16 @@ export function InterviewClient({
             )}
             {!startError?.weeklyLimit && weeklyLimitWarning}
 
-            <div className="interview-start-action">
+            <div className="interview-start-action" title={locked ? lockMessage : undefined}>
               <button
                 type="button"
                 className="btn-primary interview-start-btn"
+                aria-describedby={locked ? 'trial-lock' : undefined}
                 onClick={() => { void startInterview(); }}
                 disabled={setupDisabled || !hasInterviewAllowance}
               >
                 <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
-                {setupDisabled ? (
+                {locked ? <LockKeyhole size={16} aria-hidden="true" /> : setupDisabled ? (
                   <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
                 ) : (
                   <ArrowRight size={16} aria-hidden="true" />
@@ -1443,6 +1451,11 @@ export function InterviewClient({
               </button>
             </div>
 
+            {trial && (
+              <p id="trial-lock" className="interview-note" style={{ textAlign: 'center' }}>
+                {locked ? lockMessage : 'One free interview per student. Ending early uses your trial.'}
+              </p>
+            )}
             {setupDisabled && (
               <p className="interview-status" role="status" aria-live="polite">
                 <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
@@ -1467,18 +1480,20 @@ export function InterviewClient({
                     <span>Maya guides you to finish your final answers during the wrap-up window.</span>
                   </div>
                 </li>
-                <li className="interview-fact">
+                {!trial && (
+                  <li className="interview-fact">
                   <CalendarClock size={16} aria-hidden="true" />
                   <div>
                     <strong>{used} counted {used === 1 ? 'attempt' : 'attempts'} in the last 7 days</strong>
                     <span>Attempts roll off after 7 days.</span>
                   </div>
                 </li>
+                )}
                 <li className="interview-fact">
                   <ShieldCheck size={16} aria-hidden="true" />
                   <div>
                     <strong>Network-error attempts don&apos;t count</strong>
-                    <span>If a connection problem ends an attempt, it doesn&apos;t count against your weekly cap.</span>
+                    <span>If a connection problem ends an attempt, it doesn&apos;t count against your allowance.</span>
                   </div>
                 </li>
               </ul>
@@ -1514,8 +1529,7 @@ export function InterviewClient({
                 </ul>
               )}
               <p className="interview-note">
-                Attempts that end normally count toward the weekly cap of {weeklyCap}; network-error attempts
-                don&apos;t count.
+                {trial ? 'Technical errors do not use your trial.' : `Weekly limit: ${weeklyCap} interviews. Technical errors do not count.`}
               </p>
             </details>
           </section>
@@ -1678,7 +1692,7 @@ export function InterviewClient({
                 <span>{ending ? 'Ending interview…' : 'End interview'}</span>
               </button>
               <span className="interview-note interview-controls-note">
-                Ending early counts as one of your weekly attempts.
+                {trial ? 'Ending early uses your free trial.' : 'Ending early counts as one of your weekly attempts.'}
               </span>
             </div>
           </section>
@@ -1725,9 +1739,9 @@ export function InterviewClient({
                   </div>
                 )}
                 <div>
-                  <dt>Weekly attempts remaining</dt>
+                  <dt>{trial ? 'Interview access' : 'Weekly attempts remaining'}</dt>
                   <dd className="tabular-nums">
-                    {remaining} of {weeklyCap}
+                    {trial ? (locked ? 'Locked' : 'Free trial') : `${remaining} of ${weeklyCap}`}
                   </dd>
                 </div>
                 {bonusAvailable > 0 && (
@@ -1738,7 +1752,8 @@ export function InterviewClient({
                 )}
               </dl>
 
-              {copy.tone !== 'error' && (
+              {trial && locked && <p className="interview-note">{lockMessage}</p>}
+              {!trial && copy.tone !== 'error' && (
                 <p className="interview-note">
                   This attempt counts toward your weekly limit. Only attempts that end because of a network
                   error are left out of the cap.
@@ -1754,7 +1769,7 @@ export function InterviewClient({
                   onClick={startAnother}
                   disabled={!hasInterviewAllowance}
                 >
-                  <RotateCcw size={16} aria-hidden="true" />
+                  {locked ? <LockKeyhole size={16} aria-hidden="true" /> : <RotateCcw size={16} aria-hidden="true" />}
                   <span>Start another interview</span>
                 </button>
                 <Link className="btn-secondary" href="/sessions">

@@ -72,6 +72,8 @@ if (isPostgres) {
   await sql.query(`alter table interview_attempts add column if not exists grade_json text`);
   await sql.query(`alter table interview_attempts add column if not exists graded_at bigint`);
   await sql.query(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);
+  await sql.query(`alter table interview_attempts add column if not exists is_trial integer not null default 0`);
+  await sql.query(`create unique index if not exists interview_trial_once on interview_attempts(student_id) where is_trial=1 and (end_reason is null or end_reason <> 'error')`);
   await sql.query(`create unique index if not exists interview_attempts_active_idx on interview_attempts(student_id) where ended_at is null`);
   await sql.query(`alter table interview_attempts add column if not exists plan_json text`);
   await sql.query(`alter table interview_attempts add column if not exists worker_claimed_at bigint`);
@@ -170,6 +172,10 @@ if (isPostgres) {
   try { db.exec(`alter table interview_attempts add column grade_json text`); } catch { /* already exists */ }
   try { db.exec(`alter table interview_attempts add column graded_at integer`); } catch { /* already exists */ }
   db.exec(`create index if not exists interview_attempts_student_started_idx on interview_attempts(student_id, started_at)`);
+  if (!db.prepare(`pragma table_info(interview_attempts)`).all().some((column) => column.name === 'is_trial')) {
+    db.exec(`alter table interview_attempts add column is_trial integer not null default 0`);
+  }
+  db.exec(`create unique index if not exists interview_trial_once on interview_attempts(student_id) where is_trial=1 and (end_reason is null or end_reason <> 'error')`);
   db.exec(`create unique index if not exists interview_attempts_active_idx on interview_attempts(student_id) where ended_at is null`);
   try { db.exec(`alter table interview_attempts add column plan_json text`); } catch { /* already exists */ }
   try { db.exec(`alter table interview_attempts add column worker_claimed_at integer`); } catch { /* already exists */ }
