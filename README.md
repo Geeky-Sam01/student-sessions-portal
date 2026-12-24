@@ -7,7 +7,7 @@ A Next.js 16 portal for assigning sessions and resources to students. Local deve
 - Admin-managed students, access dates, sessions, assignments, resources, and invitations.
 - Basic curriculum with eight sessions and Advance curriculum with three sessions.
 - Student completion and progress tracking with admin attendance controls.
-- AI Interview with three levels, admin-authored questions, a live transcript, weekly attempt limits, and admin-triggered grading. Voice processing runs in the separate `agent/` worker.
+- AI Interview with three levels, admin-authored questions, live checkpoint progress, weekly attempt limits, and admin-triggered grading. Voice processing runs in the separate `agent/` worker.
 
 ## Requirements
 
@@ -79,7 +79,7 @@ npm run smoke
 
 CI runs the security integration check. A live voice call requires real LiveKit, Deepgram, and OpenRouter credentials plus both the app and worker running. CI does not contact these providers.
 
-The worker defaults to `deepseek/deepseek-v4.1-flash-1214` with the reference flow and fixed turn settings when no overrides are set. `INTERVIEW_OPENROUTER_MODEL` applies to voice only. `INTERVIEW_TURN_FLOW=decision` enables the experimental checkpoint flow for isolated validation. Record `INTERVIEW_BUILD_ID` when preparing a worker build. See [worker parity and rollback](docs/interview-runtime.md) for the verified Cloud artifact and test requirements.
+The worker defaults to `deepseek/deepseek-v4.1-flash-1214` with the decision flow. The worker saves checkpoint decisions before asking the next question and handles the final goodbye. `INTERVIEW_TURN_FLOW=reference` restores the previous model-directed flow. `INTERVIEW_OPENROUTER_MODEL` applies to voice only. Record `INTERVIEW_BUILD_ID` when preparing a worker build. See [worker parity and rollback](docs/interview-runtime.md) for the verified Cloud artifact and test requirements.
 
 Interview plans prefer questions the student has not previously encountered, then reuse active questions once that bank is exhausted. Selected questions follow the admin's sort order; optional checkpoints can be skipped. Timed wrap-up is recorded as incomplete when a selected required checkpoint remains uncovered.
 

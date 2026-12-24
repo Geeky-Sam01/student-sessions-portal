@@ -75,8 +75,9 @@ async function setup(
   replies: ScriptedReply[],
   persist: ConstructorParameters<typeof CheckpointTracker>[2],
   decisionDeadlineMs?: number,
+  plan = questions,
 ) {
-  const tracker = new CheckpointTracker(questions, {}, persist);
+  const tracker = new CheckpointTracker(plan, {}, persist);
   const model = new ScriptedModel(replies);
   const spoken: string[] = [];
   const misses: number[] = [];
@@ -116,6 +117,29 @@ async function setup(
   await session.say(agent.nextQuestion(), { addToChatCtx: true }).waitForPlayout();
   return { session, agent, tracker, model, spoken, misses, missReasons, endings };
 }
+
+test('eight checkpoints advance in order and the last answer ends the call without another user turn', { timeout: 15_000 }, async (t) => {
+  const plan = Array.from({ length: 8 }, (_, index) => ({
+    ...questions[0], id: index + 1, question: `How did you test release ${index + 1}?`,
+  }));
+  const saved: number[] = [];
+  const { session, spoken, tracker, endings } = await setup(t, plan.map(() => covered), async (id, status) => {
+    assert.equal(status, 'covered');
+    saved.push(id);
+  }, undefined, plan);
+
+  for (const question of plan) {
+    assert.equal(tracker.progress.current, question.id);
+    assert.equal(spoken.at(-1), question.question);
+    assert.deepEqual(endings, []);
+    await session.run({ userInput: `I tested release ${question.id} against a staging copy.` }).wait();
+    assert.equal(tracker.progress.completed, question.id);
+  }
+  assert.deepEqual(saved, plan.map(item => item.id));
+  assert.equal(tracker.progress.current, null);
+  assert.deepEqual(endings, [{ reason: 'completed', covered: 8 }]);
+  assert.equal(spoken.length, 8);
+});
 
 test('retries a missing decision and waits for the checkpoint write before speaking', { timeout: 10_000 }, async (t) => {
   const writes: string[] = [];

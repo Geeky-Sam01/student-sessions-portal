@@ -20,7 +20,7 @@ function interviewModel(env: Env): string {
 }
 
 export function readInterviewFlow(env: Env = process.env): InterviewFlow {
-  return value(env, 'INTERVIEW_TURN_FLOW') === 'decision' ? 'decision' : 'reference';
+  return value(env, 'INTERVIEW_TURN_FLOW') === 'reference' ? 'reference' : 'decision';
 }
 
 export function readInterviewBuildId(env: Env = process.env): string {

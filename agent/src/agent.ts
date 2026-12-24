@@ -9,6 +9,7 @@ import {
   AgentSession,
   AgentSessionEventTypes,
   StopResponse,
+  ToolResult,
   defineAgent,
   tool,
   type CloseEvent,
@@ -705,7 +706,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return state.finishPromise;
   }
 
-  function endAfterGoodbye(reason: InterviewEndReason, context: RunContext): never {
+  function scheduleGoodbye(reason: InterviewEndReason, context: RunContext) {
     if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
       toolEndRequested = true;
       clearTimer('wrapup');
@@ -727,8 +728,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       });
       context.session.input.setAudioEnabled(false);
     }
-    // The worker speaks the goodbye. Suppress a model reply to the ending tool result.
-    throw new StopResponse();
   }
 
   async function checkSilence(): Promise<void> {
@@ -1110,7 +1109,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         if (!decisionAgent?.takeFinishDecision(turnId, reason) || (reason === 'completed' && requiredRemaining().length)) {
           throw new StopResponse();
         }
-        endAfterGoodbye(reason, ctx);
+        scheduleGoodbye(reason, ctx);
+        return new ToolResult(undefined, { replyRequired: false });
       },
     });
     decisionAgent = flow === 'decision' ? new InterviewTurnAgent({
@@ -1142,7 +1142,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         onSave: (work) => { state.progressChain = work.then(() => undefined); },
         timing: turnMetrics,
         onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
-        onFinish: endAfterGoodbye,
+        onFinish: (reason, context) => {
+          scheduleGoodbye(reason, context);
+          throw new StopResponse();
+        },
       })],
     }, turnMetrics);
 
