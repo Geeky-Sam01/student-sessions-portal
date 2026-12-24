@@ -335,7 +335,7 @@ try {
     check('shared Cal.com embed is always available', html.includes('Book next session') && html.includes('data-cal-link="samannway-sil-ai-learning-session/90min"') && !html.includes('Book appointment') && html.includes('student-session-card'));
 
     const completionForm = formWith(html, 'data-completion-form');
-    check('student sees overall progress and no completion form', !completionForm && html.includes('0 of 11 course sessions complete') && !html.includes('Mark complete'));
+    check('student sees Basic progress and no completion form', !completionForm && html.includes('0 of 8 course sessions complete') && !html.includes('Mark complete'));
 
     if (completionForm) {
       const mark = await postAction(completionForm, '/sessions/basic', cookie);
