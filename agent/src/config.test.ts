@@ -56,11 +56,12 @@ test('the configured voice model and usage label share the override and fallback
   }
 });
 
-test('Juno uses the reference speed and older voices omit the speed parameter', () => {
+test('Juno uses the reference speed and custom voices keep the same speed parameter', () => {
   const defaults = readProviderConfig(providerEnv);
   assert.equal(defaults?.deepgramTtsModel, 'aura-2-juno-en');
   assert.equal(defaults?.deepgramTtsSpeed, 1.2);
   assert.equal(readProviderConfig({ ...providerEnv, DEEPGRAM_TTS_SPEED: '1.05' })?.deepgramTtsSpeed, 1.05);
+  assert.equal(readProviderConfig({ ...providerEnv, DEEPGRAM_TTS_MODEL: 'aura-2-vesta-en' })?.deepgramTtsSpeed, 1.2);
   assert.equal(readProviderConfig({ ...providerEnv, DEEPGRAM_TTS_MODEL: 'aura-asteria-en' })?.deepgramTtsSpeed, undefined);
 });
 
