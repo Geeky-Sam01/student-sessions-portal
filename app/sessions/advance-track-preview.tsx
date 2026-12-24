@@ -308,9 +308,8 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
       aria-expanded={open}
       aria-controls="advance-preview-dialog"
     >
-      <span className="track-design-top"><span className="track-icon"><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-status track-status-muted">Up next</span></span>
+      <span className="track-design-top track-heading"><span className="track-icon"><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-kicker">YOUR NEXT TRACK</span></span>
       <span className="track-design-body">
-        <span className="track-kicker">YOUR NEXT TRACK</span>
         <span className="track-title">Advance track</span>
         <span className="track-description">{`${total} sessions on AI workflows with tool calling, Agentic RAG + MCP, and multi-agent research.`}</span>
       </span>

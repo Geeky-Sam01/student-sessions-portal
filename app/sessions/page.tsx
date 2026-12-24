@@ -52,9 +52,8 @@ export default async function SessionsPage() {
 
         <section className="track-grid" aria-label="Available learning tracks">
           {accessActive ? <Link className="track-card track-card-available core-track-card" href={target ? `/sessions/basic#session-${target.id}` : "/sessions/basic"}>
-            <span className="track-design-top"><span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-status">{corePercent === 100 ? 'Complete' : corePercent > 0 ? 'In progress' : 'Not started'}</span></span>
+            <span className="track-design-top track-heading"><span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-kicker">YOUR CURRENT TRACK</span></span>
             <span className="track-design-body">
-              <span className="track-kicker">YOUR CURRENT TRACK</span>
               <span className="track-title">Core track</span>
               <span className="track-description">Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation.</span>
             </span>
