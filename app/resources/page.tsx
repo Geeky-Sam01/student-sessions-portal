@@ -12,7 +12,7 @@ export default async function ResourcesPage() {
   const resources: any[] = await sql`select id,title,category,description,url,blob_path,sort_order,created_at from resources order by sort_order,id`;
 
   return (
-    <div>
+    <div className="resource-page">
       <ResourceTable resources={resources} />
     </div>
   );
