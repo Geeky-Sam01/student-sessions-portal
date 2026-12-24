@@ -96,7 +96,7 @@ export function missingProviderEnv(env: Env = process.env): string[] {
 export function readProviderConfig(env: Env = process.env): ProviderConfig | null {
   if (missingProviderEnv(env).length > 0) return null;
   const deepgramTtsModel = value(env, 'DEEPGRAM_TTS_MODEL', DEFAULT_DEEPGRAM_TTS_MODEL);
-  // Aura-1 rejects `speed` with HTTP 400; only Aura-2 and Flux support it.
+  // Aura-1 rejects speed parameters. Aura-2 and Flux support them.
   const supportsSpeed = deepgramTtsModel.startsWith('aura-2-') || deepgramTtsModel.startsWith('flux-');
   return {
     deepgramApiKey: value(env, 'DEEPGRAM_API_KEY'),
