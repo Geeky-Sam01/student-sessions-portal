@@ -37,6 +37,8 @@ npm run migrate:interview-attempt-bonus # additive one-time extra interview atte
 
 ## AI Interview
 
+Run interview tests locally by default. Use synthetic candidates, in-memory checkpoint storage, and scripted model responses. Keep the default suite offline and free of provider charges. Get explicit approval before running LiveKit Cloud simulations or calling paid providers. Report which tests used real services and which used scripted responses. See [local testing](docs/interview-testing.md).
+
 - `lib/interview.ts` is shared by the browser and worker. Keep it dependency-free.
 - The token endpoint checks student access and configured questions before creating an attempt. It also checks the worker heartbeat unless `INTERVIEW_WORKER_MODE=livekit-cloud`, where dispatch wakes an idle agent.
 - A worker writes its heartbeat after registering with LiveKit. The app treats heartbeats older than 45 seconds as unavailable.
