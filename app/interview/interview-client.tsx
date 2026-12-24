@@ -1383,7 +1383,7 @@ export function InterviewClient({
               </span>
             </div>
 
-            {locked && <div className="interview-fact">
+            {locked && <div id="trial-lock" className="interview-fact" role="note">
               <LockKeyhole size={16} aria-hidden="true" />
               <div><strong>{lockMessage}</strong>{advanceLink}</div>
             </div>}
