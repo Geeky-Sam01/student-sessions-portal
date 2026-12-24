@@ -58,14 +58,14 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
       </table>
       {filtered.length === 0 && <p className="muted px-4 py-6">{resources.length ? 'No resources match your search.' : 'No resources have been added yet.'}</p>}
     </div>
-    <div className="resource-pagination" aria-label="Resource table pagination">
+    {filtered.length > pageSizes[0] && <div className="resource-pagination" aria-label="Resource table pagination">
       <label className="field-label resource-page-size">Rows per page
         <select className="field-input" value={pageSize} onChange={(event) => { const value = event.target.value; setPageSize(value === 'all' ? 'all' : Number(value)); setPage(1); }}>
           {pageSizes.map((size) => <option key={size} value={size}>{size === 'all' ? 'All' : size}</option>)}
         </select>
       </label>
       <span className="muted" aria-live="polite">{filtered.length ? `Showing ${start + 1}–${Math.min(start + effectivePageSize, filtered.length)} of ${filtered.length}` : 'Showing 0 resources'}</span>
-      <div className="flex items-center gap-2"><button className="btn-secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span className="muted">Page {currentPage} of {pageCount}</span><button className="btn-secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div>
-    </div>
+      {pageCount > 1 && <div className="flex items-center gap-2"><button className="btn-secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span className="muted">Page {currentPage} of {pageCount}</span><button className="btn-secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div>}
+    </div>}
   </>;
 }

@@ -82,7 +82,7 @@ export function SessionListView({
               </div>
             );
             return (
-              <article key={session.id} className={`card session-card${isStudent ? ' student-session-card' : ''}${session.id === nextSessionId ? ' session-card-next' : ''}`}>
+              <article id={`session-${session.id}`} key={session.id} className={`card session-card${isStudent ? ' student-session-card' : ''}${session.id === nextSessionId ? ' session-card-next' : ''}`}>
                 <div>
                   {isStudent ? (
                     <div className="student-session-meta">

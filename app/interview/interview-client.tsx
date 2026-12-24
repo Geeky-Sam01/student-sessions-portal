@@ -29,7 +29,6 @@ import {
   INTERVIEW_SILENCE_COUNTDOWN_SECONDS,
   INTERVIEW_STATUS_TOPIC,
   encodeInterviewMessage,
-  formatInterviewCostUsd,
   formatInterviewSeconds,
   isInterviewCueText,
   normalizeInterviewLevel,
@@ -54,7 +53,7 @@ export type InterviewAttemptSummary = {
   durationSeconds: number;
   endReason: string;
   counted: boolean;
-  costUsd: number;
+  grade: { score: number; summary: string } | null;
 };
 
 type InterviewClientProps = {
@@ -231,7 +230,7 @@ function outcomeCopy(outcome: Outcome): {
       return {
         tone: 'success',
         title: 'Interview complete',
-        body: 'The interview finished its wrap-up and ended normally. Scores and feedback are not shown in the portal.',
+        body: 'The interview finished its wrap-up and ended normally. You can revisit this session in Recent attempts.',
         detail: custom || undefined,
       };
     case 'incomplete':
@@ -474,6 +473,7 @@ export function InterviewClient({
   const [phase, setPhase] = useState<Phase>('idle');
   const batteryStatus = useInterviewBattery();
   useInterviewWakeLock(phase === 'active');
+  const exitDialog = useRef<HTMLDialogElement>(null);
   const fullscreenTargetRef = useRef<HTMLDivElement>(null);
   const [selectedLevel, setSelectedLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
   const [activeLevel, setActiveLevel] = useState<InterviewLevel>(() => normalizeInterviewLevel(initialLevel));
@@ -1343,7 +1343,20 @@ export function InterviewClient({
             : micMuted
               ? 'Mic muted'
               : 'Your turn';
-  const setupWrapupLabel = formatInterviewSeconds(Math.max(0, maxSeconds - wrapupSeconds));
+  const wrapMinutes = Math.max(0, maxSeconds - wrapupSeconds) / 60;
+  const wrapLabel = Number.isInteger(wrapMinutes)
+    ? `${wrapMinutes} minute${wrapMinutes === 1 ? '' : 's'}`
+    : `${maxSeconds - wrapupSeconds} seconds`;
+  const exitNote = trial ? 'Ending early uses your free trial.'
+    : remaining > 0 ? 'Ending early uses one weekly attempt.' : 'Ending early uses one extra attempt.';
+  const advanceLink = <Link className="text-link" href="/sessions#advance-preview">Preview Advance track</Link>;
+
+  useEffect(() => {
+    if (phase === 'active' || phase === 'ended') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      document.getElementById(phase === 'active' ? 'interview-call-title' : 'interview-outcome-title')?.focus({ preventScroll: true });
+    }
+  }, [phase]);
   const lowBatteryWarning = batteryStatus === 'low' && (
     <div className="interview-banner interview-banner-warning" role="status">
       <BatteryLow size={16} aria-hidden="true" />
@@ -1370,99 +1383,107 @@ export function InterviewClient({
               </span>
             </div>
 
-            <fieldset className="interview-levels" disabled={setupDisabled}>
-              <legend>Choose your level</legend>
-              {levels.map((option) => {
-                const checked = option.key === selectedLevel;
-                return (
-                  <label
-                    key={option.key}
-                    className={`interview-level${checked ? ' is-selected' : ''}${setupDisabled ? ' is-disabled' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="interview-level"
-                      value={option.key}
-                      checked={checked}
-                      disabled={setupDisabled}
-                      onChange={() => setSelectedLevel(option.key)}
-                    />
-                    <span className="interview-level-title">{option.label}</span>
-                    <span className="interview-level-radio" aria-hidden="true" />
-                  </label>
-                );
-              })}
-            </fieldset>
+            {locked && <div className="interview-fact">
+              <LockKeyhole size={16} aria-hidden="true" />
+              <div><strong>{lockMessage}</strong>{advanceLink}</div>
+            </div>}
+            {!locked && <>
+              <fieldset className="interview-levels" disabled={setupDisabled}>
+                <legend>Choose your level</legend>
+                {levels.map((option) => {
+                  const checked = option.key === selectedLevel;
+                  return (
+                    <label
+                      key={option.key}
+                      className={`interview-level${checked ? ' is-selected' : ''}${setupDisabled ? ' is-disabled' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="interview-level"
+                        value={option.key}
+                        checked={checked}
+                        disabled={setupDisabled}
+                        onChange={() => setSelectedLevel(option.key)}
+                      />
+                      <span className="interview-level-title">{option.label}</span>
+                      <span className="interview-level-radio" aria-hidden="true" />
+                    </label>
+                  );
+                })}
+              </fieldset>
 
-            <div className="interview-mic-check">
-              <Mic size={15} strokeWidth={1.8} aria-hidden="true" />
-              <span className={`interview-mic-dot${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true" />
-              <span className="interview-mic-label" role="status">
-                {micTest === 'ready'
-                  ? 'Microphone ready'
-                  : micTest === 'error'
-                    ? 'Microphone permission needed'
-                    : micTest === 'checking'
-                      ? 'Checking microphone…'
-                      : 'Microphone not tested'}
-              </span>
-              <button
-                type="button"
-                className="interview-mic-test"
-                onClick={() => { void testMicrophone(); }}
-                disabled={setupDisabled || micTest === 'checking'}
-              >
-                Test
-              </button>
-            </div>
-
-            <p className="interview-note interview-start-privacy">
-              Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
-              browser will request microphone access when you test or start.
-            </p>
-
-            {lowBatteryWarning}
-            {batteryStatus === 'unavailable' && (
-              <p className="interview-note">If you’re on battery power, plug in before starting.</p>
-            )}
-
-            {startError && (
-              <div className={startError.weeklyLimit ? 'interview-banner interview-banner-warning' : 'alert-error'} role="alert">
-                {startError.weeklyLimit && <AlertTriangle size={16} aria-hidden="true" />}
-                <span>{startError.message}</span>
+              <div className="interview-mic-check">
+                <Mic size={15} strokeWidth={1.8} aria-hidden="true" />
+                <span className={`interview-mic-dot${micTest === 'ready' ? ' is-ready' : ''}`} aria-hidden="true" />
+                <span className="interview-mic-label" role="status">
+                  {micTest === 'ready'
+                    ? 'Microphone ready'
+                    : micTest === 'error'
+                      ? 'Microphone permission needed'
+                      : micTest === 'checking'
+                        ? 'Checking microphone…'
+                        : 'Microphone not tested'}
+                </span>
+                <button
+                  type="button"
+                  className="interview-mic-test"
+                  onClick={() => { void testMicrophone(); }}
+                  disabled={setupDisabled || micTest === 'checking'}
+                >
+                  Test
+                </button>
               </div>
-            )}
-            {!startError?.weeklyLimit && weeklyLimitWarning}
 
-            <div className="interview-start-action" title={locked ? lockMessage : undefined}>
-              <button
-                type="button"
-                className="btn-primary interview-start-btn"
-                aria-describedby={locked ? 'trial-lock' : undefined}
-                onClick={() => { void startInterview(); }}
-                disabled={setupDisabled || !hasInterviewAllowance}
-              >
-                <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
-                {locked ? <LockKeyhole size={16} aria-hidden="true" /> : setupDisabled ? (
-                  <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={16} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            {trial && (
-              <p id="trial-lock" className="interview-note" style={{ textAlign: 'center' }}>
-                {locked ? lockMessage : 'One free interview per student. Ending early uses your trial.'}
+              <p className="interview-note interview-start-privacy">
+                Use headphones in a quiet space. This interview is transcribed and saved for your reviewer. Your
+                browser will request microphone access when you test or start.
               </p>
-            )}
-            {setupDisabled && (
-              <p className="interview-status" role="status" aria-live="polite">
-                <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
-                <span>{statusMessage || 'Setting up your interview…'}</span>
-              </p>
-            )}
 
+              {lowBatteryWarning}
+              {batteryStatus === 'unavailable' && (
+                <p className="interview-note">If you’re on battery power, plug in before starting.</p>
+              )}
+
+              {startError && (
+                <div className={startError.weeklyLimit ? 'interview-banner interview-banner-warning' : 'alert-error'} role="alert">
+                  {startError.weeklyLimit && <AlertTriangle size={16} aria-hidden="true" />}
+                  <span>{startError.message}</span>
+                </div>
+              )}
+              {!startError?.weeklyLimit && weeklyLimitWarning}
+
+              <p className="interview-note text-center">
+                Up to {maxSeconds / 60} minutes · The timer starts when Maya speaks.
+              </p>
+              <div className="interview-start-action">
+                <button
+                  type="button"
+                  className="btn-primary interview-start-btn"
+                  onClick={() => { void startInterview(); }}
+                  disabled={setupDisabled || !hasInterviewAllowance}
+                >
+                  <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
+                  {setupDisabled ? (
+                    <LoaderCircle className="interview-spin" size={16} aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={16} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              {trial && (
+                <p className="interview-note" style={{ textAlign: 'center' }}>
+                  One free interview per student. Ending early uses your trial.
+                </p>
+              )}
+              {setupDisabled && (
+                <p className="interview-status" role="status" aria-live="polite">
+                  <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
+                  <span>{statusMessage || 'Setting up your interview…'}</span>
+                </p>
+              )}
+
+            </>}
             <details className="interview-disclosure">
               <summary>How it works<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               <ul className="interview-facts" aria-label="Interview overview">
@@ -1476,8 +1497,8 @@ export function InterviewClient({
                 <li className="interview-fact">
                   <Timer size={16} aria-hidden="true" />
                   <div>
-                    <strong>Wrap-up starts around {setupWrapupLabel}</strong>
-                    <span>Maya guides you to finish your final answers during the wrap-up window.</span>
+                    <strong>Maya starts wrapping up with about {wrapLabel} left</strong>
+                    <span>Use this time to finish your last answer.</span>
                   </div>
                 </li>
                 {!trial && (
@@ -1498,12 +1519,11 @@ export function InterviewClient({
                 </li>
               </ul>
               <p className="interview-note">
-                Feedback isn&apos;t shown during the interview or immediately after it ends. Use the live voice
-                session as practice, and follow the live transcript while you speak.
+                After review, open Recent attempts to see your grade and feedback.
               </p>
             </details>
 
-            <details className="interview-disclosure">
+            <details className="interview-disclosure" open={locked || undefined}>
               <summary>Recent attempts<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               {recentAttempts.length === 0 ? (
                 <p className="interview-empty">
@@ -1519,11 +1539,15 @@ export function InterviewClient({
                       </div>
                       <div className="interview-history-meta">
                         <span>{formatInterviewSeconds(attempt.durationSeconds)}</span>
-                        <span>~{formatInterviewCostUsd(attempt.costUsd)} est.</span>
+
                         <span className={attempt.counted ? '' : 'interview-history-uncounted'}>
                           {endReasonLabel(attempt.endReason)}
                         </span>
                       </div>
+                      {attempt.grade && <div className="interview-grade">
+                        <strong>Interview grade · {attempt.grade.score}/100</strong>
+                        <p>{attempt.grade.summary}</p>
+                      </div>}
                     </li>
                   ))}
                 </ul>
@@ -1538,14 +1562,14 @@ export function InterviewClient({
 
       {phase === 'active' && (
         <div className="interview-layout interview-layout-single" ref={fullscreenTargetRef}>
-          <section className="interview-panel interview-call" aria-labelledby="interview-call-title">
+          <section className="interview-panel interview-call" data-waiting={!interviewClockStarted} aria-labelledby="interview-call-title">
             <div className="interview-call-head">
               <div className="interview-call-person">
                 <span className="interview-avatar" aria-hidden="true">
                   <Radio size={20} strokeWidth={1.8} />
                 </span>
                 <div>
-                  <h2 id="interview-call-title">Maya · AI interviewer</h2>
+                  <h2 tabIndex={-1} id="interview-call-title">Maya · AI interviewer</h2>
                   <p className="interview-call-sub">{activeLevelLabel} interview</p>
                 </div>
               </div>
@@ -1565,7 +1589,7 @@ export function InterviewClient({
 
             <div className="interview-call-status-row">
               <p className="interview-status" role="status" aria-live="polite">
-                {ending || timeUp || reconnecting ? (
+                {ending || timeUp || reconnecting || (!interviewClockStarted && !audioBlocked) ? (
                   <>
                     <LoaderCircle className="interview-spin" size={14} aria-hidden="true" />
                     <span>{ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}</span>
@@ -1681,7 +1705,7 @@ export function InterviewClient({
               <button
                 type="button"
                 className="btn-secondary interview-end-btn"
-                onClick={() => { void endInterview(); }}
+                onClick={() => exitDialog.current?.showModal()}
                 disabled={ending}
               >
                 {ending ? (
@@ -1692,9 +1716,20 @@ export function InterviewClient({
                 <span>{ending ? 'Ending interview…' : 'End interview'}</span>
               </button>
               <span className="interview-note interview-controls-note">
-                {trial ? 'Ending early uses your free trial.' : 'Ending early counts as one of your weekly attempts.'}
+                {exitNote}
               </span>
             </div>
+            <dialog ref={exitDialog} className="interview-question-dialog" aria-labelledby="exit-title">
+              <h3 id="exit-title">End this interview?</h3>
+              <p>{exitNote} You can’t resume this call.</p>
+              <form method="dialog" className="interview-actions mt-4">
+                <button className="btn-primary" type="submit">Continue interview</button>
+                <button className="btn-secondary" type="button" onClick={() => {
+                  exitDialog.current?.close();
+                  void endInterview();
+                }}>End interview</button>
+              </form>
+            </dialog>
           </section>
         </div>
       )}
@@ -1718,7 +1753,7 @@ export function InterviewClient({
                 </span>
                 <div>
                   <p className="eyebrow">AI Interview</p>
-                  <h2 id="interview-outcome-title">{copy.title}</h2>
+                  <h2 tabIndex={-1} id="interview-outcome-title">{copy.title}</h2>
                 </div>
               </div>
 
@@ -1727,6 +1762,16 @@ export function InterviewClient({
               </p>
               {copy.detail && <p className="interview-note">{copy.detail}</p>}
 
+              {copy.tone !== 'error' && (
+                <div className="interview-grade">
+                  {transcript.some(entry => entry.speaker === 'student' && entry.text.trim()) ? (
+                    <>
+                      <strong>Interview grading will appear here</strong>
+                      <p>After review, find your score and feedback in Recent attempts.</p>
+                    </>
+                  ) : <strong>No answers recorded for grading</strong>}
+                </div>
+              )}
               <dl className="interview-outcome-stats">
                 <div>
                   <dt>Level</dt>
@@ -1752,11 +1797,10 @@ export function InterviewClient({
                 )}
               </dl>
 
-              {trial && locked && <p className="interview-note">{lockMessage}</p>}
+              {trial && locked && <p className="interview-note">{lockMessage} {advanceLink}</p>}
               {!trial && copy.tone !== 'error' && (
                 <p className="interview-note">
-                  This attempt counts toward your weekly limit. Only attempts that end because of a network
-                  error are left out of the cap.
+                  This interview used one attempt. Technical errors don’t count.
                 </p>
               )}
 

@@ -12,6 +12,7 @@ import {
   getInterviewTiming,
   interviewLevelLabel,
   normalizeInterviewLevel,
+  parseStoredGrade,
 } from '@/lib/interview';
 import { AccessRenewalNotice } from '../student-access-status';
 import { InterviewClient, type InterviewAttemptSummary } from './interview-client';
@@ -109,7 +110,7 @@ export default async function InterviewPage() {
   );
 
   const recentRows = await sql`
-    select id, level, started_at, ended_at, end_reason, duration_seconds, est_cost_usd
+    select id, level, started_at, ended_at, end_reason, duration_seconds, grade_json
     from interview_attempts
     where student_id=${user.id}
       and ended_at is not null
@@ -118,6 +119,7 @@ export default async function InterviewPage() {
   `;
   const recentAttempts: InterviewAttemptSummary[] = recentRows.map((row) => {
     const endReason = row.end_reason == null ? '' : String(row.end_reason);
+    const grade = parseStoredGrade(row.grade_json);
     return {
       id: Number(row.id),
       levelLabel: interviewLevelLabel(row.level),
@@ -125,7 +127,7 @@ export default async function InterviewPage() {
       durationSeconds: Math.max(0, Number(row.duration_seconds ?? 0)),
       endReason,
       counted: endReason !== 'error',
-      costUsd: Math.max(0, Number(row.est_cost_usd ?? 0)),
+      grade: grade ? { score: grade.overallScore, summary: grade.summary } : null,
     };
   });
 

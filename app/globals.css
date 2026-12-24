@@ -370,11 +370,11 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .resource-page .resource-table-scroll { border: 0; background: transparent; }
   .resource-page .resource-pagination { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 }
-@media (max-width: 680px) {
-  .app-shell:has(.resource-page) { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .app-shell:has(.resource-page) .portal-main { min-height: 0; }
-  .page-container:has(> .resource-page) { height: 100%; }
+@media (max-width: 760px), (max-height: 640px) {
+  .page-container:has(> .resource-page) { height: auto; }
+  .resource-page .resource-table-scroll { flex: none; overflow-x: auto; }
 }
+.session-card:target { scroll-margin-top: 160px; border-color: var(--color-ink); }
 .page-greeting { margin: 0 0 8px; color: var(--color-muted); font-size: 14px; font-weight: 600; }
 .logout-dialog { position: fixed; top: 50%; left: 50%; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: 0; padding: 0; overflow-y: auto; transform: translate(-50%, -50%); color: var(--color-ink); background: var(--color-panel); border: 1px solid var(--color-border-hover); border-radius: var(--radius); box-shadow: 0 24px 80px #000b; }
 .logout-dialog::backdrop { background: #000a; backdrop-filter: blur(3px); }
@@ -757,4 +757,29 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .modal-head, .modal-body { padding-left: 14px; padding-right: 14px; }
   .ai-grade-head { flex-direction: column; gap: 8px; }
   .ai-modal-attempt-head { flex-direction: column; }
+}
+
+.interview-grade {
+  display: grid;
+  gap: 5px;
+  padding: 14px;
+  font-size: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+}
+.interview-grade p { color: var(--color-muted); line-height: 1.55; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes portal-enter {
+    from { opacity: .55; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes maya-wait {
+    50% { box-shadow: 0 0 0 6px #ffffff14; }
+  }
+  .interview-layout, .interview-current-question, .interview-question-dialog[open],
+  .track-grid, .resource-table-scroll tbody, .session-card:target {
+    animation: portal-enter 240ms ease-out;
+  }
+  .interview-call[data-waiting="true"] .interview-avatar { animation: maya-wait 1.6s ease-in-out infinite; }
 }
