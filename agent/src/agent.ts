@@ -1144,7 +1144,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
         onFinish: (reason, context) => {
           scheduleGoodbye(reason, context);
-          throw new StopResponse();
         },
       })],
     }, turnMetrics);
