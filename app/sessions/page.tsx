@@ -34,7 +34,7 @@ export default async function SessionsPage() {
       <div>
         <header className="page-header">
           <div>
-            <h1 className="page-title">Choose your track</h1>
+            <h1 className="page-title">Tracks</h1>
           </div>
         </header>
 

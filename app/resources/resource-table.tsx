@@ -38,7 +38,7 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
       </label>
       <ResourceDateSort mobile order={dateOrder} onChange={changeDateOrder} />
     </header>
-    <div className="table-panel" role="region" aria-label="Shared resources" tabIndex={0}>
+    <div className="table-panel resource-table-scroll" role="region" aria-label="Shared resources" tabIndex={0}>
       <table className="data-table">
         <thead><tr>
           <th scope="col">#</th><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Link</th>

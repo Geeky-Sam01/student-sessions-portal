@@ -4,7 +4,7 @@ import { sql } from '@/lib/db';
 import { SessionListView } from '../session-list-view';
 import { studentAccessIsActive } from '@/lib/student-access';
 import { AccessRestrictedPage } from '../../student-access-status';
-import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
+import { BASIC_TRACK_TOTAL } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,10 +27,10 @@ export default async function BasicTrackPage() {
     from session_access a
     join sessions s on s.id=a.session_id
     join session_completions c on c.session_id=a.session_id and c.user_id=a.user_id
-    where a.user_id=${user.id}
+    where a.user_id=${user.id} and s.track='basic'
   `)[0];
-  const completed = Math.min(BASIC_TRACK_TOTAL + ADVANCE_TRACK_TOTAL, Number(progressRow?.completed ?? 0));
-  const courseTotal = BASIC_TRACK_TOTAL + ADVANCE_TRACK_TOTAL;
+  const completed = Math.min(BASIC_TRACK_TOTAL, Number(progressRow?.completed ?? 0));
+  const courseTotal = BASIC_TRACK_TOTAL;
 
   if (!studentAccessIsActive(user.access_until)) {
     return <AccessRestrictedPage accessUntil={user.access_until} username={user.username} completed={completed} total={courseTotal} />;
