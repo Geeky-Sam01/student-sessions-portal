@@ -78,6 +78,7 @@ export default async function LoginPage({
               name="u"
               autoCapitalize="none"
               autoComplete="username"
+              placeholder="Your username"
               required
             />
           </label>
@@ -90,18 +91,23 @@ export default async function LoginPage({
               name="p"
               type="password"
               autoComplete="current-password"
+              placeholder="Your password"
               required
             />
           </label>
 
-          <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
-            <input type="checkbox" name="remember" defaultChecked className="accent-white" />
-            Remember me on this device
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
+              <input type="checkbox" name="remember" defaultChecked className="accent-white" />
+              Remember me on this device
+            </label>
+            <a className="text-sm font-semibold underline underline-offset-4" href="mailto:samannway1@gmail.com?subject=Sign-in%20help">Need help?</a>
+          </div>
 
           <FormButton className="btn-primary login-submit" pendingLabel="Signing in…">
             Sign in <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />
           </FormButton>
+          <p className="login-help-text">Having trouble signing in? Contact your administrator for help with your account.</p>
         </form>
       </div>
     </section>

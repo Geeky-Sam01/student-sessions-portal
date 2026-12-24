@@ -24,7 +24,7 @@ async function save(f: FormData) {
   const m = cleanUrl(f.get('m'));
 
   if (!Number.isInteger(n) || n < 1) fail('/admin/sessions', 'Session number must be a positive whole number.');
-  if (!isTrackKey(track)) fail('/admin/sessions', 'Choose Basic or Advance for the track.');
+  if (!isTrackKey(track)) fail('/admin/sessions', 'Choose Core or Advance for the track.');
   if (!t) fail('/admin/sessions', 'Title is required.');
   if (t.length > 200) fail('/admin/sessions', 'Title must be 200 characters or fewer.');
   if (description.length > 1000) fail('/admin/sessions', 'Description must be 1,000 characters or fewer.');
@@ -88,7 +88,7 @@ function SessionForm({ s, st, on }: { s?: any; st: any[]; on: number[] }) {
       <label className="field-label">
         Track
         <select className="field-input" name="track" defaultValue={s?.track ?? 'basic'} required>
-          <option value="basic">{`Basic track (${BASIC_TRACK_TOTAL} sessions)`}</option>
+          <option value="basic">{`Core track (${BASIC_TRACK_TOTAL} sessions)`}</option>
           <option value="advance">{`Advance track (${ADVANCE_TRACK_TOTAL} sessions)`}</option>
         </select>
       </label>

@@ -1,0 +1,11 @@
+/* Navigation selection treatments */
+.portal-nav .nav-link { border: 1px solid transparent; border-radius: 9px; }
+.portal-nav .nav-link[aria-current="page"] { border-color: #404040; outline: none; background: #292929; color: #f5f5f5; }
+.nav-icon-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.interview-indicator::after { content: ''; position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; border: 1.5px solid #111; border-radius: 50%; background: #f87171; }
+.mobile-student-nav-link[aria-current="page"] .interview-indicator::after { border-color: #f3f3f3; }
+@media (max-width: 640px) {
+  .mobile-student-nav-link[aria-current="page"] { border-radius: 999px; background: #f3f3f3; color: #090909; }
+  .mobile-student-nav-logout { flex: 1 1 0; min-width: 0; }
+  .mobile-student-nav-logout .logout-btn { width: 100%; min-width: 0; }
+}

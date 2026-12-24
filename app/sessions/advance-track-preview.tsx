@@ -302,23 +302,19 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
       id="advance-preview"
       ref={triggerButton}
       type="button"
-      className="track-card track-card-upcoming advance-preview-trigger"
+      className="track-card track-card-upcoming advance-preview-trigger reference-track-card"
       onClick={openPreview}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls="advance-preview-dialog"
     >
-      <span className="track-icon"><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span>
-      <span className="track-copy">
+      <span className="track-design-top"><span className="track-icon"><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-status track-status-muted">Up next</span></span>
+      <span className="track-design-body">
         <span className="track-kicker">YOUR NEXT TRACK</span>
         <span className="track-title">Advance track</span>
         <span className="track-description">{`${total} sessions on AI workflows with tool calling, Agentic RAG + MCP, and multi-agent research.`}</span>
-        <span className="track-progress-label">In progress <span>{clampedProgress}%</span></span>
-        <span className="track-progress-track" role="progressbar" aria-label="Advance track development progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={clampedProgress}>
-          <span className="track-progress-fill" style={{ width: `${clampedProgress}%` }} />
-        </span>
       </span>
-      <span className="coming-soon-badge">Explore preview</span>
+      <span className="track-design-footer"><span className="track-footer-note">In development<br />{clampedProgress}% complete</span><span className="track-preview-action">Explore preview <ArrowRight size={14} aria-hidden="true" /></span></span>
     </button>
 
     {open && <div className="advance-preview-overlay">

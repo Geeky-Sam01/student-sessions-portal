@@ -13,7 +13,7 @@ export function normalizeTrack(value: unknown): TrackKey {
 }
 
 export function trackLabel(value: unknown): string {
-  return normalizeTrack(value) === 'advance' ? 'Advance' : 'Basic';
+  return normalizeTrack(value) === 'advance' ? 'Advance' : 'Core';
 }
 
 export function trackTotal(value: unknown): number {

@@ -8,6 +8,7 @@ import { AccessRestrictedPage } from '../student-access-status';
 import { todayInPortalTimezone } from '@/lib/student-access';
 import { fmtDate, isoDate } from '@/lib/validate';
 import { Award, Check, LockKeyhole } from 'lucide-react';
+import styles from './progress.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ export default async function ProgressPage() {
     counts.set(row.track, (counts.get(row.track) ?? 0) + Number(row.completed));
   }
   const tracks = [
-    { label: 'Basic track', completed: Math.min(BASIC_TRACK_TOTAL, counts.get('basic') ?? 0), total: BASIC_TRACK_TOTAL },
+    { label: 'Core track', completed: Math.min(BASIC_TRACK_TOTAL, counts.get('basic') ?? 0), total: BASIC_TRACK_TOTAL },
     { label: 'Advance track', completed: Math.min(ADVANCE_TRACK_TOTAL, counts.get('advance') ?? 0), total: ADVANCE_TRACK_TOTAL },
   ];
   const completed = tracks.reduce((sum, track) => sum + track.completed, 0);
@@ -50,8 +51,8 @@ export default async function ProgressPage() {
 
   const milestones = [
     { label: 'First session', target: 1, value: completed },
-    { label: 'Halfway through Basic', target: Math.ceil(BASIC_TRACK_TOTAL / 2), value: tracks[0].completed },
-    { label: 'Basic graduate', target: BASIC_TRACK_TOTAL, value: tracks[0].completed },
+    { label: 'Halfway through Core', target: Math.ceil(BASIC_TRACK_TOTAL / 2), value: tracks[0].completed },
+    { label: 'Core graduate', target: BASIC_TRACK_TOTAL, value: tracks[0].completed },
     { label: 'Course complete', target: total, value: completed },
   ];
   const nextMilestone = milestones.find((badge) => badge.value < badge.target);
@@ -61,12 +62,23 @@ export default async function ProgressPage() {
       <h1 className="page-title">Course progress</h1>
     </header>
     <section className="session-progress" aria-label="Overall course progress">
-      <ProgressBar label="Overall course progress" completed={completed} total={total} />
+      <div className={styles.summary}>
+        <div className={styles.circle} role="progressbar" aria-label="Overall course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(completed / total * 100)} aria-valuetext={`${completed} of ${total} sessions complete`}>
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <circle className={styles.circleTrack} cx="24" cy="24" r="20" />
+            <circle className={styles.circleFill} cx="24" cy="24" r="20" pathLength="100" strokeDasharray={`${completed / total * 100} 100`} />
+          </svg>
+          <span>{Math.round(completed / total * 100)}%</span>
+        </div>
+        <div className={styles.summaryDetails}>
+          <ProgressBar label="Overall course progress" completed={completed} total={total} />
+        </div>
+      </div>
       {hint && <p className="session-progress-hint">{hint}</p>}
     </section>
     <section className="learning-section" aria-labelledby="milestones-title">
       <h2 id="milestones-title">Milestone badges</h2>
-      {tracks[0].completed === BASIC_TRACK_TOTAL && <p className="graduation-notice">Basic track completed! You’ve earned your Basic graduate badge.</p>}
+      {tracks[0].completed === BASIC_TRACK_TOTAL && <p className="graduation-notice">Core track completed! You’ve earned your Core graduate badge.</p>}
       {nextMilestone ? <p className="muted">{`Complete ${nextMilestone.target - nextMilestone.value} more ${nextMilestone.target - nextMilestone.value === 1 ? 'session' : 'sessions'} to reach ${nextMilestone.label}.`}</p>
         : <p className="muted">All milestones earned. Congratulations!</p>}
       <div className="milestone-grid">

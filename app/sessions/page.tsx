@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen, LockKeyhole } from 'lucide-react';
+import { ArrowRight, BookOpen, LockKeyhole, Mic } from 'lucide-react';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { SessionListView } from './session-list-view';
@@ -37,10 +37,11 @@ export default async function SessionsPage() {
       .sort((a, b) => isoDate(a.session_date).localeCompare(isoDate(b.session_date)))[0];
     const last = completed.sort((a, b) => isoDate(b.session_date).localeCompare(isoDate(a.session_date)))[0];
     const target = next ?? last;
+    const corePercent = Math.round(Math.min(completed.length, BASIC_TRACK_TOTAL) / BASIC_TRACK_TOTAL * 100);
     const courseTotal = BASIC_TRACK_TOTAL + ADVANCE_TRACK_TOTAL;
     const courseCompleted = Math.min(courseTotal, sessions.filter(row => row.completed != null).length);
     return (
-      <div>
+      <div className="tracks-page">
         <header className="page-header">
           <div>
             <h1 className="page-title">Tracks</h1>
@@ -50,20 +51,26 @@ export default async function SessionsPage() {
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
 
         <section className="track-grid" aria-label="Available learning tracks">
-          {accessActive ? <Link className="track-card track-card-available" href={target ? `/sessions/basic#session-${target.id}` : "/sessions/basic"}>
-            <span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span className="track-copy">
+          {accessActive ? <Link className="track-card track-card-available core-track-card" href={target ? `/sessions/basic#session-${target.id}` : "/sessions/basic"}>
+            <span className="track-design-top"><span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-status">{corePercent === 100 ? 'Complete' : corePercent > 0 ? 'In progress' : 'Not started'}</span></span>
+            <span className="track-design-body">
               <span className="track-kicker">YOUR CURRENT TRACK</span>
-              <span className="track-title">Basic track</span>
-              <span className="track-description">{completed.length} of {BASIC_TRACK_TOTAL} Basic sessions complete</span>
-              <span className="text-sm font-semibold">{next ? 'Continue to next session' : last ? 'Review last session' : 'View sessions'}</span>
+              <span className="track-title">Core track</span>
+              <span className="track-description">Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation.</span>
             </span>
-            <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
+              <span className="core-progress-row">
+                <span className="core-progress" role="progressbar" aria-label="Core track completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={corePercent} style={{ background: `conic-gradient(#f4f4f5 ${corePercent}%, #292929 0)` }}><span>{corePercent}%</span></span>
+                <span className="core-progress-details">
+                  <span>{Math.min(completed.length, BASIC_TRACK_TOTAL)} of {BASIC_TRACK_TOTAL} sessions complete</span>
+                  <span className="track-dots" aria-hidden="true">{Array.from({ length: BASIC_TRACK_TOTAL }, (_, index) => <span key={index} className={index < completed.length ? 'is-complete' : ''} />)}</span>
+                </span>
+                <span className="core-action">{next ? 'Continue' : last ? 'Review session' : 'View sessions'} <ArrowRight size={14} aria-hidden="true" /></span>
+              </span>
           </Link> : <article className="track-card track-card-locked" aria-disabled="true">
             <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
             <span className="track-copy">
               <span className="track-kicker">ACCESS ENDED</span>
-              <span className="track-title">Basic track</span>
+              <span className="track-title">Core track</span>
               <span className="track-description">
                 {`You completed ${courseCompleted} of ${courseTotal} course sessions. Renew your access to continue viewing sessions and class materials.`}
               </span>
@@ -95,6 +102,20 @@ export default async function SessionsPage() {
             <span className="track-copy"><span className="track-kicker">YOUR NEXT TRACK</span><span className="track-title">Advance track</span><span className="track-description">The Advance Track preview is currently unavailable.</span></span>
             <span className="coming-soon-badge">Coming soon</span>
           </article>}
+        </section>
+
+        <section className="tracks-whats-new" aria-labelledby="whats-new-title">
+          <h2 id="whats-new-title">What's new?</h2>
+          <Link className="track-card track-card-available maya-card" href="/interview">
+            <span className="track-icon"><Mic size={20} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="track-copy">
+              <span className="track-kicker">PRACTICE YOUR SKILLS</span>
+              <span className="track-title">Meet Maya, your AI interviewer</span>
+              <span className="track-description">Practice answering interview questions with Maya and build your confidence.</span>
+              <span className="text-sm font-semibold">Explore AI Interview</span>
+            </span>
+            <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
+          </Link>
         </section>
       </div>
     );
