@@ -103,7 +103,11 @@ test('the grader request uses its existing model even when the voice worker choo
     let requestModel;
     globalThis.fetch = async (_url, options) => {
       requestModel = JSON.parse(options.body).model;
-      return Response.json({ choices: [{ message: { content: '{"summary":"Fixture"}' } }] });
+      return Response.json({ choices: [{ message: { content: JSON.stringify({
+        overallScore: 50, verdict: 'mixed', summary: 'Fixture',
+        dimensions: [{ name: 'Communication', score: 50, feedback: 'Fixture' }],
+        strengths: [], improvements: [], nextSteps: [],
+      }) } }] });
     };
     const module = await import(${JSON.stringify(grader)});
     const grade = await (module.gradeInterviewTranscript ?? module.default.gradeInterviewTranscript)({

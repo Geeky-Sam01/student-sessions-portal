@@ -8,6 +8,7 @@ import {
   INTERVIEW_LEVELS,
   INTERVIEW_QUESTION_PHASES,
   normalizeInterviewQuestionPhase,
+  parseInterviewFollowUps,
   type InterviewQuestionPhase,
 } from '@/lib/interview';
 import { countInterviewQuestionsByLevel, pageInterviewQuestions, type InterviewQuestionRow } from '@/lib/interview-questions';
@@ -35,10 +36,10 @@ async function save(f: FormData) {
   const level = String(f.get('level') ?? '');
   const phase = String(f.get('phase') ?? '');
   const question = String(f.get('question') ?? '').trim();
-  const followUps = String(f.get('follow_ups') ?? '')
+  const followUps = parseInterviewFollowUps(String(f.get('follow_ups') ?? '')
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter(Boolean));
   const required = f.get('required') === 'on' ? 1 : 0;
   const active = f.get('active') === 'on' ? 1 : 0;
   const sortOrder = Number(f.get('sort_order'));
@@ -48,7 +49,7 @@ async function save(f: FormData) {
   if (!INTERVIEW_QUESTION_PHASES.includes(phase as InterviewQuestionPhase)) fail(PATH, 'Choose a valid phase.');
   if (!question) fail(PATH, 'Question text is required.');
   if (question.length > 1200) fail(PATH, 'Question must be 1,200 characters or fewer.');
-  if (followUps.length > 6 || followUps.some((line) => line.length > 400)) {
+  if (followUps.length > 6 || followUps.some((followUp) => followUp.text.length > 400)) {
     fail(PATH, 'Use at most 6 follow-ups of 400 characters or fewer, one per line.');
   }
   if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) fail(PATH, 'Order must be a number from 0 to 9,999.');
@@ -113,13 +114,14 @@ function QuestionForm({ question }: { question?: InterviewQuestionRow }) {
         <textarea className="field-input field-textarea" name="question" rows={3} maxLength={1200} defaultValue={question?.question ?? ''} required />
       </label>
       <label className="field-label form-grid-full">
-        Follow-ups (optional, one per line)
-        <textarea className="field-input field-textarea" name="follow_ups" rows={4} maxLength={2400} defaultValue={question?.followUps.join('\n') ?? ''} />
+        Follow-ups (one per line)
+        <textarea className="field-input field-textarea" name="follow_ups" rows={4} maxLength={3000} defaultValue={question?.followUps.map((followUp) => (followUp.required ? followUp.text : `optional: ${followUp.text}`)).join('\n') ?? ''} />
+        <span className="field-help">Required by default: each line is asked in order after the primary answer. Prefix a line with <code>optional:</code> to keep it as an adaptive probe.</span>
       </label>
       <label className="field-label">
         <span>Required</span>
         <input type="checkbox" name="required" defaultChecked={question ? question.required : true} />
-        <span className="field-help">If selected for an interview, a required checkpoint must be covered before completion. Optional questions can be skipped.</span>
+        <span className="field-help">If selected for an interview, a required checkpoint must be assessed before completion (covered, not demonstrated, or declined). Optional questions can be skipped.</span>
       </label>
       <label className="field-label">
         <span>Active</span>
@@ -238,7 +240,7 @@ export default async function ManageInterviewQuestionsPage({
                               {row.followUps.length > 0 && (
                                 <details className={styles.followUps}>
                                   <summary>{row.followUps.length} follow-up{row.followUps.length === 1 ? '' : 's'}</summary>
-                                  <ul>{row.followUps.map((followUp, index) => <li key={`${row.id}-${index}`}>{followUp}</li>)}</ul>
+                                  <ul>{row.followUps.map((followUp, index) => <li key={`${row.id}-${index}`}>{followUp.required ? '' : 'Optional: '}{followUp.text}</li>)}</ul>
                                 </details>
                               )}
                             </td>

@@ -14,5 +14,10 @@ and submits one committed message after two simulated seconds. The SDK normally 
 that message. This checks checkpoint handling once the answer is committed.
 
 Scripted replies cannot verify generated wording, model silence, microphone endpointing,
-or actual interruption timing. Get explicit approval for paid providers or LiveKit Cloud
-simulations, including when the worker runs locally. Report the mode and services used.
+or actual interruption timing. The offline suite also covers mandatory and optional
+follow-up progression, refusal versus inability versus incorrect-answer semantics,
+stale or duplicate turns, failed saves, restart/resume states, and mocked grader
+schema, evidence, and injection fixtures in `tests/fixtures/interview-grade-calibration.json`.
+Get explicit approval for paid providers or LiveKit Cloud simulations, including when
+the worker runs locally. Report the mode and services used; live calibration, provider
+latency, and voice replay remain pending until approved.
