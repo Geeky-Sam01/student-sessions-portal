@@ -306,6 +306,8 @@ p { text-wrap: pretty; }
 @media (max-width: 680px) {
   .tracks-page .core-track-card, .tracks-page .reference-track-card { min-height: 0; padding: 18px; }
   .tracks-page .track-design-footer { margin-top: 24px; }
+  .tracks-page .core-progress, .tracks-page .core-progress-details, .tracks-page .track-footer-note { display: none; }
+  .tracks-page .core-progress-row, .tracks-page .track-design-footer { justify-content: flex-end; }
 }
 @media (max-height: 800px) {
   .tracks-page .core-track-card, .tracks-page .reference-track-card { min-height: 0; padding: 16px; }
@@ -323,22 +325,12 @@ p { text-wrap: pretty; }
   .page-container:has(.tracks-page) .student-greeting { font-size: 16px; }
   .tracks-page .page-header { margin-bottom: 8px; }
   .tracks-page .page-title { font-size: 22px; }
-  .tracks-page .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tracks-page .core-track-card, .tracks-page .reference-track-card { padding: 10px 12px; }
   .tracks-page .track-design-top .track-icon { width: 30px; height: 30px; flex-basis: 30px; }
   .tracks-page .track-design-body { margin-top: 5px; gap: 2px; }
   .tracks-page .track-design-body .track-title { font-size: 17px; }
   .tracks-page .track-design-body .track-description { display: none; }
-  .tracks-page .core-progress-row, .tracks-page .track-design-footer { flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
-  .tracks-page .core-progress { flex-basis: 38px; width: 38px; height: 38px; }
-  .tracks-page .core-progress > span { width: 30px; height: 30px; font-size: 10px; }
-  .tracks-page .core-progress-details { font-size: 11px; gap: 3px; }
-  .tracks-page .core-progress-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 5px; }
-  .tracks-page .core-progress { width: 30px; height: 30px; }
-  .tracks-page .core-progress > span { width: 24px; height: 24px; font-size: 9px; }
-  .tracks-page .core-progress-details { font-size: 9px; }
-  .tracks-page .core-action { grid-column: 1 / -1; }
-  .tracks-page .track-dots > span { width: 6px; height: 6px; }
+  .tracks-page .core-progress-row, .tracks-page .track-design-footer { margin-top: auto; padding-top: 6px; }
   .tracks-page .core-action, .tracks-page .track-preview-action { margin-left: auto; padding: 6px 8px; font-size: 11px; }
   .tracks-page .tracks-whats-new { margin-top: 10px; }
   .tracks-page .maya-card { padding: 10px 12px; }
