@@ -5,7 +5,7 @@ import type { InterviewPlanCheckpoint } from '../../lib/interview';
 import type { TurnMetrics } from './turn-metrics';
 
 type ReferenceToolOptions = {
-  tracker: Pick<CheckpointTracker, 'current' | 'position' | 'requiredRemaining' | 'isWriting' | 'record' | 'skip'>;
+  tracker: Pick<CheckpointTracker, 'current' | 'currentPrompt' | 'position' | 'requiredRemaining' | 'isWriting' | 'record' | 'skip' | 'pendingFollowUp'>;
   checkpoints: InterviewPlanCheckpoint[];
   isClosing: () => boolean;
   onSave: (work: Promise<CheckpointSaveResult>) => void;
@@ -20,19 +20,26 @@ export function createReferenceInterviewTools({
   const recordCheckpoint = tool({
     name: 'record_checkpoint',
     description:
-      'Call only after the candidate has given a substantive spoken answer to the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was genuinely addressed, or covered=false when you need one more follow-up first. Call before speaking. Wait for the result before asking the next question. This tool is silent; do not mention it to the candidate.',
+      'Call only after the candidate has answered the current checkpoint or a follow-up. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was substantively addressed, including an incorrect answer. Use covered=false when the answer is incomplete. Set declined=true only when the candidate explicitly refuses to answer. Set notDemonstrated=true when the candidate explicitly cannot answer after a good-faith attempt. The platform bounds follow-up attempts. Call before speaking and wait for the result. This tool is silent; do not mention it to the candidate.',
     parameters: z.object({
       checkpointIndex: z.number().int().positive().optional()
         .describe('The number shown before the current checkpoint in the checkpoint list.'),
       questionId: z.number().int().positive().optional()
         .describe('Legacy database id of the checkpoint; use checkpointIndex instead.'),
-      covered: z.boolean().describe('true when the candidate answered it; false when you need another follow-up first.'),
+      covered: z.boolean().describe('true when the candidate substantively addressed it, even if the answer was incorrect; false when you need another follow-up first.'),
+      declined: z.boolean().optional().describe('true only when the candidate explicitly refuses to answer the current question.'),
+      notDemonstrated: z.boolean().optional().describe('true when the candidate explicitly cannot answer after a good-faith attempt.'),
     }),
-    execute: async ({ checkpointIndex, questionId, covered }, { ctx }) => {
+    execute: async ({ checkpointIndex, questionId, covered, declined, notDemonstrated }, { ctx }) => {
       const position = checkpointIndex ?? (questionId ? checkpoints.findIndex((item) => item.id === questionId) + 1 : 0);
       if (tracker.isWriting) return 'Checkpoint progress is being saved. Wait before recording it again.';
       timing?.speechSaveStarted(ctx.speechHandle.id);
-      const work = tracker.record(position, covered);
+      const work = tracker.record(
+        position,
+        covered,
+        notDemonstrated === true,
+        declined === true,
+      );
       onSave(work);
       const result = await work;
       timing?.speechSaveFinished(ctx.speechHandle.id, result === 'saved');
@@ -44,9 +51,16 @@ export function createReferenceInterviewTools({
             return new ToolResult(undefined, { replyRequired: false });
           }
           await onProgress();
-          return covered
-            ? (tracker.current ? `Checkpoint ${position} recorded. Continue with checkpoint ${tracker.position}: ${tracker.current.question}` : 'All checkpoints are covered or skipped.')
-            : `Noted. Ask one focused follow-up on checkpoint ${position}, then record it after the candidate answers.`;
+          if (tracker.position !== position) {
+            return tracker.current
+              ? `Checkpoint ${position} recorded. Continue with checkpoint ${tracker.position}: ${tracker.currentPrompt ?? tracker.current.question}`
+              : 'All checkpoints are covered or skipped.';
+          }
+          const requiredFollowUp = tracker.pendingFollowUp;
+          if (requiredFollowUp) {
+            return `Required follow-up ${requiredFollowUp.index} of ${requiredFollowUp.total} for checkpoint ${position}: ${requiredFollowUp.prompt} Ask it verbatim, then record the answer.`;
+          }
+          return `Noted. Ask one focused follow-up on checkpoint ${position}, then record it after the candidate answers.`;
         case 'busy': return 'Checkpoint progress is being saved. Wait before recording it again.';
         case 'wrong_question': return `That is not the current checkpoint. Stay on checkpoint ${tracker.position}: ${tracker.current?.question ?? 'the remaining questions'}.`;
         case 'no_answer': return `Wait for a new candidate answer to checkpoint ${tracker.position} before recording it.`;
@@ -75,10 +89,11 @@ export function createReferenceInterviewTools({
             return new ToolResult(undefined, { replyRequired: false });
           }
           await onProgress();
-          return `Optional checkpoint skipped. Continue with checkpoint ${tracker.position}: ${tracker.current.question}`;
+          return `Optional checkpoint skipped. Continue with checkpoint ${tracker.position}: ${tracker.currentPrompt ?? tracker.current.question}`;
         case 'busy': return 'Checkpoint progress is being saved. Wait before skipping.';
         case 'wrong_question': return 'Only the current checkpoint may be skipped.';
         case 'required': return 'This checkpoint is required and cannot be skipped.';
+        case 'no_answer': return 'Wait for the candidate to respond to this checkpoint before skipping it.';
         default: return 'Checkpoint progress could not be saved. Stay on this question and retry skipping it.';
       }
     },

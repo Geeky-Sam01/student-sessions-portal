@@ -9,7 +9,8 @@ import { addDaysToIsoDate, todayInPortalTimezone } from '@/lib/student-access';
 import { fail, fmtDate, succeed } from '@/lib/validate';
 import { revalidatePath } from 'next/cache';
 import { InterviewGradeError, gradeInterviewTranscript } from '@/lib/interview-grader';
-import { parseStoredGrade, type InterviewGrade } from '@/lib/interview';
+import { checkpointStatuses } from '@/lib/interview-questions';
+import { parseInterviewPlan, parseStoredGrade, type InterviewGrade } from '@/lib/interview';
 
 export type InviteResult = { url?: string; error?: string };
 export async function currentStudentInvite(_prev: InviteResult, f: FormData): Promise<InviteResult> {
@@ -139,7 +140,7 @@ export async function runInterviewGrade(_prev: GradeActionResult, f: FormData): 
   if (!Number.isInteger(attemptId) || attemptId < 1) return { error: 'Invalid interview attempt.' };
 
   const attempt = (await sql`
-    select id, level, ended_at from interview_attempts where id=${attemptId}
+    select id, level, ended_at, plan_json from interview_attempts where id=${attemptId}
   `)[0];
   if (!attempt) return { error: 'That interview attempt no longer exists.' };
   if (attempt.ended_at == null) return { error: 'Only finished attempts can be graded.' };
@@ -153,7 +154,12 @@ export async function runInterviewGrade(_prev: GradeActionResult, f: FormData): 
   }
 
   try {
-    const grade = await gradeInterviewTranscript({ level: String(attempt.level ?? 'early_career'), messages });
+    const grade = await gradeInterviewTranscript({
+      level: String(attempt.level ?? 'early_career'),
+      messages,
+      plan: parseInterviewPlan(attempt.plan_json),
+      checkpointStatuses: await checkpointStatuses(attemptId),
+    });
     const gradedAt = Date.now();
     const stored = { ...grade, gradedAt };
     await sql`

@@ -107,7 +107,7 @@ function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgres
   const total = Number(record.total);
   const steps = record.checkpoints;
   const allowed = ['upcoming', 'current', 'covered', 'skipped'];
-  if (!Number.isInteger(total) || total < 1 || total > 12 || !Array.isArray(steps) || steps.length !== total) return null;
+  if (!Number.isInteger(total) || total < 1 || !Array.isArray(steps) || steps.length !== total) return null;
   if (!steps.every((step) => typeof step === 'string' && allowed.includes(step))) return null;
   const completed = steps.filter((step) => step === 'covered').length;
   const current = steps.indexOf('current');

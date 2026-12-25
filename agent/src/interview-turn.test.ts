@@ -3,6 +3,8 @@ import test, { type TestContext } from 'node:test';
 import {
   AgentSession,
   AgentSessionEventTypes,
+  ChatContext,
+  ChatMessage,
   FunctionCall,
   LLM,
   LLMStream,
@@ -21,7 +23,7 @@ import { FINISH_INTERVIEW_TOOL, InterviewTurnAgent } from './interview-turn';
 initializeLogger({ pretty: false, level: 'error' });
 
 const questions: InterviewPlanCheckpoint[] = [
-  { id: 1, phase: 'behavioral', question: 'How did you lead the project?', followUps: ['What did you own?'], required: true },
+  { id: 1, phase: 'behavioral', question: 'How did you lead the project?', followUps: [{ text: 'What did you own?', required: false }], required: true },
   { id: 2, phase: 'technical', question: 'How did you test the release?', followUps: [], required: true },
 ];
 const nextQuestion = questions[1].question;
@@ -198,9 +200,9 @@ test('saves the follow-up decision and keeps the same checkpoint', { timeout: 10
     writes.push(`${id}:${status}`);
   });
   await session.run({ userInput: 'I was part of the project.' }).wait();
-  assert.deepEqual(writes, ['1:asked']);
+  assert.deepEqual(writes, ['1:asked:1']);
   assert.equal(tracker.position, 1);
-  assert.equal(spoken.at(-1), questions[0].followUps[0]);
+  assert.equal(spoken.at(-1), questions[0].followUps[0].text);
 });
 
 test('persists both decisions to SQLite before closing on the final answer', { timeout: 10_000 }, async (t) => {
@@ -307,4 +309,137 @@ test('quoted stop and a required skip cannot advance or close the interview', { 
 
   await session.run({ userInput: 'Can we stop the interview now?' }).wait();
   assert.deepEqual(endings, [{ reason: 'student_left', covered: 0 }]);
+});
+
+test('an explicit unknown response is saved as not demonstrated before advancing', { timeout: 10_000 }, async (t) => {
+  const writes: string[] = [];
+  const { session, tracker, spoken } = await setup(t, [decision('{"action":"not_demonstrated"}')], async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  await session.run({ userInput: 'I do not know how to answer that.' }).wait();
+  assert.deepEqual(writes, ['1:not_demonstrated']);
+  assert.equal(tracker.position, 2);
+  assert.equal(spoken.at(-1), questions[1].question);
+});
+
+test('a covered primary answer still asks configured mandatory follow-ups before advancing', { timeout: 10_000 }, async (t) => {
+  const plan: InterviewPlanCheckpoint[] = [
+    {
+      id: 11,
+      phase: 'behavioral',
+      question: 'How did you lead the release?',
+      followUps: [{ text: 'What did you own?', required: true }],
+      required: true,
+    },
+    { id: 12, phase: 'technical', question: 'How did you test it?', followUps: [], required: true },
+  ];
+  const writes: string[] = [];
+  const { session, tracker, spoken } = await setup(t, [covered, covered, covered], async (id, status) => {
+    writes.push(`${id}:${status}`);
+  }, undefined, plan);
+
+  await session.run({ userInput: answer }).wait();
+  assert.deepEqual(writes, ['11:followup:0']);
+  assert.equal(tracker.position, 1);
+  assert.equal(tracker.currentPrompt, 'What did you own?');
+  assert.equal(spoken.at(-1), 'What did you own?');
+
+  await session.run({ userInput: 'I owned the rollout and the rollback plan.' }).wait();
+  assert.deepEqual(writes, ['11:followup:0', '11:covered']);
+  assert.equal(tracker.position, 2);
+  assert.equal(spoken.at(-1), plan[1].question);
+
+  await session.run({ userInput: 'I tested the release against a staging copy.' }).wait();
+  assert.deepEqual(writes, ['11:followup:0', '11:covered', '12:covered']);
+  assert.equal(tracker.progress.current, null);
+});
+
+test('a declined decision is terminal, distinct from inability, and satisfies required coverage', { timeout: 10_000 }, async (t) => {
+  const plan: InterviewPlanCheckpoint[] = [
+    {
+      id: 21,
+      phase: 'behavioral',
+      question: 'Describe a conflict.',
+      followUps: [{ text: 'What did you do?', required: true }],
+      required: true,
+    },
+    { id: 22, phase: 'closing', question: 'Any questions for us?', followUps: [], required: true },
+  ];
+  const writes: string[] = [];
+  const { session, tracker, spoken, endings } = await setup(
+    t,
+    [decision('{"action":"declined"}'), covered],
+    async (id, status) => { writes.push(`${id}:${status}`); },
+    undefined,
+    plan,
+  );
+
+  await session.run({ userInput: 'I would rather not answer that.' }).wait();
+  assert.deepEqual(writes, ['21:declined']);
+  assert.equal(tracker.position, 2);
+  assert.equal(tracker.progress.completed, 1);
+  assert.deepEqual(tracker.requiredRemaining.map((item) => item.id), [22]);
+  assert.equal(spoken.at(-1), plan[1].question);
+
+  await session.run({ userInput: 'No questions.' }).wait();
+  assert.deepEqual(writes, ['21:declined', '22:covered']);
+  assert.deepEqual(endings, [{ reason: 'completed', covered: 2 }]);
+});
+
+test('a substantive but incorrect answer is assessed as covered without extra mandatory probes', { timeout: 10_000 }, async (t) => {
+  const writes: string[] = [];
+  const { session, tracker, spoken } = await setup(t, [covered, covered], async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  await session.run({ userInput: 'I think the migration failed because DNS was not configured.' }).wait();
+  assert.deepEqual(writes, ['1:covered']);
+  assert.equal(tracker.position, 2);
+  assert.equal(spoken.at(-1), nextQuestion);
+});
+
+test('an interrupted, partial, or paraphrased question does not unlock an answer', () => {
+  const tracker = new CheckpointTracker(questions, {}, async () => {});
+  const agent = new InterviewTurnAgent({
+    instructions: 'Run a mock interview.',
+    tracker,
+    model: new ScriptedModel([]),
+    isCue: () => false,
+    isActive: () => true,
+    onSave: () => undefined,
+    onProgress: () => undefined,
+    onDecisionMiss: () => undefined,
+  });
+  const question = agent.nextQuestion();
+  assert.equal(question, questions[0].question);
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: question, interrupted: true }));
+  assert.equal(tracker.awaitingAnswer, false);
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: question.slice(0, 18) }));
+  assert.equal(tracker.awaitingAnswer, false);
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: `Sure. ${question}` }));
+  assert.equal(tracker.awaitingAnswer, true);
+});
+
+test('a duplicate delivery of the same user turn has no second side effect', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(questions, {}, async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  const agent = new InterviewTurnAgent({
+    instructions: 'Run a mock interview.',
+    tracker,
+    model: new ScriptedModel([covered]),
+    isCue: () => false,
+    isActive: () => true,
+    onSave: () => undefined,
+    onProgress: () => undefined,
+    onDecisionMiss: () => undefined,
+  });
+  agent.nextQuestion();
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: questions[0].question }));
+  const context = ChatContext.empty();
+  context.addMessage({ role: 'user', content: answer, id: 'duplicate-turn' });
+  await agent.llmNode(context, {} as never, {} as never);
+  await agent.llmNode(context, {} as never, {} as never);
+  assert.deepEqual(writes, ['1:covered']);
+  assert.equal(tracker.position, 2);
 });

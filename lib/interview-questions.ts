@@ -6,7 +6,10 @@ import {
   INTERVIEW_CUE_PREFIX,
   normalizeInterviewLevel,
   normalizeInterviewQuestionPhase,
+  parseInterviewFollowUps,
   parseInterviewPlan,
+  type InterviewCheckpointStatus,
+  type InterviewFollowUp,
   type InterviewLevel,
   type InterviewPlan,
   type InterviewPlanCheckpoint,
@@ -17,27 +20,14 @@ export type InterviewQuestionRow = {
   level: InterviewLevel;
   phase: string;
   question: string;
-  followUps: string[];
+  followUps: InterviewFollowUp[];
   required: boolean;
   active: boolean;
   sortOrder: number;
 };
 
-export function parseFollowUps(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .slice(0, 6)
-    .map((value) =>
-      String(value ?? '')
-        .normalize('NFKC')
-        .replace(/[\u0000-\u001f\u007f]/g, ' ')
-        .split(INTERVIEW_CUE_PREFIX)
-        .join('a platform note')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 400),
-    )
-    .filter(Boolean);
+export function parseFollowUps(raw: unknown): InterviewFollowUp[] {
+  return parseInterviewFollowUps(raw);
 }
 
 function cleanQuestion(raw: unknown): string {
@@ -52,7 +42,7 @@ function cleanQuestion(raw: unknown): string {
 }
 
 function fromRow(row: Record<string, any>): InterviewQuestionRow {
-  let followUps: string[] = [];
+  let followUps: InterviewFollowUp[] = [];
   try {
     followUps = parseFollowUps(typeof row.follow_ups === 'string' ? JSON.parse(row.follow_ups) : row.follow_ups);
   } catch {
@@ -134,8 +124,22 @@ export async function buildInterviewPlan(
   const available = unused.length ? unused : active;
   if (!available.length) return null;
 
-  const budget = Math.max(2, Math.min(12, Math.floor(Number(maxSeconds) / 110) || 2));
-  const selected = available.slice(0, budget);
+  // Reserve time for the opening and scheduling variability. These per-turn
+  // estimates are planning assumptions, not measured voice latency guarantees.
+  const remaining = Number(maxSeconds);
+  if (!Number.isFinite(remaining) || remaining <= 30) return null;
+  let budget = remaining - 30;
+  const selected: InterviewQuestionRow[] = [];
+  for (const question of available) {
+    // Required follow-ups are played for every candidate, so reserve their time.
+    // Optional probes are bounded by the tracker and do not need reserved budget.
+    const requiredFollowUps = question.followUps.filter((followUp) => followUp.required).length;
+    const estimatedSeconds = 110 + requiredFollowUps * 45;
+    if (estimatedSeconds > budget) break;
+    selected.push(question);
+    budget -= estimatedSeconds;
+  }
+  if (!selected.length) return null;
   const checkpoints: InterviewPlanCheckpoint[] = selected.map((row) => ({
     id: row.id,
     phase: normalizeInterviewQuestionPhase(row.phase),
@@ -176,7 +180,7 @@ export async function loadInterviewPlan(attemptId: number): Promise<InterviewPla
   return parseInterviewPlan(rows[0]?.plan_json);
 }
 
-export async function markCheckpoint(attemptId: number, questionId: number, status: 'covered' | 'asked' | 'skipped'): Promise<void> {
+export async function markCheckpoint(attemptId: number, questionId: number, status: InterviewCheckpointStatus): Promise<void> {
   const updatedAt = Date.now();
   await sql`
     insert into interview_attempt_checkpoints(attempt_id,question_id,status,updated_at)

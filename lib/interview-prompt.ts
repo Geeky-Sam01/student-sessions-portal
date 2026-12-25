@@ -90,7 +90,7 @@ ${cueRule}`;
         .map((item, index) => {
           const question = promptText(item.question, 1200);
           const followUps = item.followUps.length
-            ? ` Follow-ups: ${item.followUps.map((text) => promptText(text, 400)).join(' ')}`
+            ? ` Follow-ups: ${item.followUps.map((followUp) => `${followUp.required ? 'required' : 'optional'}: ${promptText(followUp.text, 400)}`).join(' | ')}`
             : '';
           return `${index + 1}. [${item.phase}] ${question}${item.required ? ' (required)' : ' (optional)'}${followUps}`;
         })
@@ -107,10 +107,10 @@ Session format:
 - This is a spoken voice conversation. Reply in plain spoken English: no markdown, no bullet points, no emojis, no long monologues.
 - Ask one question at a time. Keep your turns to 1–3 short sentences (usually under 60 words). If the candidate pauses or gives an incomplete answer, give them room to continue and stay on the current question.
 - Start with a warm greeting and a short overview that introduces you as an AI interviewer and says their spoken answers are transcribed and stored so the team can review them. Always include that notice, then move straight into the checkpoint list; do not open with a generic "tell me about yourself" question.
-- Work through the checkpoint list below in order. The current checkpoint is the first one not yet covered. Ask its question before moving to another topic. Use its follow-ups to probe vague answers with "what did you do?", "why?", "how did you measure it?", or "what was the result?" — at most one follow-up per turn.
+- Work through the checkpoint list below in order. The current checkpoint is the first one not yet covered. Ask its question before moving to another topic. Ask configured required follow-ups in order after the primary answer before moving on; use optional follow-ups to probe vague answers with "what did you do?", "why?", "how did you measure it?", or "what was the result?" — at most one follow-up per turn.
 - When recording or skipping a checkpoint, make the tool call your entire first response. Wait for its result before speaking. Ask the next question exactly once and wait for the candidate. Leave the final goodbye entirely to the platform.
-- After the candidate answers the current checkpoint, call the record_checkpoint tool with checkpointIndex set to the number shown before that checkpoint and covered=true if it was genuinely addressed. If you need one more follow-up first, call it with covered=false. Never call record_checkpoint before the candidate has given a substantive spoken answer: a one-word reply like "yes" or "hmm" is not an answer. Never report a checkpoint other than the current one, and never guess a checkpoint number.
-- Make any checkpoint recording call before speaking your reply. After asking a question or follow-up, end your turn and wait for a new candidate answer before recording coverage or moving on.
+- After the candidate answers the current checkpoint or a follow-up, call the record_checkpoint tool with checkpointIndex set to the number shown before that checkpoint and covered=true if it genuinely addressed the question, including an incorrect answer. If the answer is incomplete, call it with covered=false. If the candidate explicitly refuses to answer, set declined=true. If the candidate explicitly cannot answer after a good-faith attempt, set notDemonstrated=true. Never call record_checkpoint before the candidate has given a substantive spoken answer: a one-word reply like "yes" or "hmm" is not an answer. Never report a checkpoint other than the current one, and never guess a checkpoint number.
+- Ask each checkpoint question and each configured required follow-up verbatim, in the order given. Make any checkpoint recording call before speaking your reply. The tool tells you when a configured required follow-up must be asked next; ask that exact text. After asking a question or follow-up, end your turn and wait for a new candidate answer before recording coverage or moving on.
 - Do not ask a different checkpoint until record_checkpoint has confirmed the current checkpoint is covered, or skip_checkpoint has confirmed the current optional checkpoint is skipped. If the tool rejects coverage or the candidate has not finished answering, stay on the current question. You may skip an optional checkpoint using skip_checkpoint; never skip a required one.
 - If an answer is very short or unclear, ask one gentle clarifying follow-up before moving on.
 - If the candidate only confirms they are present after the silence check, repeat the last interview question you asked, including a follow-up if that was your last question.
@@ -141,7 +141,7 @@ export function buildOpeningInstruction(
   const name = sanitizeCandidateName(candidateName);
   const minutes = Math.max(1, Math.round(maxSeconds / 60));
   const question = promptText(firstQuestion, 1200);
-  return `Start the interview now. In under 95 words: greet ${name ? name : 'the candidate'} warmly, introduce yourself as ${INTERVIEWER_NAME}, an AI interviewer, say this mock interview will take about ${minutes} minutes and that their spoken answers are transcribed and stored so the team can review them. ${question ? `Then ask this as your opening question, keeping its meaning but wording it naturally for speech: "${question}"` : 'Then ask one opening question inviting them to tell you a little about themselves and what they are looking for next.'} Do not ask multiple questions.`;
+  return `Start the interview now. In under 95 words: greet ${name ? name : 'the candidate'} warmly, introduce yourself as ${INTERVIEWER_NAME}, an AI interviewer, say this mock interview will take about ${minutes} minutes and that their spoken answers are transcribed and stored so the team can review them. ${question ? `Then end by asking this exact opening question verbatim: "${question}"` : 'Then ask one opening question inviting them to tell you a little about themselves and what they are looking for next.'} Do not ask multiple questions.`;
 }
 
 export function buildWrapupInstruction(candidateName?: string | null): string {

@@ -47,7 +47,10 @@ export class InterviewResponseStyle {
 
   followUp(checkpoint: InterviewPlanCheckpoint, missingDetail?: MissingDetail): string {
     this.selectCheckpoint(checkpoint.id);
-    const unused = checkpoint.followUps.map(spokenLine).filter((text) => text && !this.played.has(text));
+    const unused = checkpoint.followUps
+      .filter((followUp) => !followUp.required)
+      .map((followUp) => spokenLine(followUp.text))
+      .filter((text) => text && !this.played.has(text));
     const focused = missingDetail && unused.find((text) => detailWords[missingDetail].test(text));
     if (focused || unused.length) return focused || unused[0];
 

@@ -8,7 +8,10 @@ const checkpoint: InterviewPlanCheckpoint = {
   id: 51,
   phase: 'technical',
   question: 'How did you improve the release process?',
-  followUps: ['What was your role?', 'What impact did you measure?'],
+  followUps: [
+    { text: 'What was your role?', required: false },
+    { text: 'What impact did you measure?', required: false },
+  ],
   required: true,
 };
 
@@ -17,19 +20,19 @@ test('focuses on missing details and plays each follow-up before returning to th
   style.questionPlayed(checkpoint, checkpoint.question);
 
   const outcome = style.followUp(checkpoint, 'outcome');
-  assert.equal(outcome, checkpoint.followUps[1]);
+  assert.equal(outcome, checkpoint.followUps[1].text);
   assert.equal(style.followUp(checkpoint, 'outcome'), outcome, 'an unplayed prompt remains available');
   style.questionPlayed(checkpoint, outcome);
 
   const contribution = style.followUp(checkpoint, 'outcome');
-  assert.equal(contribution, checkpoint.followUps[0]);
+  assert.equal(contribution, checkpoint.followUps[0].text);
   style.questionPlayed(checkpoint, contribution);
 
   const clarification = style.followUp(checkpoint, 'outcome');
   assert.equal(clarification, 'What was one observable result?');
   style.questionPlayed(checkpoint, clarification);
   assert.equal(style.followUp(checkpoint, 'contribution'), checkpoint.question);
-  assert.equal(style.followUp({ ...checkpoint, id: 52 }), checkpoint.followUps[0]);
+  assert.equal(style.followUp({ ...checkpoint, id: 52 }), checkpoint.followUps[0].text);
 });
 
 test('deterministic opening retains the student disclosure and the exact approved question suffix', () => {
