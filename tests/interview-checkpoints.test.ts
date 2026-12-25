@@ -3,7 +3,7 @@ import test from 'node:test';
 import { CheckpointTracker } from '../lib/interview-checkpoints';
 import { buildInterviewPlan } from '../lib/interview-questions';
 import { buildInterviewSystemPrompt } from '../lib/interview-prompt';
-import { interviewWrapupReason, type InterviewPlanCheckpoint } from '../lib/interview';
+import { interviewWrapupReason, parseInterviewPlan, type InterviewPlanCheckpoint } from '../lib/interview';
 
 const questions: InterviewPlanCheckpoint[] = [
   { id: 41, phase: 'behavioral', question: 'Describe a project.', followUps: [], required: true },
@@ -173,4 +173,203 @@ test('acknowledgements cannot consume probes or mark a required checkpoint not d
   assert.equal(tracker.position, 1);
   assert.deepEqual(tracker.requiredRemaining, [questions[0]]);
   assert.deepEqual(writes, []);
+});
+
+test('legacy follow-ups migrate as mandatory and optional prefixes remain adaptive', () => {
+  const plan = parseInterviewPlan({
+    version: 1,
+    level: 'mid',
+    checkpoints: [
+      { id: 1, phase: 'behavioral', question: 'First?', followUps: ['Legacy probe?'], required: true },
+      { id: 2, phase: 'technical', question: 'Second?', required: true, followUps: [
+        { text: 'Mandatory?', required: true },
+        { text: 'Optional?', required: false },
+        'optional: Prefixed?',
+        'required: Explicit?',
+      ] },
+    ],
+  });
+  assert.deepEqual(plan?.checkpoints[0].followUps, [{ text: 'Legacy probe?', required: true }]);
+  assert.deepEqual(plan?.checkpoints[1].followUps, [
+    { text: 'Mandatory?', required: true },
+    { text: 'Optional?', required: false },
+    { text: 'Prefixed?', required: false },
+    { text: 'Explicit?', required: true },
+  ]);
+});
+
+test('covered answers cannot bypass configured mandatory follow-ups and exact prompts unlock answers', async () => {
+  const withFollowUps: InterviewPlanCheckpoint = {
+    id: 51,
+    phase: 'behavioral',
+    question: 'Describe the release.',
+    followUps: [
+      { text: 'What did you own?', required: true },
+      { text: 'What changed?', required: true },
+      { text: 'Anything else?', required: false },
+    ],
+    required: true,
+  };
+  const second: InterviewPlanCheckpoint = {
+    id: 52, phase: 'closing', question: 'Anything else?', followUps: [], required: true,
+  };
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker([withFollowUps, second], {}, async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  assert.equal(tracker.currentPrompt, 'Describe the release.');
+  tracker.interviewerSpoke('Describe the release.');
+  tracker.candidateSpoke('I improved the pipeline and measured faster deploys.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.deepEqual(writes, ['51:followup:0']);
+  assert.equal(tracker.position, 1);
+  assert.equal(tracker.currentPrompt, 'What did you own?');
+  assert.equal(tracker.pendingFollowUp?.prompt, 'What did you own?');
+  assert.equal(tracker.requiredRemaining.length, 2, 'the current checkpoint remains required until its mandatory follow-ups are complete');
+
+  tracker.interviewerSpoke('Tell me more.');
+  assert.equal(tracker.awaitingAnswer, false, 'a partial or paraphrased prompt does not unlock an answer');
+  tracker.candidateSpoke('I owned the rollout.');
+  assert.equal(await tracker.record(1, true), 'no_answer');
+
+  tracker.interviewerSpoke('What did you own?');
+  tracker.candidateSpoke('I owned the rollout.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.deepEqual(writes, ['51:followup:0', '51:followup:1']);
+  assert.equal(tracker.currentPrompt, 'What changed?');
+
+  const resumed = new CheckpointTracker([withFollowUps, second], { 51: 'followup:1' }, async () => {});
+  assert.equal(resumed.position, 1);
+  assert.equal(resumed.currentPrompt, 'What changed?');
+  const legacy = new CheckpointTracker([withFollowUps], { 51: 'asked:1' }, async () => {});
+  assert.equal(legacy.currentPrompt, 'What did you own?', 'legacy probe status resumes at the first mandatory follow-up');
+
+  tracker.interviewerSpoke('What changed?');
+  tracker.candidateSpoke('Deployment time fell from ten minutes to four.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.deepEqual(writes, ['51:followup:0', '51:followup:1', '51:covered']);
+  assert.equal(tracker.position, 2);
+  assert.deepEqual(tracker.requiredRemaining, [second]);
+});
+
+test('mandatory follow-ups that remain incomplete fall into bounded adaptive probes without restarting', async () => {
+  const checkpoint: InterviewPlanCheckpoint = {
+    id: 55,
+    phase: 'behavioral',
+    question: 'Describe the release.',
+    followUps: [{ text: 'What did you own?', required: true }],
+    required: true,
+  };
+  const second: InterviewPlanCheckpoint = {
+    id: 56, phase: 'closing', question: 'Anything else?', followUps: [], required: true,
+  };
+  const statuses: Record<number, string> = {};
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker([checkpoint, second], statuses, async (id, status) => {
+    writes.push(`${id}:${status}`);
+    statuses[id] = status;
+  });
+  tracker.interviewerSpoke('Describe the release.');
+  tracker.candidateSpoke('It went fine.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.equal(statuses[55], 'followup:0');
+
+  tracker.interviewerSpoke('What did you own?');
+  tracker.candidateSpoke('I helped a bit.');
+  assert.equal(await tracker.record(1, false), 'saved');
+  assert.equal(statuses[55], 'probe:1');
+  assert.equal(tracker.currentPrompt, null, 'adaptive probes are not authored prompts');
+
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('I am still not sure.');
+  assert.equal(await tracker.record(1, false), 'saved');
+  assert.equal(statuses[55], 'probe:2');
+
+  const resumed = new CheckpointTracker([checkpoint, second], statuses, async (id, status) => {
+    writes.push(`${id}:${status}`);
+    statuses[id] = status;
+  });
+  assert.equal(resumed.position, 1);
+  assert.equal(resumed.currentPrompt, null);
+  resumed.interviewerSpoke();
+  resumed.candidateSpoke('I cannot add more.');
+  assert.equal(await resumed.record(1, false), 'saved');
+  assert.equal(statuses[55], 'not_demonstrated');
+  assert.equal(resumed.position, 2);
+  assert.deepEqual(writes, ['55:followup:0', '55:probe:1', '55:probe:2', '55:not_demonstrated']);
+});
+
+test('optional follow-ups remain adaptive and do not block completion', async () => {
+  const checkpoint: InterviewPlanCheckpoint = {
+    id: 61,
+    phase: 'technical',
+    question: 'Describe a fix.',
+    followUps: [{ text: 'Optional probe?', required: false }],
+    required: true,
+  };
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker([checkpoint, questions[1]], {}, async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  tracker.interviewerSpoke('Describe a fix.');
+  tracker.candidateSpoke('I fixed the timeout.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.deepEqual(writes, ['61:covered']);
+  assert.equal(tracker.position, 2);
+});
+
+test('declined and not-demonstrated assessments are terminal and satisfy required coverage', async () => {
+  const withFollowUp: InterviewPlanCheckpoint = {
+    id: 71,
+    phase: 'behavioral',
+    question: 'Describe a conflict.',
+    followUps: [{ text: 'What did you do?', required: true }],
+    required: true,
+  };
+  const second: InterviewPlanCheckpoint = {
+    id: 72, phase: 'closing', question: 'Any questions?', followUps: [], required: true,
+  };
+  const statuses: Record<number, string> = {};
+  const tracker = new CheckpointTracker([withFollowUp, second], statuses, async (id, status) => {
+    statuses[id] = status;
+  });
+  tracker.interviewerSpoke('Describe a conflict.');
+  tracker.candidateSpoke('I would rather not answer that.');
+  assert.equal(await tracker.record(1, false, false, true), 'saved');
+  assert.equal(statuses[71], 'declined');
+  assert.equal(tracker.position, 2);
+  assert.deepEqual(tracker.requiredRemaining, [second]);
+  assert.equal(tracker.progress.completed, 1);
+  assert.equal(tracker.progress.checkpoints[0], 'covered', 'progress tracks assessment completion, not correctness');
+  const resumed = new CheckpointTracker([withFollowUp, second], statuses, async () => {});
+  assert.equal(resumed.position, 2);
+
+  const unknown = new CheckpointTracker([withFollowUp, second], {}, async (id, status) => {
+    statuses[`unknown:${id}`] = status;
+  });
+  unknown.interviewerSpoke('Describe a conflict.');
+  unknown.candidateSpoke('I do not know how to answer that.');
+  assert.equal(await unknown.record(1, false, true), 'saved');
+  assert.equal(statuses['unknown:71'], 'not_demonstrated');
+  assert.equal(unknown.position, 2, 'an explicit inability ends the assessment without forcing follow-ups');
+  assert.deepEqual(unknown.requiredRemaining, [second]);
+});
+
+test('prompt labels required and optional follow-ups in order', () => {
+  const checkpoint: InterviewPlanCheckpoint = {
+    id: 81,
+    phase: 'technical',
+    question: 'How did you test it?',
+    followUps: [
+      { text: 'What did you measure?', required: true },
+      { text: 'What else?', required: false },
+    ],
+    required: true,
+  };
+  const prompt = buildInterviewSystemPrompt({
+    level: 'mid',
+    plan: { version: 1, level: 'mid', checkpoints: [checkpoint] },
+  });
+  assert.match(prompt, /Follow-ups: required: What did you measure\? \| optional: What else\?/);
+  assert.match(prompt, /Ask configured required follow-ups in order/);
 });

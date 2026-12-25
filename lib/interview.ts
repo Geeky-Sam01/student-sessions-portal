@@ -93,12 +93,22 @@ export function normalizeInterviewQuestionPhase(value: unknown): InterviewQuesti
     : 'behavioral';
 }
 
+/**
+ * A configured follow-up. Existing follow-ups were written assuming every row was
+ * probed, so legacy strings and untagged objects migrate as required until an admin
+ * marks them optional (or authors an `optional:` prefix).
+ */
+export type InterviewFollowUp = {
+  text: string;
+  required: boolean;
+};
+
 /** One admin-authored question = one checkpoint the worker tracks during a call. */
 export type InterviewPlanCheckpoint = {
   id: number;
   phase: InterviewQuestionPhase;
   question: string;
-  followUps: string[];
+  followUps: InterviewFollowUp[];
   required: boolean;
 };
 
@@ -113,9 +123,42 @@ function boundedText(value: unknown, max: number): string {
   return String(value ?? '')
     .normalize('NFKC')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .split(INTERVIEW_CUE_PREFIX)
+    .join('a platform note')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
+}
+
+/** Parse follow-ups in both the legacy string array and the explicit object shape. */
+export function parseInterviewFollowUps(raw: unknown): InterviewFollowUp[] {
+  if (!Array.isArray(raw)) return [];
+  const followUps: InterviewFollowUp[] = [];
+  for (const item of raw.slice(0, 6)) {
+    let text = '';
+    let required = true;
+    if (typeof item === 'string') {
+      text = boundedText(item, 400);
+    } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const record = item as Record<string, unknown>;
+      text = boundedText(record.text, 400);
+      required = record.required !== false;
+    } else {
+      continue;
+    }
+    const optionalPrefix = /^optional\s*:\s*/i.exec(text);
+    const requiredPrefix = /^required\s*:\s*/i.exec(text);
+    if (optionalPrefix) {
+      required = false;
+      text = text.slice(optionalPrefix[0].length).trim();
+    } else if (requiredPrefix) {
+      required = true;
+      text = text.slice(requiredPrefix[0].length).trim();
+    }
+    if (!text) continue;
+    followUps.push({ text: text.slice(0, 400), required });
+  }
+  return followUps;
 }
 
 /** Parse a stored plan defensively; plans are read by the worker, not just written by us. */
@@ -133,9 +176,7 @@ export function parseInterviewPlan(raw: unknown): InterviewPlan | null {
       const id = Number(row.id);
       const question = boundedText(row.question, 1200);
       if (!Number.isInteger(id) || id < 1 || !question) continue;
-      const followUps = Array.isArray(row.followUps)
-        ? row.followUps.slice(0, 6).map((text) => boundedText(text, 400)).filter(Boolean)
-        : [];
+      const followUps = parseInterviewFollowUps(row.followUps);
       checkpoints.push({
         id,
         phase: normalizeInterviewQuestionPhase(row.phase),
@@ -198,6 +239,17 @@ export type InterviewStatusMessage = {
   silenceCountdownSeconds?: number | null;
   at?: number;
 };
+
+export type InterviewCheckpointStatus =
+  | 'asked'
+  | 'asked:1'
+  | 'asked:2'
+  | `probe:${number}`
+  | `followup:${number}`
+  | 'covered'
+  | 'not_demonstrated'
+  | 'declined'
+  | 'skipped';
 
 export type InterviewCheckpointProgress = {
   total: number;

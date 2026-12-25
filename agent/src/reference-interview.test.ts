@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ToolResult, type RunContext } from '@livekit/agents';
 import type { InterviewPlanCheckpoint } from '../../lib/interview';
@@ -93,4 +93,72 @@ test('reference flow advances after two follow-up probes without claiming an ans
     else assert.match(String(result), /Continue with checkpoint 2/);
   }
   assert.deepEqual(writes, ['41:asked:1', '41:asked:2', '41:not_demonstrated']);
+});
+
+test('reference flow asks configured mandatory follow-ups verbatim and enables exact playout', async () => {
+  const plan: InterviewPlanCheckpoint[] = [
+    {
+      id: 81,
+      phase: 'technical',
+      question: 'How did you verify the fix?',
+      required: true,
+      followUps: [
+        { text: 'What did you measure?', required: true },
+        { text: 'Anything else?', required: false },
+      ],
+    },
+    { id: 82, phase: 'closing', question: 'What else should we know?', required: true, followUps: [] },
+  ];
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(plan, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+  const [, record] = createReferenceInterviewTools({
+    tracker, checkpoints: plan,
+    isClosing: () => false,
+    onSave: () => {},
+    onProgress: async () => {},
+    onFinish: () => {},
+  });
+  const context = { ctx: {} as RunContext } as Parameters<typeof record.execute>[1];
+
+  tracker.interviewerSpoke('How did you verify the fix?');
+  tracker.candidateSpoke('I replayed the failing request against a clean database.');
+  const first = await record.execute({ checkpointIndex: 1, covered: true }, context);
+  assert.match(String(first), /Required follow-up 1 of 1 for checkpoint 1: What did you measure\? Ask it verbatim/);
+  assert.equal(writes[0], '81:followup:0');
+  assert.equal(tracker.currentPrompt, 'What did you measure?');
+  assert.equal(tracker.pendingFollowUp?.prompt, 'What did you measure?');
+
+  tracker.interviewerSpoke('What did you measure?');
+  tracker.candidateSpoke('The retry count fell from twelve to zero.');
+  const second = await record.execute({ checkpointIndex: 1, covered: true }, context);
+  assert.match(String(second), /Continue with checkpoint 2: What else should we know\?/);
+  assert.deepEqual(writes, ['81:followup:0', '81:covered']);
+  assert.equal(tracker.position, 2);
+});
+
+test('reference flow records refusal and inability as distinct terminal outcomes', async () => {
+  const plan = [checkpoints[0], checkpoints[1]];
+  for (const [input, expected, rejection] of [
+    [{ covered: false, declined: true }, 'declined', /Continue with checkpoint 2/],
+    [{ covered: false, notDemonstrated: true }, 'not_demonstrated', /Continue with checkpoint 2/],
+  ] as const) {
+    const writes: string[] = [];
+    const finishes: string[] = [];
+    const tracker = new CheckpointTracker(plan, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+    const [, record] = createReferenceInterviewTools({
+      tracker, checkpoints: plan,
+      isClosing: () => false,
+      onSave: () => {},
+      onProgress: async () => {},
+      onFinish: () => { finishes.push('finished'); },
+    });
+    const context = { ctx: {} as RunContext } as Parameters<typeof record.execute>[1];
+    tracker.interviewerSpoke('How did you verify the fix?');
+    tracker.candidateSpoke('I would rather not answer that.');
+    const result = await record.execute({ checkpointIndex: 1, ...input }, context);
+    assert.match(String(result), rejection);
+    assert.deepEqual(writes, [`41:${expected}`]);
+    assert.equal(tracker.position, 2);
+    assert.deepEqual(finishes, []);
+  }
 });

@@ -1189,7 +1189,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         enqueueMessage(role, text);
         if (role === 'assistant') {
           if (decisionAgent) decisionAgent.interviewerSpoke(item);
-          else if (!item.interrupted) state.tracker?.interviewerSpoke();
+          else if (!item.interrupted) state.tracker?.interviewerSpoke(text);
         }
       } catch (error) {
         logDebug('ConversationItemAdded handler failed', error);
@@ -1303,7 +1303,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         logInfo('Generating opening greeting');
         await speakInstruction(
           session,
-          buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.tracker.current.question),
+          buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.tracker.currentPrompt ?? state.tracker.current.question),
           openingBudget,
           'greeting',
         );
