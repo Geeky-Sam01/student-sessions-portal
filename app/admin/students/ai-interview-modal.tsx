@@ -169,6 +169,21 @@ function AttemptCard({
               <p>{grade.summary}</p>
             </div>
           </div>
+          {grade.questions && grade.questions.length > 0 && (
+            <div className="ai-grade-dims">
+              <h4>Question assessments</h4>
+              <p className="muted">The model generates criteria and infers the relevance of each quoted response. Review the transcript before relying on these assessments.</p>
+              {grade.questions.map((question) => (
+                <div className="ai-grade-dim" key={question.questionId}>
+                  <strong>{question.question}</strong>
+                  <p>Criterion: {question.rubric}</p>
+                  {question.status === 'assessed' ? (
+                    <p>Score: {question.score}/100 · Suggested evidence: “{question.evidence}”</p>
+                  ) : <p>Not assessed</p>}
+                </div>
+              ))}
+            </div>
+          )}
           {grade.dimensions.length > 0 && (
             <div className="ai-grade-dims">
               {grade.dimensions.map((dimension) => (

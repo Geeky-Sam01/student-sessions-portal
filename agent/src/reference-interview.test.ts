@@ -42,6 +42,8 @@ test('reference tools wait for a durable checkpoint write and protect required q
   assert.deepEqual(writes, ['41:covered']);
   assert.deepEqual(events, ['progress:2']);
 
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('Please skip this question.');
   const result = await skip.execute({ checkpointIndex: 2 }, context);
   assert.ok(result instanceof ToolResult);
   assert.equal(result.replyRequired, false);
@@ -70,4 +72,25 @@ test('last answer and a racing end request leave one goodbye to the worker', asy
     assert.equal(result.replyRequired, false);
   }
   assert.deepEqual(finishes, ['completed']);
+});
+
+test('reference flow advances after two follow-up probes without claiming an answer was correct', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(checkpoints, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+  const [, record] = createReferenceInterviewTools({
+    tracker, checkpoints,
+    isClosing: () => false,
+    onSave: () => {},
+    onProgress: async () => {},
+    onFinish: () => {},
+  });
+  const context = { ctx: {} as RunContext } as Parameters<typeof record.execute>[1];
+  for (let i = 0; i < 3; i++) {
+    tracker.interviewerSpoke();
+    tracker.candidateSpoke('I cannot explain that.');
+    const result = await record.execute({ checkpointIndex: 1, covered: false }, context);
+    if (i < 2) assert.match(String(result), /focused follow-up/);
+    else assert.match(String(result), /Continue with checkpoint 2/);
+  }
+  assert.deepEqual(writes, ['41:asked:1', '41:asked:2', '41:not_demonstrated']);
 });

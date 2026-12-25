@@ -46,6 +46,7 @@ import {
   interviewWrapupReason,
   normalizeInterviewLevel,
   parseInterviewMessage,
+  parseInterviewPlan,
   type InterviewEndReason,
   type InterviewCheckpointProgress,
   type InterviewJobMetadata,
@@ -323,7 +324,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
   let attemptRow: Record<string, any> | undefined;
   try {
     attemptRow = (
-      await sql`select id, student_id, level, started_at, ended_at, end_reason from interview_attempts where id=${meta.attemptId}`
+      await sql`select id, student_id, level, started_at, ended_at, end_reason, plan_json from interview_attempts where id=${meta.attemptId}`
     )[0];
   } catch (error) {
     logError('Could not load interview attempt from the database.', error);
@@ -929,8 +930,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
     // The plan is a snapshot: admin edits during the call cannot change this attempt.
     try {
-      const prior = await priorQuestionIds(meta.studentId, meta.attemptId);
-      const plan = await buildInterviewPlan(meta.level, meta.maxDurationSeconds, prior);
+      let plan = attemptRow.plan_json ? parseInterviewPlan(attemptRow.plan_json) : null;
+      if (attemptRow.plan_json && !plan) throw new Error('Saved interview plan is invalid.');
+      if (!plan) {
+        const prior = await priorQuestionIds(meta.studentId, meta.attemptId);
+        const activeSecondsRemaining = Math.max(0, meta.wrapupSeconds - elapsedMs() / 1000);
+        plan = await buildInterviewPlan(meta.level, activeSecondsRemaining, prior);
+        if (plan) await saveInterviewPlan(meta.attemptId, plan);
+      }
       if (!plan) {
         logError('No active interview questions are configured for this level.', { level: meta.level });
         await finish('error', {
@@ -949,7 +956,6 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
           throw error;
         }
       });
-      await saveInterviewPlan(meta.attemptId, plan);
       await publishStatus(room, 'listening', '', undefined, state.tracker.progress);
       logInfo('Interview plan ready', { attemptId: state.attemptId, checkpoints: plan.checkpoints.length });
     } catch (error) {
@@ -1183,7 +1189,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         enqueueMessage(role, text);
         if (role === 'assistant') {
           if (decisionAgent) decisionAgent.interviewerSpoke(item);
-          else state.tracker?.interviewerSpoke();
+          else if (!item.interrupted) state.tracker?.interviewerSpoke();
         }
       } catch (error) {
         logDebug('ConversationItemAdded handler failed', error);
@@ -1275,6 +1281,12 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     }
     scheduleHardCapTimer();
 
+    // A resumed attempt may already have persisted its last checkpoint.
+    if (!state.tracker?.current) {
+      await beginWrapup();
+      return;
+    }
+
     // Opening greeting (skipped if the attempt is already close to wrap-up).
     const timeLeftToWrapup = meta.wrapupSeconds * 1000 - elapsedMs();
     if (timeLeftToWrapup > 6_000) {
@@ -1291,7 +1303,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         logInfo('Generating opening greeting');
         await speakInstruction(
           session,
-          buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.plan?.checkpoints[0]?.question),
+          buildOpeningInstruction(meta.studentName, meta.maxDurationSeconds, state.tracker.current.question),
           openingBudget,
           'greeting',
         );

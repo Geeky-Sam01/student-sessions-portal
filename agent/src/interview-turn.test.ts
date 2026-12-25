@@ -198,7 +198,7 @@ test('saves the follow-up decision and keeps the same checkpoint', { timeout: 10
     writes.push(`${id}:${status}`);
   });
   await session.run({ userInput: 'I was part of the project.' }).wait();
-  assert.deepEqual(writes, ['1:asked']);
+  assert.deepEqual(writes, ['1:asked:1']);
   assert.equal(tracker.position, 1);
   assert.equal(spoken.at(-1), questions[0].followUps[0]);
 });
@@ -307,4 +307,15 @@ test('quoted stop and a required skip cannot advance or close the interview', { 
 
   await session.run({ userInput: 'Can we stop the interview now?' }).wait();
   assert.deepEqual(endings, [{ reason: 'student_left', covered: 0 }]);
+});
+
+test('an explicit unknown response is saved as not demonstrated before advancing', { timeout: 10_000 }, async (t) => {
+  const writes: string[] = [];
+  const { session, tracker, spoken } = await setup(t, [decision('{"action":"not_demonstrated"}')], async (id, status) => {
+    writes.push(`${id}:${status}`);
+  });
+  await session.run({ userInput: 'I do not know how to answer that.' }).wait();
+  assert.deepEqual(writes, ['1:not_demonstrated']);
+  assert.equal(tracker.position, 2);
+  assert.equal(spoken.at(-1), questions[1].question);
 });

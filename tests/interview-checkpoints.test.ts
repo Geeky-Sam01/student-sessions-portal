@@ -23,7 +23,7 @@ test('checkpoint progress requires an interviewer turn and a fresh candidate tur
   tracker.candidateSpoke('I improved deployment.');
   assert.equal(await tracker.record(1, true), 'saved');
   assert.equal(tracker.position, 2);
-  assert.deepEqual(writes, ['41:asked', '41:covered']);
+  assert.deepEqual(writes, ['41:asked:1', '41:covered']);
 });
 
 test('a premature goodbye does not discard the answer to the final feedback checkpoint', async () => {
@@ -73,6 +73,9 @@ test('only optional checkpoints can be skipped and skips are saved', async () =>
   tracker.interviewerSpoke();
   tracker.candidateSpoke('I built a project.');
   await tracker.record(1, true);
+  assert.equal(await tracker.skip(2), 'no_answer');
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('Please skip this question.');
   assert.equal(await tracker.skip(2), 'saved');
   assert.deepEqual(writes, ['41:covered', '98:skipped']);
 });
@@ -115,4 +118,59 @@ test('prompt labels optional checkpoints and uses list positions rather than dat
   assert.match(prompt, /1\. \[behavioral\] Describe a project\. \(required\)/);
   assert.match(prompt, /2\. \[closing\] Anything else\? \(optional\)/);
   assert.match(prompt, /skip_checkpoint/);
+});
+
+test('a required checkpoint becomes assessed but not demonstrated after bounded probes', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(questions, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+  for (const reply of ['I do not know.', 'I cannot explain it.', 'I still do not know.']) {
+    tracker.interviewerSpoke();
+    tracker.candidateSpoke(reply);
+    assert.equal(await tracker.record(1, false), 'saved');
+  }
+  assert.deepEqual(writes, ['41:asked:1', '41:asked:2', '41:not_demonstrated']);
+  assert.equal(tracker.position, 2);
+  assert.equal(tracker.requiredRemaining.length, 0);
+  assert.equal(tracker.progress.completed, 1);
+});
+
+test('a resumed checkpoint preserves its bounded probe count', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(questions, { 41: 'asked:2' }, async (id, status) => { writes.push(`${id}:${status}`); });
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('I do not know.');
+  assert.equal(await tracker.record(1, false), 'saved');
+  assert.deepEqual(writes, ['41:not_demonstrated']);
+  const resumed = new CheckpointTracker(questions, { 41: 'not_demonstrated' }, async () => {});
+  assert.equal(resumed.position, 2);
+  assert.equal(resumed.requiredRemaining.length, 0);
+});
+
+test('an explicitly not-demonstrated assessment is saved before advancing and survives restart', async () => {
+  const statuses: Record<number, string> = {};
+  let fail = true;
+  const tracker = new CheckpointTracker(questions, statuses, async (id, status) => {
+    if (fail) throw new Error('storage unavailable');
+    statuses[id] = status;
+  });
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('I do not know how to answer that.');
+  assert.equal(await tracker.record(1, false, true), 'failed');
+  assert.equal(tracker.position, 1);
+  fail = false;
+  assert.equal(await tracker.record(1, false, true), 'saved');
+  assert.equal(statuses[41], 'not_demonstrated');
+  assert.equal(new CheckpointTracker(questions, statuses, async () => {}).position, 2);
+});
+
+test('acknowledgements cannot consume probes or mark a required checkpoint not demonstrated', async () => {
+  const writes: string[] = [];
+  const tracker = new CheckpointTracker(questions, { 41: 'asked:2' }, async (id, status) => { writes.push(`${id}:${status}`); });
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('Yes.');
+  assert.equal(await tracker.record(1, false, true), 'acknowledgement');
+  assert.equal(await tracker.record(1, false), 'acknowledgement');
+  assert.equal(tracker.position, 1);
+  assert.deepEqual(tracker.requiredRemaining, [questions[0]]);
+  assert.deepEqual(writes, []);
 });

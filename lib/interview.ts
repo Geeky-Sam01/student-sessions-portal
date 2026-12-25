@@ -125,7 +125,7 @@ export function parseInterviewPlan(raw: unknown): InterviewPlan | null {
     if (!value || typeof value !== 'object') return null;
     const record = value as Record<string, unknown>;
     if (Number(record.version) !== 1) return null;
-    const rawCheckpoints = Array.isArray(record.checkpoints) ? record.checkpoints.slice(0, 12) : [];
+    const rawCheckpoints = Array.isArray(record.checkpoints) ? record.checkpoints : [];
     const checkpoints: InterviewPlanCheckpoint[] = [];
     for (const item of rawCheckpoints) {
       if (!item || typeof item !== 'object') continue;
@@ -307,6 +307,15 @@ export type InterviewGradeDimension = {
 
 export type InterviewGradeVerdict = 'strong_yes' | 'yes' | 'mixed' | 'no';
 
+export type InterviewQuestionAssessment = {
+  questionId: number;
+  question: string;
+  rubric: string;
+  status: 'assessed' | 'not_assessed';
+  score: number | null;
+  evidence: string;
+};
+
 export type InterviewGrade = {
   overallScore: number;
   verdict: InterviewGradeVerdict;
@@ -317,6 +326,7 @@ export type InterviewGrade = {
   nextSteps: string[];
   gradedAt: number;
   model: string;
+  questions?: InterviewQuestionAssessment[];
 };
 
 /** Normalize the grade JSON stored on an attempt; returns null for missing or malformed data. */
@@ -349,6 +359,12 @@ export function parseStoredGrade(raw: unknown): InterviewGrade | null {
       nextSteps: Array.isArray(parsed.nextSteps) ? parsed.nextSteps.map((item) => String(item)) : [],
       gradedAt: Number(parsed.gradedAt) || 0,
       model: String(parsed.model ?? ''),
+      questions: Array.isArray(parsed.questions) ? parsed.questions.filter((item) => (
+        item && Number.isInteger(item.questionId) && typeof item.question === 'string' &&
+        typeof item.rubric === 'string' && (item.status === 'assessed' || item.status === 'not_assessed') &&
+        (item.score === null || (typeof item.score === 'number' && Number.isFinite(item.score) && item.score >= 0 && item.score <= 100)) &&
+        typeof item.evidence === 'string'
+      )) : undefined,
     };
   } catch {
     return null;

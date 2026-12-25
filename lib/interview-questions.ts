@@ -134,8 +134,21 @@ export async function buildInterviewPlan(
   const available = unused.length ? unused : active;
   if (!available.length) return null;
 
-  const budget = Math.max(2, Math.min(12, Math.floor(Number(maxSeconds) / 110) || 2));
-  const selected = available.slice(0, budget);
+  // Reserve time for the opening and scheduling variability. These per-turn
+  // estimates are planning assumptions, not measured voice latency guarantees.
+  const remaining = Number(maxSeconds);
+  if (!Number.isFinite(remaining) || remaining <= 30) return null;
+  let budget = remaining - 30;
+  const selected: InterviewQuestionRow[] = [];
+  for (const question of available) {
+    // Existing follow-ups are adaptive. Reserve for each configured probe so
+    // the plan also has room when every probe is needed.
+    const estimatedSeconds = 110 + question.followUps.length * 45;
+    if (estimatedSeconds > budget) break;
+    selected.push(question);
+    budget -= estimatedSeconds;
+  }
+  if (!selected.length) return null;
   const checkpoints: InterviewPlanCheckpoint[] = selected.map((row) => ({
     id: row.id,
     phase: normalizeInterviewQuestionPhase(row.phase),
@@ -176,7 +189,7 @@ export async function loadInterviewPlan(attemptId: number): Promise<InterviewPla
   return parseInterviewPlan(rows[0]?.plan_json);
 }
 
-export async function markCheckpoint(attemptId: number, questionId: number, status: 'covered' | 'asked' | 'skipped'): Promise<void> {
+export async function markCheckpoint(attemptId: number, questionId: number, status: 'covered' | 'asked' | 'asked:1' | 'asked:2' | 'not_demonstrated' | 'skipped'): Promise<void> {
   const updatedAt = Date.now();
   await sql`
     insert into interview_attempt_checkpoints(attempt_id,question_id,status,updated_at)

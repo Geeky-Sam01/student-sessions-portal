@@ -20,7 +20,7 @@ export function createReferenceInterviewTools({
   const recordCheckpoint = tool({
     name: 'record_checkpoint',
     description:
-      'Call only after the candidate has given a substantive spoken answer to the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was genuinely addressed, or covered=false when you need one more follow-up first. Call before speaking. Wait for the result before asking the next question. This tool is silent; do not mention it to the candidate.',
+      'Call only after the candidate has answered the current checkpoint. Use checkpointIndex = the number shown before that checkpoint in the checkpoint list. Mark covered=true when it was substantively addressed, including an incorrect answer. Use covered=false when the answer is incomplete or the candidate cannot answer. The platform bounds follow-up attempts. Call before speaking and wait for the result. This tool is silent; do not mention it to the candidate.',
     parameters: z.object({
       checkpointIndex: z.number().int().positive().optional()
         .describe('The number shown before the current checkpoint in the checkpoint list.'),
@@ -44,7 +44,7 @@ export function createReferenceInterviewTools({
             return new ToolResult(undefined, { replyRequired: false });
           }
           await onProgress();
-          return covered
+          return tracker.position !== position
             ? (tracker.current ? `Checkpoint ${position} recorded. Continue with checkpoint ${tracker.position}: ${tracker.current.question}` : 'All checkpoints are covered or skipped.')
             : `Noted. Ask one focused follow-up on checkpoint ${position}, then record it after the candidate answers.`;
         case 'busy': return 'Checkpoint progress is being saved. Wait before recording it again.';
@@ -79,6 +79,7 @@ export function createReferenceInterviewTools({
         case 'busy': return 'Checkpoint progress is being saved. Wait before skipping.';
         case 'wrong_question': return 'Only the current checkpoint may be skipped.';
         case 'required': return 'This checkpoint is required and cannot be skipped.';
+        case 'no_answer': return 'Wait for the candidate to respond to this checkpoint before skipping it.';
         default: return 'Checkpoint progress could not be saved. Stay on this question and retry skipping it.';
       }
     },
