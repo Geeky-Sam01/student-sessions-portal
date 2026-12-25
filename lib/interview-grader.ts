@@ -12,7 +12,7 @@ import {
 } from '@/lib/interview';
 
 const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-const DEFAULT_OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
+const DEFAULT_GRADER_MODEL = 'meta/muse-ember-1.1';
 
 export type GradeTranscriptMessage = {
   role: string;
@@ -211,7 +211,7 @@ export async function gradeInterviewTranscript(input: GradeInterviewInput): Prom
     throw new InterviewGradeError('OPENROUTER_API_KEY is not configured on this server.');
   }
   const baseUrl = (process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL).replace(/\/$/, '');
-  const model = process.env.INTERVIEW_GRADER_MODEL?.trim() || process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+  const model = process.env.INTERVIEW_GRADER_MODEL?.trim() || process.env.OPENROUTER_MODEL?.trim() || DEFAULT_GRADER_MODEL;
   const level = normalizeInterviewLevel(input.level);
   const transcript = buildTranscript(input.messages);
   if (!transcript) {
