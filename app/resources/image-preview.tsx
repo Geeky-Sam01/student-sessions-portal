@@ -1,16 +1,199 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+
+type Point = { x: number; y: number };
+type Offset = { x: number; y: number };
+type Gesture =
+  | { kind: 'pan'; pointerId: number; start: Point; startOffset: Offset }
+  | { kind: 'pinch'; startDistance: number; startScale: number; anchor: Point };
+
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 5;
+
+function clampScale(value: number) {
+  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
+}
 
 export function ImagePreview({ id, title }: { id: number; title: string }) {
   const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  return <div className="space-y-3">
-    <div className="flex flex-wrap gap-2"><button className="btn-secondary" onClick={() => setScale((v) => Math.min(5, v * 1.25))}>Zoom in</button><button className="btn-secondary" onClick={() => setScale((v) => Math.max(.25, v / 1.25))}>Zoom out</button><button className="btn-secondary" onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}>Reset</button><span className="muted self-center">Drag to pan · {Math.round(scale * 100)}%</span></div>
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-black/20" style={{ height: 'min(70vh, 760px)', touchAction: 'none', cursor: 'grab' }} onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (drag.current) setOffset({ x: drag.current.ox + e.clientX - drag.current.x, y: drag.current.oy + e.clientY - drag.current.y }); }} onPointerUp={() => { drag.current = null; }} onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setScale((v) => Math.max(.25, Math.min(5, v * (e.deltaY < 0 ? 1.1 : .9)))); } }}>
-      {/* Images are served inline through the authenticated route; no storage URL is exposed. */}
-      <img draggable={false} alt={title} src={`/api/resources/${id}/file`} className="h-full w-full select-none object-contain" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} />
+  const [offset, setOffset] = useState<Offset>({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  const offsetRef = useRef<Offset>({ x: 0, y: 0 });
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const gesture = useRef<Gesture | null>(null);
+  const safariGestureActive = useRef(false);
+
+  const applyView = useCallback((nextScale: number, nextOffset: Offset) => {
+    const clamped = clampScale(nextScale);
+    scaleRef.current = clamped;
+    offsetRef.current = nextOffset;
+    setScale(clamped);
+    setOffset(nextOffset);
+  }, []);
+
+  const zoomAt = useCallback((nextScale: number, clientPoint?: Point) => {
+    const canvas = canvasRef.current;
+    const currentScale = scaleRef.current;
+    const currentOffset = offsetRef.current;
+    const clamped = clampScale(nextScale);
+    if (!canvas) {
+      applyView(clamped, currentOffset);
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const x = clientPoint ? clientPoint.x - (rect.left + rect.width / 2) : 0;
+    const y = clientPoint ? clientPoint.y - (rect.top + rect.height / 2) : 0;
+    const contentX = (x - currentOffset.x) / currentScale;
+    const contentY = (y - currentOffset.y) / currentScale;
+    applyView(clamped, { x: x - contentX * clamped, y: y - contentY * clamped });
+  }, [applyView]);
+
+  const startPinch = useCallback(() => {
+    const canvas = canvasRef.current;
+    const [first, second] = Array.from(pointers.current.values());
+    if (!canvas || !first || !second) return;
+    const rect = canvas.getBoundingClientRect();
+    const midX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
+    const midY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
+    const distance = Math.hypot(first.x - second.x, first.y - second.y);
+    const currentScale = scaleRef.current;
+    const currentOffset = offsetRef.current;
+    gesture.current = {
+      kind: 'pinch',
+      startDistance: Math.max(distance, 10),
+      startScale: currentScale,
+      anchor: { x: (midX - currentOffset.x) / currentScale, y: (midY - currentOffset.y) / currentScale },
+    };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let gestureStartScale = scaleRef.current;
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const factor = Math.min(1.25, Math.max(0.8, Math.exp(-event.deltaY * 0.002)));
+      zoomAt(scaleRef.current * factor, { x: event.clientX, y: event.clientY });
+    };
+    const handleGestureStart = (event: Event) => {
+      event.preventDefault();
+      safariGestureActive.current = true;
+      gestureStartScale = scaleRef.current;
+    };
+    const handleGestureChange = (event: Event) => {
+      event.preventDefault();
+      const gestureEvent = event as Event & { scale?: number; clientX?: number; clientY?: number };
+      const point = typeof gestureEvent.clientX === 'number' && typeof gestureEvent.clientY === 'number'
+        ? { x: gestureEvent.clientX, y: gestureEvent.clientY }
+        : undefined;
+      zoomAt(gestureStartScale * (gestureEvent.scale ?? 1), point);
+    };
+    const handleGestureEnd = (event: Event) => {
+      event.preventDefault();
+      safariGestureActive.current = false;
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    canvas.addEventListener('gesturestart', handleGestureStart, { passive: false });
+    canvas.addEventListener('gesturechange', handleGestureChange, { passive: false });
+    canvas.addEventListener('gestureend', handleGestureEnd, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('gesturestart', handleGestureStart);
+      canvas.removeEventListener('gesturechange', handleGestureChange);
+      canvas.removeEventListener('gestureend', handleGestureEnd);
+    };
+  }, [zoomAt]);
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) {
+      gesture.current = {
+        kind: 'pan',
+        pointerId: event.pointerId,
+        start: { x: event.clientX, y: event.clientY },
+        startOffset: offsetRef.current,
+      };
+    } else if (pointers.current.size === 2 && !safariGestureActive.current) {
+      startPinch();
+    }
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (safariGestureActive.current && pointers.current.size >= 2) return;
+    const current = gesture.current;
+    if (!current) return;
+
+    if (current.kind === 'pan') {
+      if (current.pointerId !== event.pointerId) return;
+      applyView(scaleRef.current, {
+        x: current.startOffset.x + event.clientX - current.start.x,
+        y: current.startOffset.y + event.clientY - current.start.y,
+      });
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    const [first, second] = Array.from(pointers.current.values());
+    if (!canvas || !first || !second) return;
+    const rect = canvas.getBoundingClientRect();
+    const midX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
+    const midY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
+    const distance = Math.hypot(first.x - second.x, first.y - second.y);
+    const nextScale = clampScale(current.startScale * distance / current.startDistance);
+    applyView(nextScale, {
+      x: midX - current.anchor.x * nextScale,
+      y: midY - current.anchor.y * nextScale,
+    });
+  }
+
+  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.delete(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (pointers.current.size === 1) {
+      const [pointerId, point] = Array.from(pointers.current.entries())[0];
+      gesture.current = { kind: 'pan', pointerId, start: point, startOffset: offsetRef.current };
+    } else if (pointers.current.size === 0) {
+      gesture.current = null;
+    }
+  }
+
+  return (
+    <div className="image-preview-stage">
+      <div
+        ref={canvasRef}
+        className="image-preview-canvas"
+        role="region"
+        aria-label="Interactive image preview"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+      >
+        {/* Images are served inline through the authenticated route; no storage URL is exposed. */}
+        <img
+          draggable={false}
+          alt={title}
+          src={`/api/resources/${id}/file`}
+          style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
+        />
+      </div>
+      <div className="image-preview-controls" role="group" aria-label="Image zoom controls">
+        <button type="button" onClick={() => zoomAt(scaleRef.current * 1.25)}>Zoom in</button>
+        <button type="button" onClick={() => zoomAt(scaleRef.current / 1.25)}>Zoom out</button>
+        <button type="button" onClick={() => applyView(1, { x: 0, y: 0 })}>Reset</button>
+        <span className="image-preview-zoom-value" aria-live="polite">{Math.round(scale * 100)}%</span>
+      </div>
     </div>
-  </div>;
+  );
 }

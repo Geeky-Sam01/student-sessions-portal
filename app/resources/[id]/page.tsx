@@ -14,5 +14,11 @@ export default async function ResourcePreview({ params }: { params: Promise<{ id
   if (!Number.isSafeInteger(id) || id < 1) notFound();
   const item = (await sql`select id,title,blob_path from resources where id=${id}`)[0];
   if (!item?.blob_path) notFound();
-  return <div><header className="page-header"><div><h1 className="page-title">{item.title}</h1><p className="page-subtitle">In-app image preview</p></div><Link className="btn-secondary" href="/resources">Back to resources</Link></header><ImagePreview id={id} title={item.title} /></div>;
+  return <div className="image-preview-page">
+    <header className="image-preview-header">
+      <h1 className="image-preview-title">{item.title}</h1>
+      <Link className="btn-secondary image-preview-back" href="/resources">Back to resources</Link>
+    </header>
+    <ImagePreview id={id} title={item.title} />
+  </div>;
 }
