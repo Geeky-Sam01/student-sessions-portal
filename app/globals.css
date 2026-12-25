@@ -834,6 +834,48 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   background: var(--color-field);
 }
 .interview-grade p { color: var(--color-muted); line-height: 1.55; }
+.interview-grade-dims {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 14px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.interview-grade-dims li { display: grid; gap: 5px; min-width: 0; }
+.interview-grade-dim-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.interview-grade-bar { height: 5px; overflow: hidden; border-radius: 999px; background: #ffffff12; }
+.interview-grade-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
+.interview-grade-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+.interview-grade-lists h4 {
+  margin: 0 0 4px;
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.interview-grade-lists ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--color-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
 @media (prefers-reduced-motion: no-preference) {
   @keyframes portal-enter {
     from { opacity: .55; transform: translateY(6px); }
