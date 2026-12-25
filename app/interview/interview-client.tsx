@@ -52,7 +52,14 @@ export type InterviewAttemptSummary = {
   durationSeconds: number;
   endReason: string;
   counted: boolean;
-  grade: { score: number; summary: string } | null;
+  grade: {
+    score: number;
+    summary: string;
+    dimensions: Array<{ name: string; score: number }>;
+    strengths: string[];
+    improvements: string[];
+    nextSteps: string[];
+  } | null;
 };
 
 type InterviewClientProps = {
@@ -1325,6 +1332,49 @@ export function InterviewClient({
                       {attempt.grade && <div className="interview-grade">
                         <strong>Interview grade · {attempt.grade.score}/100</strong>
                         <p>{attempt.grade.summary}</p>
+                        {attempt.grade.dimensions.length > 0 && (
+                          <ul className="interview-grade-dims" aria-label="Dimension scores">
+                            {attempt.grade.dimensions.map((dimension) => (
+                              <li key={dimension.name}>
+                                <div className="interview-grade-dim-head">
+                                  <span>{dimension.name}</span>
+                                  <span className="tabular-nums">{dimension.score}</span>
+                                </div>
+                                <div className="interview-grade-bar" aria-hidden="true">
+                                  <span style={{ width: `${Math.max(0, Math.min(100, dimension.score))}%` }} />
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {(attempt.grade.strengths.length > 0 || attempt.grade.improvements.length > 0 || attempt.grade.nextSteps.length > 0) && (
+                          <div className="interview-grade-lists">
+                            {attempt.grade.strengths.length > 0 && (
+                              <div>
+                                <h4>Strengths</h4>
+                                <ul>
+                                  {attempt.grade.strengths.map((item, index) => <li key={index}>{item}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                            {attempt.grade.improvements.length > 0 && (
+                              <div>
+                                <h4>Improvements</h4>
+                                <ul>
+                                  {attempt.grade.improvements.map((item, index) => <li key={index}>{item}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                            {attempt.grade.nextSteps.length > 0 && (
+                              <div>
+                                <h4>Next steps</h4>
+                                <ul>
+                                  {attempt.grade.nextSteps.map((item, index) => <li key={index}>{item}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>}
                     </li>
                   ))}

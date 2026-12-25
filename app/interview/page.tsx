@@ -127,7 +127,14 @@ export default async function InterviewPage() {
       durationSeconds: Math.max(0, Number(row.duration_seconds ?? 0)),
       endReason,
       counted: endReason !== 'error',
-      grade: grade ? { score: grade.overallScore, summary: grade.summary } : null,
+      grade: grade ? {
+        score: grade.overallScore,
+        summary: grade.summary,
+        dimensions: grade.dimensions.map((dimension) => ({ name: dimension.name, score: dimension.score })),
+        strengths: grade.strengths,
+        improvements: grade.improvements,
+        nextSteps: grade.nextSteps,
+      } : null,
     };
   });
 
