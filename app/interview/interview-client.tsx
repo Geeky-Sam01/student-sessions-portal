@@ -103,6 +103,7 @@ type Timers = {
 
 const TRANSCRIPTION_TOPIC = 'lk.transcription';
 const END_FALLBACK_MS = 8000;
+const PENDING_STATUS_GRACE_MS = 30000;
 const DISCONNECT_DELAY_MS = 600;
 const AGENT_LEFT_GRACE_MS = 2500;
 const TIME_UP_GRACE_SECONDS = 20;
@@ -195,6 +196,12 @@ function outcomeCopy(outcome: Outcome): {
 } {
   const custom = typeof outcome.message === 'string' && outcome.message.trim() ? outcome.message.trim() : '';
   switch (outcome.reason) {
+    case 'pending':
+      return {
+        tone: 'error',
+        title: 'Interview ending',
+        body: 'The attempt result is not yet confirmed. Check Recent attempts for the recorded result.',
+      };
     case 'completed':
       return {
         tone: 'success',
@@ -235,9 +242,7 @@ function outcomeCopy(outcome: Outcome): {
       return {
         tone: 'error',
         title: outcome.connectionLost ? 'Connection lost' : 'Interview interrupted',
-        body: outcome.connectionLost
-          ? "Connection lost. This network-error attempt doesn't count against your allowance."
-          : 'Connection problem — this attempt does not count against your allowance.',
+        body: 'The interview was interrupted. Check Recent attempts for the recorded result.',
         detail: custom || undefined,
       };
     default:
@@ -511,6 +516,32 @@ export function InterviewClient({
     }, DISCONNECT_DELAY_MS);
   }
 
+  function showPendingOutcome() {
+    if (finishedRef.current || !mountedRef.current) return;
+    const room = roomRef.current;
+    clearTimer('tick');
+    phaseRef.current = 'ended';
+    setOutcome({ reason: 'pending', connectionLost: false });
+    setPhase('ended');
+    setEnding(false);
+    router.refresh();
+    if (room && timersRef.current.disconnect === undefined) {
+      timersRef.current.disconnect = window.setTimeout(() => {
+        delete timersRef.current.disconnect;
+        if (roomRef.current === room && endingRef.current && !finishedRef.current) {
+          finalize({ reason: 'pending' });
+        }
+      }, PENDING_STATUS_GRACE_MS);
+    }
+  }
+
+  function stopMicrophone(room: LiveKitRoom) {
+    for (const publication of room.localParticipant.audioTrackPublications.values()) {
+      publication.track?.stop();
+    }
+    void room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+  }
+
   function startTimer() {
     clearTimer('tick');
     timersRef.current.tick = window.setInterval(() => {
@@ -519,7 +550,9 @@ export function InterviewClient({
       const elapsed = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
       setElapsedSeconds(elapsed);
       if (!finishedRef.current && elapsed >= maxSecondsRef.current + TIME_UP_GRACE_SECONDS) {
-        finalize({ reason: 'hard_cap', message: 'Time limit reached.' });
+        endingRef.current = true;
+        if (roomRef.current) stopMicrophone(roomRef.current);
+        showPendingOutcome();
       }
     }, 500);
   }
@@ -861,7 +894,7 @@ export function InterviewClient({
     activeRoom.on(roomEvents.Disconnected, () => {
       if (intentionalRef.current || finishedRef.current || !mountedRef.current) return;
       if (endingRef.current) {
-        finalize({ reason: 'student_left' });
+        finalize({ reason: 'pending' });
         return;
       }
       finalize({ reason: 'connection_lost', connectionLost: true });
@@ -913,6 +946,10 @@ export function InterviewClient({
       console.warn('interview microphone failed', error);
       micReady = false;
     }
+    if (!mountedRef.current || roomRef.current !== activeRoom || endingRef.current || finishedRef.current) {
+      stopMicrophone(activeRoom);
+      return;
+    }
     if (!micReady) {
       if (!mountedRef.current) return;
       try {
@@ -943,6 +980,7 @@ export function InterviewClient({
     if (!room || phaseRef.current !== 'active' || endingRef.current || finishedRef.current) return;
     endingRef.current = true;
     setEnding(true);
+    stopMicrophone(room);
     updateSilenceCountdown(null);
     setStatusMessage('Ending interview…');
 
@@ -950,15 +988,15 @@ export function InterviewClient({
     clearTimer('agentLeft');
     timersRef.current.endFallback = window.setTimeout(() => {
       delete timersRef.current.endFallback;
-      if (finishedRef.current) return;
-      finalize({ reason: 'student_left' });
+      if (roomRef.current !== room || !endingRef.current || finishedRef.current) return;
+      showPendingOutcome();
     }, END_FALLBACK_MS);
 
     try {
       await postControl(room, { type: 'end' });
     } catch (error) {
       console.warn('interview end control failed', error);
-      if (!finishedRef.current) finalize({ reason: 'student_left' });
+      if (roomRef.current === room && endingRef.current && !finishedRef.current) showPendingOutcome();
     }
   }
 
@@ -988,6 +1026,10 @@ export function InterviewClient({
     const nextMuted = !micMuted;
     try {
       await room.localParticipant.setMicrophoneEnabled(!nextMuted);
+      if (roomRef.current !== room || endingRef.current || finishedRef.current || !mountedRef.current) {
+        stopMicrophone(room);
+        return;
+      }
       if (mountedRef.current) setMicMuted(!room.localParticipant.isMicrophoneEnabled);
     } catch (error) {
       console.warn('interview microphone toggle failed', error);
@@ -1596,13 +1638,13 @@ export function InterviewClient({
                     <dd className="tabular-nums">{formatInterviewSeconds(outcome.durationSeconds)}</dd>
                   </div>
                 )}
-                <div>
+                {copy.tone !== 'error' && <div>
                   <dt>{trial ? 'Interview access' : 'Weekly attempts remaining'}</dt>
                   <dd className="tabular-nums">
                     {trial ? (locked ? 'Locked' : 'Free trial') : `${remaining} of ${weeklyCap}`}
                   </dd>
-                </div>
-                {bonusAvailable > 0 && (
+                </div>}
+                {copy.tone !== 'error' && bonusAvailable > 0 && (
                   <div>
                     <dt>Extra attempts available</dt>
                     <dd className="tabular-nums">{bonusAvailable}</dd>
@@ -1610,14 +1652,14 @@ export function InterviewClient({
                 )}
               </dl>
 
-              {trial && locked && <p className="interview-note">{lockMessage} {advanceLink}</p>}
+              {trial && locked && copy.tone !== 'error' && <p className="interview-note">{lockMessage} {advanceLink}</p>}
               {!trial && copy.tone !== 'error' && (
                 <p className="interview-note">
                   This interview used one attempt. Technical errors don’t count.
                 </p>
               )}
 
-              {weeklyLimitWarning}
+              {copy.tone !== 'error' && weeklyLimitWarning}
 
               <div className="interview-actions">
                 <button

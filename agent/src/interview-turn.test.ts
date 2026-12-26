@@ -443,3 +443,19 @@ test('a duplicate delivery of the same user turn has no second side effect', asy
   assert.deepEqual(writes, ['1:covered']);
   assert.equal(tracker.position, 2);
 });
+
+test('a stale primary cannot replace an interrupted mandatory prompt', async () => {
+  const plan: InterviewPlanCheckpoint[] = [{ id: 91, phase: 'technical', question: 'Primary?', followUps: [{ text: 'Required follow-up?', required: true }], required: true }];
+  const tracker = new CheckpointTracker(plan, {}, async () => {});
+  const agent = new InterviewTurnAgent({ instructions: 'Interview.', tracker, model: new ScriptedModel([]), isCue: () => false, isActive: () => true, onSave: () => {}, onProgress: () => {}, onDecisionMiss: () => {} });
+  agent.nextQuestion();
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: 'Primary?' }));
+  tracker.candidateSpoke('A meaningful answer.');
+  assert.equal(await tracker.record(1, true), 'saved');
+  assert.equal(agent.nextQuestion('Primary?'), 'Required follow-up?');
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: 'Required follow-up?', interrupted: true }));
+  assert.equal(tracker.awaitingAnswer, false);
+  assert.equal(agent.nextQuestion('Primary?'), 'Required follow-up?');
+  agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: 'Required follow-up?' }));
+  assert.equal(tracker.awaitingAnswer, true);
+});

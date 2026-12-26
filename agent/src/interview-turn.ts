@@ -93,7 +93,7 @@ export class InterviewTurnAgent extends Agent {
   nextQuestion(text?: string): string {
     const current = this.options.tracker.current;
     if (!current) return '';
-    const prompt = text || this.options.tracker.currentPrompt || this.responseStyle.followUp(current);
+    const prompt = this.options.tracker.currentPrompt || text || this.responseStyle.followUp(current);
     const question = prompt.replace(/\s+/g, ' ').trim();
     this.questionToSpeak = { id: current.id, text: question };
     return question;
@@ -106,7 +106,7 @@ export class InterviewTurnAgent extends Agent {
     if (!message.textContent?.replace(/\s+/g, ' ').trim().endsWith(question.text)) return;
     this.questionToSpeak = undefined;
     this.lastQuestion = question;
-    this.options.tracker.interviewerSpoke();
+    this.options.tracker.interviewerSpoke(message.textContent);
     this.responseStyle.questionPlayed(current, question.text);
   }
 
@@ -238,7 +238,7 @@ export class InterviewTurnAgent extends Agent {
     const current = tracker.current;
     if (!current) return this.finishReply('completed', user.id, currentTurn);
     const position = tracker.position;
-    const asked = this.lastQuestion?.id === current.id ? this.lastQuestion.text : undefined;
+    const asked = tracker.currentPrompt ?? (this.lastQuestion?.id === current.id ? this.lastQuestion.text : undefined);
     const earlierAnswers = this.recentAnswers?.id === current.id ? this.recentAnswers.turns : [];
     const decision = await this.decide(answer, current.question, asked, current.required, earlierAnswers, user.id, controller.signal, currentTurn);
     if (!currentTurn() || tracker.current?.id !== current.id || tracker.position !== position) return output();

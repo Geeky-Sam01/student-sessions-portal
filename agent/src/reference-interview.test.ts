@@ -162,3 +162,26 @@ test('reference flow records refusal and inability as distinct terminal outcomes
     assert.deepEqual(finishes, []);
   }
 });
+
+test('reference tools cannot start a checkpoint write during wrap-up', async () => {
+  const writes: string[] = [];
+  const plan = [checkpoints[1]];
+  const tracker = new CheckpointTracker(plan, {}, async (id, status) => { writes.push(`${id}:${status}`); });
+  const events: string[] = [];
+  const [, record, skip] = createReferenceInterviewTools({
+    tracker, checkpoints: plan, isClosing: () => true,
+    onSave: () => { events.push('save'); },
+    onProgress: async () => { events.push('progress'); },
+    onFinish: () => { events.push('finish'); },
+  });
+  const context = { ctx: {} as RunContext } as Parameters<typeof record.execute>[1];
+  tracker.interviewerSpoke();
+  tracker.candidateSpoke('I would prefer to skip this question.');
+  for (const result of [await record.execute({ checkpointIndex: 1, covered: true }, context), await skip.execute({ checkpointIndex: 1 }, context)]) {
+    assert.ok(result instanceof ToolResult);
+    assert.equal(result.replyRequired, false);
+  }
+  assert.deepEqual(writes, []);
+  assert.deepEqual(events, []);
+  assert.equal(tracker.position, 1);
+});

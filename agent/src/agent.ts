@@ -4,6 +4,7 @@
 
 import './bootstrap';
 import { createGoodbyeScheduler } from './goodbye';
+import { checkpointPersistenceFailed, finalizationMessage, waitForPersistence } from './recovery';
 
 import {
   Agent,
@@ -354,9 +355,9 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
   const claimAt = Date.now();
   const claimed = await sql`
-    update interview_attempts set worker_claimed_at=coalesce(worker_claimed_at, ${claimAt})
+    update interview_attempts set worker_claimed_at=${claimAt}
     where id=${meta.attemptId} and ended_at is null
-      and (worker_claimed_at is not null or started_at > ${claimAt - INTERVIEW_WORKER_CLAIM_TIMEOUT_MS})
+      and worker_claimed_at is null and started_at > ${claimAt - INTERVIEW_WORKER_CLAIM_TIMEOUT_MS}
     returning id
   `;
   if (!claimed.length) {
@@ -390,7 +391,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     finishPromise: null as Promise<void> | null,
     dbPromise: null as Promise<void> | null,
     dbDone: false,
+    dbReason: null as InterviewEndReason | null,
     messageChain: Promise.resolve() as Promise<void>,
+    messagePersistenceFailed: false,
+    checkpointPersistenceFailed: false,
     progressChain: Promise.resolve() as Promise<void>,
     plan: null as InterviewPlan | null,
     tracker: null as CheckpointTracker | null,
@@ -467,6 +471,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
             values (${state.attemptId}, ${seq}, ${role}, ${text}, ${createdAt})
           `;
         } catch (error) {
+          state.messagePersistenceFailed = true;
           logWarn('Could not persist interview message.', error);
         }
       })
@@ -576,7 +581,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       const estCostUsd = estimateInterviewCostUsd(totals, process.env);
       const modelsUsed = JSON.stringify(usage.models);
       try {
-        await sql`
+        const updated = await sql`
           update interview_attempts
           set ended_at=${endedAt},
               end_reason=${reason},
@@ -588,8 +593,16 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
               est_cost_usd=${estCostUsd},
               models_used=${modelsUsed}
           where id=${state.attemptId} and ended_at is null
+          returning end_reason
         `;
+        if (!updated.length) {
+          const existing = await sql`select ended_at, end_reason from interview_attempts where id=${state.attemptId}`;
+          if (!existing.length || existing[0].ended_at == null || existing[0].end_reason !== reason) {
+            throw new Error('Attempt finalization conflicts with its stored state.');
+          }
+        }
         state.dbDone = true;
+        state.dbReason = reason;
         logInfo('Attempt finalized', {
           attemptId: state.attemptId,
           reason,
@@ -608,12 +621,12 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     return promise;
   }
 
-  async function closeSessionBounded(activeSession: AgentSession | null): Promise<void> {
-    if (!activeSession) return;
+  async function closeSessionBounded(activeSession: AgentSession | null): Promise<boolean> {
+    if (!activeSession) return true;
     try {
-      await withTimeout(activeSession.close(), SESSION_CLOSE_TIMEOUT_MS, 'session close');
-    } catch (error) {
-      logDebug('session close threw', error);
+      return await waitForPersistence(activeSession.close(), SESSION_CLOSE_TIMEOUT_MS);
+    } catch {
+      return false;
     }
   }
 
@@ -653,30 +666,35 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
     state.finishPromise = (async () => {
       clearAllTimers();
-      const message = options.message ?? END_MESSAGES[reason];
-      const statusState: InterviewStatusMessage['state'] = reason === 'error' ? 'error' : 'ended';
-
-      // Tell the student why the interview ended while the room is still connected.
-      await publishStatus(room, statusState, message, reason, state.tracker?.progress);
-
       // Stop the voice session promptly (also halts any in-flight generation/TTS).
       const activeSession = session;
-      await closeSessionBounded(activeSession);
+      const sessionClosed = await closeSessionBounded(activeSession);
       await sleep(STATUS_FLUSH_MS);
 
       // Let queued transcript and checkpoint writes drain before finalizing the attempt row.
-      await Promise.all([
-        withTimeout(state.messageChain, TRANSCRIPT_FLUSH_TIMEOUT_MS, 'transcript flush'),
-        withTimeout(state.progressChain, TRANSCRIPT_FLUSH_TIMEOUT_MS, 'checkpoint flush'),
+      const [messagesSaved, progressSaved] = await Promise.all([
+        waitForPersistence(state.messageChain, TRANSCRIPT_FLUSH_TIMEOUT_MS),
+        waitForPersistence(state.progressChain, TRANSCRIPT_FLUSH_TIMEOUT_MS),
       ]);
+      const finalReason = sessionClosed && messagesSaved && progressSaved && !state.messagePersistenceFailed && !state.checkpointPersistenceFailed ? reason : 'error';
 
       // Snapshot usage after the session is closed so final metrics are included.
       const usage = collectUsageSnapshot();
-      try {
-        await finalizeAttemptRecord(reason, { durationOverrideSeconds: options.durationOverrideSeconds, usage });
-      } catch {
-        // finalizeAttemptRecord already logged; the shutdown callback retries once the job tears down.
+      const finalized = await waitForPersistence(
+        finalizeAttemptRecord(finalReason, { durationOverrideSeconds: options.durationOverrideSeconds, usage }),
+        TRANSCRIPT_FLUSH_TIMEOUT_MS,
+      );
+      if (!finalized && !state.dbPromise) {
+        await waitForPersistence(
+          finalizeAttemptRecord(finalReason, { durationOverrideSeconds: options.durationOverrideSeconds, usage }),
+          TRANSCRIPT_FLUSH_TIMEOUT_MS,
+        );
       }
+      const publishedReason = state.dbReason ?? 'error';
+      const message = state.dbDone ? (publishedReason === reason ? (options.message ?? END_MESSAGES[reason]) : END_MESSAGES[publishedReason]) : finalizationMessage(false);
+      const statusState: InterviewStatusMessage['state'] = publishedReason === 'error' ? 'error' : 'ended';
+      await publishStatus(room, statusState, message, publishedReason, state.tracker?.progress);
+      await sleep(STATUS_FLUSH_MS);
 
       try {
         await withTimeout(room.disconnect(), ROOM_DISCONNECT_TIMEOUT_MS, 'room disconnect');
@@ -874,16 +892,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     try {
       if (state.finishPromise) {
         await withTimeout(state.finishPromise, 9_000, 'finish during shutdown');
-        return;
       }
       if (state.dbPromise) {
         await withTimeout(state.dbPromise, 5_000, 'db finalize during shutdown');
-        return;
       }
       if (state.dbDone) return;
       logWarn('Job shutting down before finish(); recording an error-exempt attempt.');
-      await publishStatus(room, 'error', END_MESSAGES.error, 'error');
-      await finalizeAttemptRecord('error', { usage: collectUsageSnapshot() });
+      await publishStatus(room, 'error', finalizationMessage(false), 'error');
+      await waitForPersistence(finalizeAttemptRecord('error', { usage: collectUsageSnapshot() }), 5_000);
     } catch (error) {
       logError('Shutdown callback failed.', error);
     }
@@ -902,7 +918,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       logError('Could not connect to the interview room.', error);
       await sleep(STATUS_FLUSH_MS).catch(() => undefined);
       try {
-        await finalizeAttemptRecord('error', { durationOverrideSeconds: 0, usage: emptyUsageSnapshot() });
+        await waitForPersistence(finalizeAttemptRecord('error', { durationOverrideSeconds: 0, usage: emptyUsageSnapshot() }), 5_000);
       } catch {
         // Logged inside finalizeAttemptRecord.
       }
@@ -1119,7 +1135,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       decisionDeadlineMs: readInterviewDecisionDeadline(),
       isCue: (text) => state.cueMessages.has(text),
       isActive: () => openingDone && !wrappingUp && !toolEndRequested && !state.finishPromise && !timers.reconnect,
-      onSave: (work) => { state.progressChain = work.then(() => undefined); },
+      onSave: (work) => { state.progressChain = work.then((result) => { state.checkpointPersistenceFailed = checkpointPersistenceFailed(state.checkpointPersistenceFailed, result); }, () => { state.checkpointPersistenceFailed = true; }); },
       onProgress: (position, action) => {
         logInfo('Saved checkpoint decision', { attemptId: state.attemptId, position, action });
         if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
@@ -1136,7 +1152,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         tracker: state.tracker!,
         checkpoints: state.plan?.checkpoints ?? [],
         isClosing: () => wrappingUp || toolEndRequested || Boolean(state.finishPromise),
-        onSave: (work) => { state.progressChain = work.then(() => undefined); },
+        onSave: (work) => { state.progressChain = work.then((result) => { state.checkpointPersistenceFailed = checkpointPersistenceFailed(state.checkpointPersistenceFailed, result); }, () => { state.checkpointPersistenceFailed = true; }); },
         timing: turnMetrics,
         onProgress: () => publishStatus(room, 'listening', '', undefined, state.tracker?.progress),
         onFinish: (reason, context) => {
