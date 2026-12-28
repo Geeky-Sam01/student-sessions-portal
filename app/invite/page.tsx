@@ -26,7 +26,7 @@ async function setPassword(f: FormData) {
     redirect('/invite?error=expired');
   }
   if (password.length < 8) redirect(`/invite?token=${encodeURIComponent(token)}&error=short`);
-  if (password.length > 128) redirect(`/invite?token=${encodeURIComponent(token)}&error=long`);
+  if (Buffer.byteLength(password, 'utf8') > 72) redirect(`/invite?token=${encodeURIComponent(token)}&error=long`);
   const hash = await bcrypt.hash(password, 10);
   if (!(await completePasswordInvite(token, hash))) {
     await recordFailedInvite(keys.ip);
@@ -46,7 +46,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
         {error === 'expired' && <p role="alert" className="alert-error">This invite link is invalid, expired, or already used. Ask your administrator for a new link.</p>}
         {error === 'locked' && <p role="alert" className="alert-error">Too many setup attempts. Wait 15 minutes, then try again.</p>}
         {error === 'short' && <p role="alert" className="alert-error">Use at least 8 characters for your password.</p>}
-        {error === 'long' && <p role="alert" className="alert-error">Use 128 characters or fewer for your password.</p>}
+        {error === 'long' && <p role="alert" className="alert-error">Use a password of at most 72 UTF-8 bytes.</p>}
         {!token ? <p role="alert" className="alert-error">This invite link is missing its token.</p> : !username ? <p role="alert" className="alert-error">This invite link is invalid, expired, or already used. Ask your administrator to reset your password.</p> : <>
           <input type="hidden" name="token" value={token} />
           <label className="field-label">Username

@@ -18,14 +18,17 @@ async function signIn(f: FormData) {
   const ip = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   const keys = loginBucketKeys(ip, username);
   if (ip !== 'unknown' && await isLoginIpBlocked(keys.ip)) redirect('/login?e=1&locked=1');
+  if (!(await allowLoginAttempt(keys.account))) redirect('/login?e=1&locked=1');
   if (!(await allowLoginAttempt(keys.pair))) redirect('/login?e=1&locked=1');
 
   const r = await sql`select id,password_hash from users where username=${username}`;
-  if (!r[0] || !(await bcrypt.compare(password, r[0].password_hash))) {
+  const valid = await bcrypt.compare(password, r[0]?.password_hash ?? '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.');
+  if (!r[0] || !valid) {
     const ipLocked = ip !== 'unknown' && await recordFailedLogin(keys.ip);
     redirect(ipLocked ? '/login?e=1&locked=1' : '/login?e=1');
   }
   await clearLoginBucket(keys.pair);
+  await clearLoginBucket(keys.account);
   await login(r[0].id, remember);
   redirect('/sessions');
 }

@@ -67,3 +67,36 @@ function getSql(): Promise<Sql> {
 // Same tagged-template API as the Neon driver, but backed by SQLite locally.
 export const sql: Sql = ((strings, ...values) =>
   getSql().then((run) => run(strings, ...values))) as Sql;
+
+// The token claim and password update must commit or roll back together.
+export async function consumePasswordInvite(hash: string, passwordHash: string, now: number, onboardedAt: string, accessUntil: string): Promise<boolean> {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) throw new Error('DATABASE_URL is not set.');
+  if (/^postgres(ql)?:\/\//i.test(url)) {
+    const pg = neon(url);
+    const rows = await pg`with claimed as (
+      update password_setup_tokens set used_at=${now}, token_ciphertext=null
+      where token_hash=${hash} and used_at is null and revoked_at is null and expires_at>${now}
+        and exists (select 1 from users where users.id=password_setup_tokens.user_id and users.role='student')
+      returning user_id
+    ) update users set password_hash=${passwordHash}, token_version=token_version+1,
+      onboarded_at=${onboardedAt}, access_until=${accessUntil}
+      where id in (select user_id from claimed) and role='student' returning id`;
+    return rows.length > 0;
+  }
+  const sqlite = (process as any).getBuiltinModule('node:sqlite');
+  const db = new sqlite.DatabaseSync(sqliteFile(url));
+  db.exec('PRAGMA busy_timeout = 5000');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const claim = db.prepare(`update password_setup_tokens set used_at=?, token_ciphertext=null
+      where token_hash=? and used_at is null and revoked_at is null and expires_at>?
+      and exists (select 1 from users where users.id=password_setup_tokens.user_id and users.role='student') returning user_id`).get(now, hash, now);
+    if (!claim) { db.exec('ROLLBACK'); return false; }
+    const result = db.prepare(`update users set password_hash=?,token_version=token_version+1,onboarded_at=?,access_until=? where id=? and role='student'`).run(passwordHash, onboardedAt, accessUntil, claim.user_id);
+    if (result.changes !== 1) throw new Error('Invite student no longer exists.');
+    db.exec('COMMIT');
+    return true;
+  } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; }
+  finally { db.close(); }
+}
