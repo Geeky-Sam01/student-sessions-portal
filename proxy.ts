@@ -13,7 +13,7 @@ export async function proxy(r: NextRequest) {
   ) return NextResponse.next();
 
   try {
-    await jwtVerify(token || '', authSecret());
+    await jwtVerify(token || '', authSecret(), { algorithms: ['HS256'] });
     return NextResponse.next();
   } catch {
     return NextResponse.redirect(new URL('/login', r.url));

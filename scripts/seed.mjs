@@ -8,7 +8,7 @@ if (!url) throw new Error('DATABASE_URL is not set. Add it to .env.local.');
 
 const username = (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
-if (!password) throw new Error('Set ADMIN_PASSWORD in .env.local.');
+if (!password || ['change-me', 'password', 'admin'].includes(password.toLowerCase())) throw new Error('Set a strong ADMIN_PASSWORD in .env.local.');
 
 const hash = await bcrypt.hash(password, 10);
 const isPostgres = /^postgres(ql)?:\/\//i.test(url);
@@ -86,10 +86,11 @@ if (isPostgres) {
     `create table if not exists interview_attempt_checkpoints(attempt_id int not null references interview_attempts(id) on delete cascade, question_id int not null, status text not null default 'asked', updated_at bigint not null, primary key(attempt_id, question_id))`,
   );
   await sql.query(`create table if not exists interview_messages(attempt_id int not null references interview_attempts(id) on delete cascade, seq int not null, role text not null, text text not null, created_at bigint not null, primary key(attempt_id, seq))`);
-  await sql.query(
-    `insert into users(username,name,password_hash,role) values ($1,'Admin',$2,'admin') on conflict (username) do update set name='Admin', password_hash=$2, role='admin'`,
+  const seededAdmin = await sql.query(
+    `insert into users(username,name,password_hash,role) values ($1,'Admin',$2,'admin') on conflict (username) do update set name='Admin', password_hash=$2, token_version=users.token_version+1 where users.role='admin' returning id`,
     [username, hash],
   );
+  if (!seededAdmin.length) throw new Error('ADMIN_USERNAME belongs to a non-admin account. Choose a different username.');
 } else {
   let file = url.startsWith('file:') ? url.slice('file:'.length) : url;
   if (!path.isAbsolute(file)) file = path.join(process.cwd(), file);
@@ -188,10 +189,11 @@ if (isPostgres) {
     `create table if not exists interview_attempt_checkpoints(attempt_id integer not null references interview_attempts(id) on delete cascade, question_id integer not null, status text not null default 'asked', updated_at integer not null, primary key(attempt_id, question_id))`,
   );
   db.exec(`create table if not exists interview_messages(attempt_id integer not null references interview_attempts(id) on delete cascade, seq integer not null, role text not null, text text not null, created_at integer not null, primary key(attempt_id, seq))`);
-  db.prepare(
+  const seededAdmin = db.prepare(
     `insert into users(username,name,password_hash,role) values (?,?,?, 'admin')
-     on conflict (username) do update set name=excluded.name, password_hash=excluded.password_hash, role='admin'`,
-  ).run(username, 'Admin', hash);
+     on conflict (username) do update set name=excluded.name, password_hash=excluded.password_hash, token_version=users.token_version+1 where users.role='admin' returning id`,
+  ).get(username, 'Admin', hash);
+  if (!seededAdmin) throw new Error('ADMIN_USERNAME belongs to a non-admin account. Choose a different username.');
   db.close();
 }
 

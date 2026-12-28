@@ -23,6 +23,7 @@ export function rateLimitBucketKey(scope: string, value: string) {
 export function loginBucketKeys(ip: string, username: string) {
   return {
     pair: hashBucket('login-pair', `${ip}\0${username}`),
+    account: hashBucket('login-account', username),
     ip: hashBucket('login-ip', ip),
   };
 }

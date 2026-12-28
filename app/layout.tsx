@@ -6,6 +6,8 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { GeistSans } from 'geist/font/sans';
 import { me } from '@/lib/auth';
+import { sql } from '@/lib/db';
+import { securityAudit } from '@/lib/security-audit';
 import { SideNav } from './side-nav';
 import { SidebarToggle } from './sidebar-toggle';
 import { Breadcrumbs } from './breadcrumbs';
@@ -18,6 +20,11 @@ import { MobileStudentNav } from './mobile-student-nav';
 
 async function logoutAction() {
   'use server';
+  const user = await me();
+  if (user) {
+    await sql`update users set token_version=token_version+1 where id=${user.id}`;
+    securityAudit('sessions_revoked', { userId: Number(user.id) });
+  }
   (await cookies()).delete('s');
   redirect('/login');
 }

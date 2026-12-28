@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { CalendarPlus, Mic, MicOff, Plus, Trash2 } from 'lucide-react';
 import { FormButton } from '@/app/form-button';
 import { sql } from '@/lib/db';
+import { securityAudit } from '@/lib/security-audit';
 import { need } from '@/lib/auth';
 import { fail, succeed } from '@/lib/validate';
 import { InviteStudentForm } from './invite-student-form';
@@ -27,12 +28,16 @@ async function pw(f: FormData) {
   if (!Number.isInteger(id) || id < 1) fail('/admin/students', 'Invalid student.');
   if (password.length < 8) fail('/admin/students', 'Password must be at least 8 characters.');
 
+  if (Buffer.byteLength(password, 'utf8') > 72) fail('/admin/students', 'Password must be at most 72 bytes.');
+
   const exists = await sql`select id from users where id=${id} and role='student'`;
   if (!exists.length) fail('/admin/students', 'That student no longer exists.');
 
   const hash = await bcrypt.hash(password, 10);
+  const admin = await need(true);
   await revokePasswordInvites(id);
   await sql`update users set password_hash=${hash}, token_version=token_version+1 where id=${id} and role='student'`;
+  securityAudit('student_password_reset', { actorId: Number(admin.id), userId: id });
   revalidatePath('/admin/students');
   succeed('/admin/students', 'Password changed.');
 }

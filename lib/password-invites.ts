@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { sql } from './db';
+import { sql, consumePasswordInvite } from './db';
 import { addDaysToIsoDate, STUDENT_ACCESS_DAYS, todayInPortalTimezone } from './student-access';
 import { authSecret } from './env';
+import { securityAudit } from './security-audit';
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const encryptToken = (token: string) => {
@@ -22,6 +23,7 @@ export async function createPasswordInvite(userId: number): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await sql`update password_setup_tokens set revoked_at=${Date.now()}, token_ciphertext=null where user_id=${userId} and used_at is null and revoked_at is null`;
   await sql`insert into password_setup_tokens(token_hash,user_id,expires_at,used_at,revoked_at,token_ciphertext) values (${tokenHash(token)},${userId},${Date.now() + 24 * 60 * 60 * 1000},null,null,${encryptToken(token)})`;
+  securityAudit('invite_issued', { userId });
   return token;
 }
 
@@ -44,22 +46,14 @@ export async function passwordInviteUsername(token: string): Promise<string | nu
 
 export async function completePasswordInvite(token: string, passwordHash: string): Promise<boolean> {
   if (!token || token.length > 200) return false;
-  const now = Date.now();
-  const rows = await sql`update password_setup_tokens set used_at=${now} where token_hash=${tokenHash(token)} and used_at is null and revoked_at is null and expires_at>${now} returning user_id`;
-  if (!rows.length) return false;
   const onboardedAt = todayInPortalTimezone();
   const accessUntil = addDaysToIsoDate(onboardedAt, STUDENT_ACCESS_DAYS);
-  try {
-    const updated = await sql`update users set password_hash=${passwordHash},token_version=token_version+1,onboarded_at=${onboardedAt},access_until=${accessUntil} where id=${rows[0].user_id} and role='student' returning id`;
-    if (!updated.length) throw new Error('Invite student no longer exists.');
-    await sql`update password_setup_tokens set token_ciphertext=null where token_hash=${tokenHash(token)} and used_at=${now}`;
-    return true;
-  } catch (error) {
-    await sql`update password_setup_tokens set used_at=null where token_hash=${tokenHash(token)} and used_at=${now} and revoked_at is null`;
-    throw error;
-  }
+  const completed = await consumePasswordInvite(tokenHash(token), passwordHash, Date.now(), onboardedAt, accessUntil);
+  if (completed) securityAudit('invite_completed');
+  return completed;
 }
 
 export async function revokePasswordInvites(userId: number): Promise<void> {
   await sql`update password_setup_tokens set revoked_at=${Date.now()}, token_ciphertext=null where user_id=${userId} and used_at is null and revoked_at is null`;
+  securityAudit('invites_revoked', { userId });
 }

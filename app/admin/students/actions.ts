@@ -23,18 +23,14 @@ export async function currentStudentInvite(_prev: InviteResult, f: FormData): Pr
 
 async function inviteUrlFromToken(token: string) {
   const h = await headers();
-  const host = h.get('x-forwarded-host') || h.get('host');
-  const protocol = h.get('x-forwarded-proto') || 'http';
-  const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
+  const configured = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.NODE_ENV === 'production' && !configured) throw new Error('APP_URL must be configured in production.');
+  const base = configured || `${h.get('x-forwarded-proto') || 'http'}://${h.get('host') || 'localhost:3000'}`;
   return `${base.replace(/\/$/, '')}/invite?token=${encodeURIComponent(token)}`;
 }
 
 async function inviteUrl(userId: number) {
   const token = await createPasswordInvite(userId);
-  const h = await headers();
-  const host = h.get('x-forwarded-host') || h.get('host');
-  const protocol = h.get('x-forwarded-proto') || 'http';
-  const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || (host ? `${protocol}://${host}` : 'http://localhost:3000');
   return inviteUrlFromToken(token);
 }
 

@@ -103,3 +103,9 @@ Production changes follow `dev` → GitHub pull request → passing CI → `main
 - `scripts/seed.mjs` defines SQLite and Postgres schemas.
 - `.github/workflows/ci.yml` runs typechecks, build, and the security integration check.
 - `AGENTS.md` holds coding and release rules. `CHANGELOG.md` summarizes recent work.
+
+## Authentication operations
+
+Set `APP_URL` to the canonical HTTPS origin in Vercel Production before issuing invite links. Authentication security events are emitted as structured application logs with the `security_audit` category. Configure log retention and access controls in the deployment platform. These logs do not contain passwords or invite tokens. Logging out revokes all sessions for the account.
+
+Login and invite throttling use `x-forwarded-for`. Vercel overwrites this header for direct deployments. For a self-hosted deployment, restrict direct access to the application and configure the trusted reverse proxy to replace client-provided forwarding headers. Verify the deployed proxy configuration before relying on IP throttling. Account-level login limits apply independently of the IP address.
