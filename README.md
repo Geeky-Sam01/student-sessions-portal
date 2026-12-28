@@ -40,6 +40,7 @@ For local AI Interview calls, set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API
 | `npm run build` | Build the production app. |
 | `npm run smoke` | Run read-only HTTP checks against a running server. |
 | `npm run security-check` | CI integration checks. Requires disposable SQLite fixtures. |
+| `npm run migrate:notifications` | Add banner and dismissal tables to an existing database before deploying Notifications. |
 | `npm run seed` | Create and migrate tables and upsert the admin account. |
 | `npm run migrate:interview-readiness` | Add only the worker readiness schema. Does not update users. |
 | `npm run migrate:resource-date` | Add the resource creation timestamp column. |

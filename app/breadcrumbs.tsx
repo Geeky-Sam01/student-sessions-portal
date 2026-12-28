@@ -18,6 +18,7 @@ export function Breadcrumbs({ role }: { role: Role }) {
         ? [{ label: 'Students' }]
         : pathname === '/admin/materials'
           ? [{ label: 'Manage materials' }]
+        : pathname === '/admin/notifications' ? [{ label: 'Notifications' }]
         : pathname === '/admin/interview-questions'
           ? [{ label: 'Interview questions' }]
         : pathname === '/sessions'
