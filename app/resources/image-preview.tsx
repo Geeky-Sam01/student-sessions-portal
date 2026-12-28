@@ -220,4 +220,3 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     </div>
   );
 }
-
