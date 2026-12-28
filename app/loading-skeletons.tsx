@@ -13,7 +13,7 @@ export function TrackChooserSkeleton() {
 export function SessionCardsSkeleton() {
   return <section className="loading-skeleton-page" aria-label="Loading sessions" aria-busy="true">
     <header className="page-header session-page-header"><div><SkeletonBlock className="skeleton-title" /><SkeletonBlock className="skeleton-subtitle" /></div><SkeletonBlock className="skeleton-booking" /></header>
-    <div className="session-grid">{[0, 1, 2, 3, 4, 5].map((item) => <div className="card session-card student-session-card" key={item}><div><div className="skeleton-session-meta"><SkeletonBlock className="skeleton-pill" /><SkeletonBlock className="skeleton-date" /></div><SkeletonBlock className="skeleton-session-title" /><SkeletonBlock className="skeleton-session-description" /></div><div className="session-links"><SkeletonBlock className="skeleton-resource-link" /><SkeletonBlock className="skeleton-resource-link" /></div></div>)}</div>
+    <div className="session-carousel-track" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((item) => <div className="card session-card student-session-card" key={item}><div><div className="skeleton-session-meta"><SkeletonBlock className="skeleton-pill" /><SkeletonBlock className="skeleton-date" /></div><SkeletonBlock className="skeleton-session-title" /><SkeletonBlock className="skeleton-session-description" /></div><div className="session-links"><SkeletonBlock className="skeleton-resource-link" /><SkeletonBlock className="skeleton-resource-link" /></div></div>)}</div>
     <p className="sr-only">Loading your sessions…</p>
   </section>;
 }

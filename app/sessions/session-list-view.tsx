@@ -26,18 +26,12 @@ export function SessionListView({
   const isStudent = audience === 'student';
   const today = isStudent ? todayInPortalTimezone() : '';
   const isComplete = (session: any) => Boolean(Number(session.completed));
-  const orderedSessions = isStudent
-    ? [...sessions].sort((a, b) => {
-        const aDate = isoDate(a.session_date);
-        const bDate = isoDate(b.session_date);
-        const aUpcoming = aDate >= today;
-        const bUpcoming = bDate >= today;
-        if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
-        return aUpcoming ? aDate.localeCompare(bDate) : bDate.localeCompare(aDate);
-      })
-    : sessions;
+  const orderedSessions = [...sessions].sort((a, b) =>
+    isoDate(b.session_date).localeCompare(isoDate(a.session_date)) || Number(b.session_number) - Number(a.session_number)
+  );
   const nextSessionId = isStudent
-    ? orderedSessions.find((session) => !isComplete(session) && isoDate(session.session_date) >= today)?.id
+    ? orderedSessions.filter((session) => !isComplete(session) && isoDate(session.session_date) >= today)
+        .sort((a, b) => isoDate(a.session_date).localeCompare(isoDate(b.session_date)) || Number(a.session_number) - Number(b.session_number))[0]?.id
     : undefined;
 
   return (
