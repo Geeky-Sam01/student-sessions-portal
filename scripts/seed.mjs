@@ -1,3 +1,4 @@
+import { notificationSchema } from './notification-schema.mjs';
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
 import fs from 'node:fs';
@@ -23,6 +24,7 @@ if (isPostgres) {
   await sql.query(
     `create table if not exists users(id serial primary key, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version int not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, advance_preview_dismissed integer not null default 0, advance_preview_price integer, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at bigint, interview_attempt_bonus_granted integer not null default 0)`,
   );
+  for (const statement of notificationSchema) await sql.query(statement);
   try { await sql.query(`alter table users add column email text unique`); } catch { /* already exists */ }
   try { await sql.query(`alter table users add column token_version int not null default 0`); } catch { /* already exists */ }
   await sql.query(`create table if not exists password_setup_tokens(token_hash text primary key, user_id int not null references users(id) on delete cascade, expires_at bigint not null, used_at bigint, revoked_at bigint, token_ciphertext text)`);
@@ -108,6 +110,7 @@ if (isPostgres) {
   db.exec(
     `create table if not exists users(id integer primary key autoincrement, username text unique not null, name text not null, password_hash text not null, role text not null default 'student', email text unique, token_version integer not null default 0, onboarded_at text, access_until text, advance_waitlist integer not null default 0, advance_preview_dismissed integer not null default 0, advance_preview_price integer, ai_interview_enabled integer not null default 0, interview_level text not null default 'early_career', interview_attempt_reset_at integer, interview_attempt_bonus_granted integer not null default 0)`,
   );
+  for (const statement of notificationSchema) db.exec(statement);
   try { db.exec(`alter table users add column email text`); } catch { /* already exists */ }
   db.exec(`create unique index if not exists users_email_idx on users(email)`);
   try { db.exec(`alter table users add column token_version integer not null default 0`); } catch { /* already exists */ }

@@ -1,4 +1,5 @@
 import './globals.css';
+import { StudentNotification } from './notification';
 import './ui-enhancements.css';
 import './navigation.css';
 import Link from 'next/link';
@@ -87,6 +88,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <Breadcrumbs role={user.role} />
                   {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
                 </div>
+                {user.role === 'student' && <StudentNotification />}
                 {children}
               </main>
             </div>

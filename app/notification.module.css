@@ -1,0 +1,54 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 20px;
+  padding: 10px 12px 10px 18px;
+  background: #a2f2d6;
+  color: #172963;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.message { min-width: 0; overflow-wrap: anywhere; }
+.message :is(p, h1, h2, h3, h4, h5, h6, pre, blockquote) {
+  margin: 0;
+  font-size: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+}
+.message :is(ul, ol) { padding-left: 1.4em; list-style: revert; }
+.message table { display: block; overflow-x: auto; }
+.banner .action, .banner .close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  flex: none;
+  cursor: pointer;
+}
+.banner .action {
+  gap: 6px;
+  padding: 0 15px;
+  background: #3029c9;
+  color: white;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.banner .action:hover { background: #211c99; }
+.banner .close {
+  margin-left: auto;
+  width: 44px;
+  color: inherit;
+  background: #10574f16;
+  border: none;
+  border-radius: 50%;
+}
+.banner .close:hover { background: #10574f30; }
+@media (max-width: 640px) {
+  .banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .message { align-self: center; }
+  .action { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .close { grid-row: 1; grid-column: 2; align-self: start; }
+}
