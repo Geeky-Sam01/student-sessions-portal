@@ -10,7 +10,9 @@ type Gesture =
   | { kind: 'pinch'; startDistance: number; startScale: number; anchor: Point };
 
 const MIN_SCALE = 0.25;
-const MAX_SCALE = 5;
+// Bound the rendered image size while allowing detailed inspection of large diagrams.
+const MAX_SCALE = 32;
+const PINCH_EXPONENT = 2;
 
 function clampScale(value: number) {
   return Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
@@ -76,9 +78,19 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     if (!canvas) return;
     let gestureStartScale = scaleRef.current;
     const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      const factor = Math.min(1.25, Math.max(0.8, Math.exp(-event.deltaY * 0.002)));
+      if (safariGestureActive.current) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
+      // Trackpads send two-finger drags as scroll deltas and pinches as Ctrl+wheel.
+      if (!event.ctrlKey && !event.metaKey) {
+        applyView(scaleRef.current, {
+          x: offsetRef.current.x - event.deltaX * unit,
+          y: offsetRef.current.y - event.deltaY * unit,
+        });
+        return;
+      }
+      const factor = Math.min(1.5, Math.max(1 / 1.5, Math.exp(-event.deltaY * unit * 0.01)));
       zoomAt(scaleRef.current * factor, { x: event.clientX, y: event.clientY });
     };
     const handleGestureStart = (event: Event) => {
@@ -92,7 +104,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
       const point = typeof gestureEvent.clientX === 'number' && typeof gestureEvent.clientY === 'number'
         ? { x: gestureEvent.clientX, y: gestureEvent.clientY }
         : undefined;
-      zoomAt(gestureStartScale * (gestureEvent.scale ?? 1), point);
+      zoomAt(gestureStartScale * (gestureEvent.scale ?? 1) ** PINCH_EXPONENT, point);
     };
     const handleGestureEnd = (event: Event) => {
       event.preventDefault();
@@ -108,7 +120,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
       canvas.removeEventListener('gesturechange', handleGestureChange);
       canvas.removeEventListener('gestureend', handleGestureEnd);
     };
-  }, [zoomAt]);
+  }, [applyView, zoomAt]);
 
   useEffect(() => {
     const syncFullscreen = () => setFullscreen(document.fullscreenElement === stageRef.current);
@@ -167,7 +179,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     const midX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
     const midY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
     const distance = Math.hypot(first.x - second.x, first.y - second.y);
-    const nextScale = clampScale(current.startScale * Math.pow(distance / current.startDistance, 1.5));
+    const nextScale = clampScale(current.startScale * (distance / current.startDistance) ** PINCH_EXPONENT);
     applyView(nextScale, {
       x: midX - current.anchor.x * nextScale,
       y: midY - current.anchor.y * nextScale,
