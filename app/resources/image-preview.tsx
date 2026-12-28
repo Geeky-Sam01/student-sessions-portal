@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 
 type Point = { x: number; y: number };
 type Offset = { x: number; y: number };
@@ -21,6 +22,8 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
   const scaleRef = useRef(1);
   const offsetRef = useRef<Offset>({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
   const safariGestureActive = useRef(false);
@@ -107,6 +110,23 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     };
   }, [zoomAt]);
 
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  async function toggleFullscreen() {
+    const stage = stageRef.current;
+    if (!stage || !document.fullscreenEnabled) return;
+    try {
+      if (document.fullscreenElement === stage) await document.exitFullscreen();
+      else await stage.requestFullscreen();
+    } catch {
+      // Fullscreen may be denied by browser or device settings.
+    }
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
@@ -147,7 +167,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     const midX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
     const midY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
     const distance = Math.hypot(first.x - second.x, first.y - second.y);
-    const nextScale = clampScale(current.startScale * distance / current.startDistance);
+    const nextScale = clampScale(current.startScale * Math.pow(distance / current.startDistance, 1.5));
     applyView(nextScale, {
       x: midX - current.anchor.x * nextScale,
       y: midY - current.anchor.y * nextScale,
@@ -169,7 +189,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
   }
 
   return (
-    <div className="image-preview-stage">
+    <div ref={stageRef} className="image-preview-stage">
       <div
         ref={canvasRef}
         className="image-preview-canvas"
@@ -189,10 +209,13 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
         />
       </div>
       <div className="image-preview-controls" role="group" aria-label="Image zoom controls">
-        <button type="button" onClick={() => zoomAt(scaleRef.current * 1.25)}>Zoom in</button>
-        <button type="button" onClick={() => zoomAt(scaleRef.current / 1.25)}>Zoom out</button>
-        <button type="button" onClick={() => applyView(1, { x: 0, y: 0 })}>Reset</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(scaleRef.current * 1.25)}><ZoomIn size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(scaleRef.current / 1.25)}><ZoomOut size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => applyView(1, { x: 0, y: 0 })}><RotateCcw size={17} aria-hidden="true" /></button>
         <span className="image-preview-zoom-value" aria-live="polite">{Math.round(scale * 100)}%</span>
+        <button type="button" className="image-preview-fullscreen" aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'} title={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => { void toggleFullscreen(); }}>
+          {fullscreen ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+        </button>
       </div>
     </div>
   );
