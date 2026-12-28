@@ -3,6 +3,7 @@
 import { startTransition, useEffect, useEffectEvent, useRef, useState, useTransition, type CSSProperties, type TouchEvent } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Sparkles, X } from 'lucide-react';
 import { dismissAdvancePreview, joinAdvanceWaitlist } from './actions';
+import { TrackCardContent, TrackRing, trackCardStyles as cardStyles } from './track-card';
 
 const PREVIEW_READ_DURATION_MS = 3000;
 const formatPrice = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -302,18 +303,16 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
       id="advance-preview"
       ref={triggerButton}
       type="button"
-      className="track-card track-card-upcoming advance-preview-trigger reference-track-card"
+      className={`track-card advance-preview-trigger ${cardStyles.card}`}
       onClick={openPreview}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls="advance-preview-dialog"
     >
-      <span className="track-design-top track-heading"><span className="track-icon"><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-kicker">YOUR NEXT TRACK</span></span>
-      <span className="track-design-body">
-        <span className="track-title">Advance track</span>
-        <span className="track-description">{`${total} sessions on AI workflows with tool calling, Agentic RAG + MCP, and multi-agent research.`}</span>
-      </span>
-      <span className="track-design-footer"><span className="track-footer-note">In development<br />{clampedProgress}% complete</span><span className="track-preview-action">Explore preview <ArrowRight size={14} aria-hidden="true" /></span></span>
+      <TrackCardContent icon={<Sparkles size={20} strokeWidth={1.8} />} kicker="YOUR NEXT TRACK" title="Advance track"
+        description={`${total} sessions on AI workflows with tool calling, Agentic RAG + MCP, and multi-agent research.`}
+        indicator={<TrackRing percent={clampedProgress} label="Advance track development progress" />}
+        footer={<><span className={cardStyles.note}>In development</span><span className={cardStyles.action}>Explore preview <ArrowRight size={16} aria-hidden="true" /></span></>} />
     </button>
 
     {open && <div className="advance-preview-overlay">

@@ -8,6 +8,7 @@ import { todayInPortalTimezone, studentAccessIsActive } from '@/lib/student-acce
 import { AccessRenewalNotice } from '../student-access-status';
 import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
 import { AdvanceTrackPreview } from './advance-track-preview';
+import { TrackCardContent, TrackRing, TrackSegments, trackCardStyles as cardStyles } from './track-card';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,8 @@ export default async function SessionsPage() {
     const last = completed.sort((a, b) => isoDate(b.session_date).localeCompare(isoDate(a.session_date)))[0];
     const target = next ?? last;
     const corePercent = Math.round(Math.min(completed.length, BASIC_TRACK_TOTAL) / BASIC_TRACK_TOTAL * 100);
+    const advanceCompleted = sessions.filter(row => row.track === 'advance' && row.completed != null).length;
+    const advancePercent = Math.round(Math.min(advanceCompleted, ADVANCE_TRACK_TOTAL) / ADVANCE_TRACK_TOTAL * 100);
     const courseTotal = BASIC_TRACK_TOTAL + ADVANCE_TRACK_TOTAL;
     const courseCompleted = Math.min(courseTotal, sessions.filter(row => row.completed != null).length);
     return (
@@ -50,45 +53,26 @@ export default async function SessionsPage() {
 
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
 
-        <section className="track-grid" aria-label="Available learning tracks">
-          {accessActive ? <Link className="track-card track-card-available core-track-card" href={target ? `/sessions/basic#session-${target.id}` : "/sessions/basic"}>
-            <span className="track-design-top track-heading"><span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span><span className="track-kicker">YOUR CURRENT TRACK</span></span>
-            <span className="track-design-body">
-              <span className="track-title">Core track</span>
-              <span className="track-description">Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation.</span>
-            </span>
-              <span className="core-progress-row">
-                <span className="core-progress" role="progressbar" aria-label="Core track completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={corePercent} style={{ background: `conic-gradient(#f4f4f5 ${corePercent}%, #292929 0)` }}><span>{corePercent}%</span></span>
-                <span className="core-progress-details">
-                  <span>{Math.min(completed.length, BASIC_TRACK_TOTAL)} of {BASIC_TRACK_TOTAL} sessions complete</span>
-                  <span className="track-dots" aria-hidden="true">{Array.from({ length: BASIC_TRACK_TOTAL }, (_, index) => <span key={index} className={index < completed.length ? 'is-complete' : ''} />)}</span>
-                </span>
-                <span className="core-action">{next ? 'Continue' : last ? 'Review session' : 'View sessions'} <ArrowRight size={14} aria-hidden="true" /></span>
-              </span>
-          </Link> : <article className="track-card track-card-locked" aria-disabled="true">
-            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span className="track-copy">
-              <span className="track-kicker">ACCESS ENDED</span>
-              <span className="track-title">Core track</span>
-              <span className="track-description">
-                {`You completed ${courseCompleted} of ${courseTotal} course sessions. Renew your access to continue viewing sessions and class materials.`}
-              </span>
-            </span>
-            <span className="coming-soon-badge">Renew to unlock</span>
+        <section className={`track-grid ${cardStyles.grid}`} aria-label="Available learning tracks">
+          {accessActive ? <Link className={`track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
+            <TrackCardContent icon={<BookOpen size={20} strokeWidth={1.8} />} kicker="YOUR CURRENT TRACK" title="Core track"
+              description="Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation."
+              indicator={<TrackRing percent={corePercent} label="Core track completion" />}
+              footer={<><TrackSegments completed={completed.length} total={BASIC_TRACK_TOTAL} /><span className={cardStyles.action}>{next ? 'Continue' : last ? 'Review session' : 'View sessions'} <ArrowRight size={16} aria-hidden="true" /></span></>} />
+          </Link> : <article className={`track-card ${cardStyles.card}`} aria-disabled="true">
+            <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="ACCESS ENDED" title="Core track"
+              description={`You completed ${courseCompleted} of ${courseTotal} course sessions. Renew your access to continue viewing sessions and class materials.`}
+              footer={<span className={cardStyles.note}>Renew to unlock</span>} />
           </article>}
 
-          {advanceProgress >= 100 ? (accessActive ? <Link className="track-card track-card-available" href="/sessions/advance">
-            <span className="track-icon"><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span className="track-copy">
-              <span className="track-kicker">YOUR NEXT TRACK</span>
-              <span className="track-title">Advance track</span>
-              <span className="track-description">Your 3-session practical AI systems track. Sessions and materials are ready.</span>
-            </span>
-            <span className="coming-soon-badge">Open Advance</span>
-          </Link> : <article className="track-card track-card-locked" aria-disabled="true">
-            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span className="track-copy"><span className="track-kicker">ACCESS ENDED</span><span className="track-title">Advance track</span><span className="track-description">Renew your student access to open the Advance sessions and materials.</span></span>
-            <span className="coming-soon-badge">Renew to unlock</span>
+          {advanceProgress >= 100 ? (accessActive ? <Link className={`track-card ${cardStyles.card}`} href="/sessions/advance">
+            <TrackCardContent icon={<BookOpen size={20} strokeWidth={1.8} />} kicker="YOUR NEXT TRACK" title="Advance track"
+              description="Your 3-session practical AI systems track. Sessions and materials are ready."
+              indicator={<TrackRing percent={advancePercent} label="Advance track completion" />}
+              footer={<><TrackSegments completed={advanceCompleted} total={ADVANCE_TRACK_TOTAL} /><span className={cardStyles.action}>Open Advance <ArrowRight size={16} aria-hidden="true" /></span></>} />
+          </Link> : <article className={`track-card ${cardStyles.card}`} aria-disabled="true">
+            <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="ACCESS ENDED" title="Advance track"
+              description="Renew your student access to open the Advance sessions and materials." footer={<span className={cardStyles.note}>Renew to unlock</span>} />
           </article>) : advancePromoActive ? <AdvanceTrackPreview
             userId={user.id}
             progress={advanceProgress}
@@ -96,10 +80,9 @@ export default async function SessionsPage() {
             joinedWaitlist={Number(previewRow?.advance_waitlist ?? 0) === 1}
             dismissedPreview={Number(previewRow?.advance_preview_dismissed ?? 0) === 1}
             priceOverride={previewRow?.advance_preview_price == null ? null : Number(previewRow.advance_preview_price)}
-          /> : <article className="track-card track-card-locked" aria-disabled="true">
-            <span className="track-icon"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span className="track-copy"><span className="track-kicker">YOUR NEXT TRACK</span><span className="track-title">Advance track</span><span className="track-description">The Advance Track preview is currently unavailable.</span></span>
-            <span className="coming-soon-badge">Coming soon</span>
+          /> : <article className={`track-card ${cardStyles.card}`} aria-disabled="true">
+            <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="YOUR NEXT TRACK" title="Advance track"
+              description="The Advance Track preview is currently unavailable." footer={<span className={cardStyles.note}>Coming soon</span>} />
           </article>}
         </section>
 
