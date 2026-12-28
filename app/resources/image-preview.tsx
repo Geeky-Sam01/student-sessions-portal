@@ -167,7 +167,7 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
     const midX = (first.x + second.x) / 2 - (rect.left + rect.width / 2);
     const midY = (first.y + second.y) / 2 - (rect.top + rect.height / 2);
     const distance = Math.hypot(first.x - second.x, first.y - second.y);
-    const nextScale = clampScale(current.startScale * distance / current.startDistance);
+    const nextScale = clampScale(current.startScale * Math.pow(distance / current.startDistance, 1.5));
     applyView(nextScale, {
       x: midX - current.anchor.x * nextScale,
       y: midY - current.anchor.y * nextScale,
@@ -209,8 +209,8 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
         />
       </div>
       <div className="image-preview-controls" role="group" aria-label="Image zoom controls">
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(scaleRef.current * 1.5)}><ZoomIn size={18} aria-hidden="true" /></button>
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(scaleRef.current / 1.5)}><ZoomOut size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(scaleRef.current * 1.25)}><ZoomIn size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(scaleRef.current / 1.25)}><ZoomOut size={18} aria-hidden="true" /></button>
         <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => applyView(1, { x: 0, y: 0 })}><RotateCcw size={17} aria-hidden="true" /></button>
         <span className="image-preview-zoom-value" aria-live="polite">{Math.round(scale * 100)}%</span>
         <button type="button" className="image-preview-fullscreen" aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'} title={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => { void toggleFullscreen(); }}>
