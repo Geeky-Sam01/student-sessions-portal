@@ -453,7 +453,7 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 .image-preview-canvas { position: absolute; inset: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 14px; background: #0c0c0c; cursor: grab; touch-action: none; overscroll-behavior: contain; }
 .image-preview-stage:fullscreen .image-preview-canvas { border: 0; border-radius: 0; }
 .image-preview-canvas:active { cursor: grabbing; }
-.image-preview-canvas img { position: absolute; display: block; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.image-preview-canvas img { position: absolute; max-width: none; display: block; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .image-preview-controls { position: absolute; z-index: 2; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; padding: 5px; border: 1px solid #ffffff24; border-radius: 12px; background: #151515e6; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(10px); }
 .image-preview-controls button { width: 36px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #3a3a3a; border-radius: 8px; color: var(--color-ink); background: #232323; cursor: pointer; transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease); }
 .image-preview-controls button:hover { border-color: #666; background: #2d2d2d; }
