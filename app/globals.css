@@ -449,11 +449,13 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 .image-preview-title { min-width: 0; margin: 0; color: var(--color-ink); font-size: 16px; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; overflow-wrap: anywhere; }
 .image-preview-back { min-height: 36px; flex: 0 0 auto; padding: 0 12px; font-size: 12px; }
 .image-preview-stage { position: relative; flex: 1 1 auto; min-height: 180px; }
+.image-preview-stage:fullscreen { position: fixed; z-index: 1000; inset: 0; min-height: 0; background: #0c0c0c; }
 .image-preview-canvas { position: absolute; inset: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 14px; background: #0c0c0c; cursor: grab; touch-action: none; overscroll-behavior: contain; }
+.image-preview-stage:fullscreen .image-preview-canvas { border: 0; border-radius: 0; }
 .image-preview-canvas:active { cursor: grabbing; }
 .image-preview-canvas img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; transform-origin: center center; will-change: transform; }
 .image-preview-controls { position: absolute; z-index: 2; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; padding: 5px; border: 1px solid #ffffff24; border-radius: 12px; background: #151515e6; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(10px); }
-.image-preview-controls button { min-height: 34px; padding: 0 10px; border: 1px solid #3a3a3a; border-radius: 8px; color: var(--color-ink); background: #232323; font-size: 11px; font-weight: 650; cursor: pointer; transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease); }
+.image-preview-controls button { width: 36px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #3a3a3a; border-radius: 8px; color: var(--color-ink); background: #232323; cursor: pointer; transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease); }
 .image-preview-controls button:hover { border-color: #666; background: #2d2d2d; }
 .image-preview-controls button:active { transform: scale(.97); }
 .image-preview-zoom-value { min-width: 40px; color: var(--color-muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: center; }
@@ -463,7 +465,7 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .image-preview-title { font-size: 14px; }
   .image-preview-back { min-height: 34px; padding: 0 10px; font-size: 11px; }
   .image-preview-controls { top: 8px; right: 8px; gap: 4px; padding: 4px; }
-  .image-preview-controls button { min-height: 32px; padding: 0 8px; font-size: 10px; }
+  .image-preview-controls button { width: 32px; min-height: 32px; }
   .image-preview-zoom-value { min-width: 34px; font-size: 10px; }
 }
 .session-card:target { scroll-margin-top: 160px; border-color: var(--color-ink); }
@@ -898,3 +900,4 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .tracks-page .tracks-whats-new { margin-top: 16px; }
   .tracks-page .tracks-whats-new h2 { margin-bottom: 8px; font-size: 18px; }
 }
+
