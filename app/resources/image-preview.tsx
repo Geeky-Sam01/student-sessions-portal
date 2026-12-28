@@ -205,7 +205,12 @@ export function ImagePreview({ id, title }: { id: number; title: string }) {
           draggable={false}
           alt={title}
           src={`/api/resources/${id}/file`}
-          style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
+          style={{
+            width: `${scale * 100}%`,
+            height: `${scale * 100}%`,
+            left: `calc(${(1 - scale) * 50}% + ${offset.x}px)`,
+            top: `calc(${(1 - scale) * 50}% + ${offset.y}px)`,
+          }}
         />
       </div>
       <div className="image-preview-controls" role="group" aria-label="Image zoom controls">
