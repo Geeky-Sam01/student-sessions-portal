@@ -54,7 +54,7 @@ export default async function SessionsPage() {
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
 
         <section className={`track-grid ${cardStyles.grid}`} aria-label="Available learning tracks">
-          {accessActive ? <Link className={`track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
+          {accessActive ? <Link className={`track-card core-track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
             <TrackCardContent icon={<BookOpen size={20} strokeWidth={1.8} />} kicker="YOUR CURRENT TRACK" title="Core track"
               description="Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation."
               indicator={<TrackRing percent={corePercent} label="Core track completion" />}
@@ -80,9 +80,9 @@ export default async function SessionsPage() {
             joinedWaitlist={Number(previewRow?.advance_waitlist ?? 0) === 1}
             dismissedPreview={Number(previewRow?.advance_preview_dismissed ?? 0) === 1}
             priceOverride={previewRow?.advance_preview_price == null ? null : Number(previewRow.advance_preview_price)}
-          /> : <article className={`track-card ${cardStyles.card}`} aria-disabled="true">
+          /> : <article className={`track-card locked-next-track ${cardStyles.card}`} aria-disabled="true">
             <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="YOUR NEXT TRACK" title="Advance track"
-              description="The Advance Track preview is currently unavailable." footer={<span className={cardStyles.note}>Coming soon</span>} />
+              description="The Advance Track preview is currently unavailable." mobileDescription="Unlocks after Core track · Agents, evals, and production AI systems." footer={<span className={cardStyles.note}>Coming soon</span>} />
           </article>}
         </section>
 
@@ -94,7 +94,7 @@ export default async function SessionsPage() {
               <span className="track-kicker">PRACTICE YOUR SKILLS</span>
               <span className="track-title">Meet Maya, your AI interviewer</span>
               <span className="track-description">Practice answering interview questions with Maya and build your confidence.</span>
-              <span className="text-sm font-semibold">Explore AI Interview</span>
+              <span className="maya-link-label text-sm font-semibold">Explore AI Interview</span>
             </span>
             <ArrowRight className="track-arrow" size={19} aria-hidden="true" />
           </Link>

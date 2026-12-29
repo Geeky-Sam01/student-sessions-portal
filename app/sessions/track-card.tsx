@@ -13,11 +13,12 @@ export function TrackRing({ percent, label }: { percent: number; label: string }
   </span>;
 }
 
-export function TrackCardContent({ icon, kicker, title, description, indicator, footer }: {
+export function TrackCardContent({ icon, kicker, title, description, mobileDescription, indicator, footer }: {
   icon: ReactNode;
   kicker: string;
   title: string;
   description: string;
+  mobileDescription?: string;
   indicator?: ReactNode;
   footer: ReactNode;
 }) {
@@ -29,7 +30,9 @@ export function TrackCardContent({ icon, kicker, title, description, indicator, 
     </span>
     <span className={styles.body}>
       <span className={styles.title}>{title}</span>
-      <span className={styles.description}>{description}</span>
+      <span className={styles.description}>
+        {mobileDescription ? <><span className={styles.fullDescription}>{description}</span><span className={styles.mobileDescription}>{mobileDescription}</span></> : description}
+      </span>
     </span>
     <span className={styles.footer}>{footer}</span>
   </>;
