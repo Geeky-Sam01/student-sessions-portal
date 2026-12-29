@@ -40,6 +40,7 @@ import {
 } from '@/lib/interview';
 import { useMayaReplay } from './interview-replay';
 import { InterviewWave } from './interview-wave';
+import { MayaOrb } from './maya-orb';
 import { useInterviewBattery, useInterviewWakeLock } from './interview-device';
 
 export type InterviewLevelOption = {
@@ -306,6 +307,7 @@ export function InterviewClient({
   const batteryStatus = useInterviewBattery();
   useInterviewWakeLock(phase === 'active');
   const exitDialog = useRef<HTMLDialogElement>(null);
+  const startDialog = useRef<HTMLDialogElement>(null);
   const warningAudioRef = useRef<HTMLAudioElement | null>(null);
   const fullscreenRequestedRef = useRef(false);
   const [screenWarning, setScreenWarning] = useState('');
@@ -624,10 +626,22 @@ export function InterviewClient({
 
   async function startInterview() {
     if (startingRef.current || phaseRef.current !== 'idle') return;
+    startingRef.current = true;
+    startDialog.current?.close();
+    try {
+      if (!document.fullscreenElement) {
+        if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) throw new Error('unavailable');
+        await document.documentElement.requestFullscreen();
+      }
+      if (document.fullscreenElement !== document.documentElement) throw new Error('unavailable');
+    } catch {
+      startingRef.current = false;
+      if (mountedRef.current) setStartError({ message: 'Full screen is required to start the interview. Please allow full screen and try again.' });
+      return;
+    }
+    fullscreenRequestedRef.current = true;
     warningAudioRef.current = new Audio('/interview-warning.wav');
     warningAudioRef.current.preload = 'auto';
-    enterInterviewFullscreen();
-    startingRef.current = true;
     finishedRef.current = false;
     endingRef.current = false;
     intentionalRef.current = false;
@@ -1257,9 +1271,9 @@ export function InterviewClient({
           <section className="interview-panel interview-start-card" aria-labelledby="interview-start-title">
             <div className="interview-start-head">
               <div className="interview-start-title">
-                <span className="interview-hero-icon" aria-hidden="true">
-                  <Mic size={21} strokeWidth={1.8} />
-                </span>
+                <div className="interview-setup-orb" aria-hidden="true">
+                  <MayaOrb state="idle" size="fill" />
+                </div>
                 <div>
                   <h2 id="interview-start-title">Mock interview with Maya</h2>
                 </div>
@@ -1345,7 +1359,7 @@ export function InterviewClient({
                 <button
                   type="button"
                   className="btn-primary interview-start-btn"
-                  onClick={() => { void startInterview(); }}
+                  onClick={() => startDialog.current?.showModal()}
                   disabled={setupDisabled || !hasInterviewAllowance}
                 >
                   <span>{setupDisabled ? 'Starting interview…' : 'Start interview'}</span>
@@ -1356,6 +1370,15 @@ export function InterviewClient({
                   )}
                 </button>
               </div>
+
+              <dialog ref={startDialog} className="interview-exit-dialog" aria-labelledby="start-dialog-title" aria-describedby="start-dialog-description">
+                <h2 id="start-dialog-title">Start in full screen?</h2>
+                <p id="start-dialog-description">Your interview with Maya will take place in full-screen mode. Your browser may ask for permission.</p>
+                <div className="interview-actions">
+                  <button type="button" className="btn-secondary" onClick={() => startDialog.current?.close()}>Cancel</button>
+                  <button type="button" className="btn-primary" onClick={() => { void startInterview(); }}>Continue to full screen</button>
+                </div>
+              </dialog>
 
               {trial && (
                 <p className="interview-note" style={{ textAlign: 'center' }}>
