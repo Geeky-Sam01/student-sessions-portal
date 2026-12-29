@@ -5,6 +5,7 @@ import { BookOpen, ChartNoAxesColumnIncreasing, Link2, Mic } from 'lucide-react'
 import { studentAccessIsActive } from '@/lib/student-access';
 import { usePathname } from 'next/navigation';
 import { LogoutButton } from './logout-button';
+import type { CSSProperties } from 'react';
 
 export function MobileStudentNav({ accessUntil, logoutAction }: { accessUntil?: unknown; logoutAction: () => void }) {
   const pathname = usePathname();
@@ -16,7 +17,11 @@ export function MobileStudentNav({ accessUntil, logoutAction }: { accessUntil?: 
     { href: '/progress', label: 'Progress', icon: ChartNoAxesColumnIncreasing },
   ];
 
-  return <nav className="mobile-student-nav" aria-label="Student shortcuts">
+  const activeIndex = links.findIndex(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+  const indicatorStyle = { '--nav-count': links.length + 1, '--nav-index': Math.max(0, activeIndex) } as CSSProperties;
+
+  return <nav className="mobile-student-nav" aria-label="Student shortcuts" style={indicatorStyle}>
+    <span className="mobile-nav-indicator" aria-hidden="true" data-hidden={activeIndex < 0} />
     {links.map(({ href, label, icon: Icon }) => {
       const active = pathname === href || pathname.startsWith(`${href}/`);
       return <Link key={href} href={href} className="mobile-student-nav-link" aria-current={active ? 'page' : undefined}>

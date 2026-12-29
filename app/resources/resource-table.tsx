@@ -33,10 +33,12 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
   return <>
     <header className="resource-table-controls">
       <h1 className="page-title">Resources</h1>
+      <div className="resource-search-group">
       <label className="resource-search-label">
         <input className="field-input" type="search" aria-label="Search resources" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search resources…" />
       </label>
       <ResourceDateSort mobile order={dateOrder} onChange={changeDateOrder} />
+      </div>
     </header>
     <div className="table-panel resource-table-scroll" role="region" aria-label="Shared resources" tabIndex={0}>
       <table className="data-table">

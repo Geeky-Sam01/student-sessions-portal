@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Timer,
   VolumeX,
+  Headphones,
 } from 'lucide-react';
 import {
   INTERVIEW_CONTROL_TOPIC,
@@ -37,6 +38,8 @@ import {
   type InterviewCheckpointProgress,
   type InterviewStatusMessage,
 } from '@/lib/interview';
+import { useMayaReplay } from './interview-replay';
+import { InterviewWave } from './interview-wave';
 import { useInterviewBattery, useInterviewWakeLock } from './interview-device';
 
 export type InterviewLevelOption = {
@@ -372,6 +375,17 @@ export function InterviewClient({
   const [micError, setMicError] = useState<string | null>(null);
   const [interviewerJoined, setInterviewerJoined] = useState(false);
   const [interviewerSpeaking, setInterviewerSpeaking] = useState(false);
+  const [studentSpeaking, setStudentSpeaking] = useState(false);
+  const [remoteAudioTrack, setRemoteAudioTrack] = useState<MediaStreamTrack | null>(null);
+  const { available: replayAvailable, repeat } = useMayaReplay(remoteAudioTrack, interviewerSpeaking);
+  const [caption, setCaption] = useState('');
+  const [previousCaptions, setPreviousCaptions] = useState<string[]>([]);
+  const latestCaption = useRef('');
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const captionBody = useRef<HTMLDivElement>(null);
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  const [outputId, setOutputId] = useState('default');
+  const [outputError, setOutputError] = useState('');
   const [micTest, setMicTest] = useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [silenceSecondsLeft, setSilenceSecondsLeft] = useState<number | null>(null);
@@ -409,7 +423,6 @@ export function InterviewClient({
       setTranscriptError('Transcript could not be loaded. Please try again.');
     }
   }
-
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('idle');
@@ -483,6 +496,11 @@ export function InterviewClient({
     const room = roomRef.current;
     roomRef.current = null;
     detachAllAudio();
+    if (mountedRef.current) {
+      setRemoteAudioTrack(null);
+      setInterviewerSpeaking(false);
+      setStudentSpeaking(false);
+    }
     if (!room) return;
     try {
       const unregister = (room as unknown as { unregisterTextStreamHandler?: (topic: string) => void })
@@ -743,6 +761,7 @@ export function InterviewClient({
 
     activeRoom.on(roomEvents.ActiveSpeakersChanged, (speakers) => {
       if (!mountedRef.current || finishedRef.current || roomRef.current !== activeRoom) return;
+      setStudentSpeaking(speakers.some((speaker) => speaker === activeRoom.localParticipant));
       if (speakers.some((speaker) => speaker !== activeRoom.localParticipant)) {
         clearTimer('speaking');
         setInterviewerSpeaking(true);
@@ -775,6 +794,7 @@ export function InterviewClient({
       try {
         const key = track.sid || `audio:${track.mediaStreamID ?? ''}`;
         if (audioElementsRef.current.has(key)) return;
+        setRemoteAudioTrack(track.mediaStreamTrack);
         const element = track.attach() as HTMLAudioElement;
         element.autoplay = true;
         element.setAttribute('playsinline', 'true');
@@ -793,6 +813,7 @@ export function InterviewClient({
       const element = audioElementsRef.current.get(key);
       if (!element) return;
       audioElementsRef.current.delete(key);
+      setRemoteAudioTrack((current) => current === track.mediaStreamTrack ? null : current);
       try {
         track.detach(element);
       } catch {
@@ -807,7 +828,7 @@ export function InterviewClient({
       }
     });
 
-    // Use speech events only to start the clock and detect an answer for grading.
+    // Decode live interviewer text while preserving the existing clock and answer tracking.
     const handleTranscription = async (
       reader: TextStreamReader,
       participantInfo: { identity: string },
@@ -816,23 +837,34 @@ export function InterviewClient({
       const student = participantInfo.identity === activeRoom.localParticipant.identity;
       const decoder = new TranscriptChunkDecoder();
       let text = '';
+      let startedCaption = false;
+      function showCaption(value: string) {
+        if (!startedCaption) {
+          startedCaption = true;
+          if (latestCaption.current) {
+            const previous = latestCaption.current;
+            setPreviousCaptions((items) => [...items, previous].slice(-20));
+          }
+        }
+        latestCaption.current = value;
+        setCaption(value);
+      }
       try {
         for await (const chunk of reader) {
           if (!mountedRef.current || finishedRef.current || roomRef.current !== activeRoom) return;
           if (student) {
-            if (!chunk.trim()) continue;
-            setHasAnswer(true);
-            return;
+            if (chunk.trim()) setHasAnswer(true);
+            continue;
           }
-          if (startedAtRef.current !== null) return;
           text += decoder.push(chunk);
           if (text.trim() && !isInterviewCueText(text)) {
+            showCaption(text.trim());
             beginInterviewClock();
-            return;
           }
         }
         text += decoder.flush();
         if (!student && roomRef.current === activeRoom && text.trim() && !isInterviewCueText(text)) {
+          showCaption(text.trim());
           beginInterviewClock();
         }
       } catch {
@@ -1034,6 +1066,28 @@ export function InterviewClient({
     }
   }
 
+  async function refreshOutputs() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setOutputs(devices.filter((device) => device.kind === 'audiooutput'));
+    } catch {
+      // Output selection is unavailable in some browsers.
+    }
+  }
+
+  async function changeOutput(id: string) {
+    const room = roomRef.current;
+    if (!room) return;
+    try {
+      const changed = await room.switchActiveDevice('audiooutput', id);
+      if (!changed) throw new Error('Output unavailable');
+      setOutputId(id);
+      setOutputError('');
+    } catch {
+      setOutputError('Could not change audio output in this browser.');
+    }
+  }
+
   async function enableAudio() {
     const room = roomRef.current;
     if (!room) return;
@@ -1059,6 +1113,14 @@ export function InterviewClient({
     micBusyRef.current = false;
     if (!mountedRef.current) return;
     setOutcome(null);
+    setCaption('');
+    setPreviousCaptions([]);
+    latestCaption.current = '';
+    setCaptionExpanded(false);
+    setStudentSpeaking(false);
+    setRemoteAudioTrack(null);
+    setOutputId('default');
+    setOutputError('');
     setHasAnswer(false);
     setCheckpointProgress(null);
     setElapsedSeconds(0);
@@ -1161,7 +1223,12 @@ export function InterviewClient({
             ? 'Wrapping up'
             : micMuted
               ? 'Mic muted'
-              : 'Your turn';
+              : studentSpeaking ? 'You are speaking' : 'Your turn';
+  useEffect(() => {
+    const body = captionBody.current;
+    if (body) body.scrollTop = body.scrollHeight;
+  }, [caption, captionExpanded]);
+
   const wrapMinutes = Math.max(0, maxSeconds - wrapupSeconds) / 60;
   const wrapLabel = Number.isInteger(wrapMinutes)
     ? `${wrapMinutes} minute${wrapMinutes === 1 ? '' : 's'}`
@@ -1431,6 +1498,16 @@ export function InterviewClient({
                 <h2 tabIndex={-1} id="interview-call-title">Maya · AI interviewer</h2>
                 <p className="interview-call-sub">{activeLevelLabel} interview</p>
               </div>
+              <div className="interview-output">
+                <Headphones size={17} aria-hidden="true" />
+                <select aria-label="Audio output" value={outputId} onFocus={() => { void refreshOutputs(); }}
+                  onChange={(event) => { void changeOutput(event.target.value); }}>
+                  <option value="default">Default audio</option>
+                  {outputs.filter((device) => device.deviceId !== 'default').map((device, index) => (
+                    <option key={device.deviceId} value={device.deviceId}>{device.label || `Audio output ${index + 1}`}</option>
+                  ))}
+                </select>
+              </div>
               <div className="interview-timer-wrap">
                 <span className="interview-timer-label">
                   {!interviewClockStarted
@@ -1443,13 +1520,9 @@ export function InterviewClient({
                   {interviewClockStarted ? formatInterviewSeconds(remainingSeconds) : 'when Maya speaks'}
                 </span>
               </div>
-              {!screenFullscreen && (
-                <button type="button" className="btn-secondary" onClick={enterInterviewFullscreen}>
-                  Enter full screen
-                </button>
-              )}
             </div>
 
+            {outputError && <p className="interview-status" role="alert">{outputError}</p>}
             {screenWarning && (
               <div className="interview-banner interview-banner-warning" role="alert">
                 <AlertTriangle size={16} aria-hidden="true" />
@@ -1527,18 +1600,28 @@ export function InterviewClient({
             )}
 
             <div className="interview-stage">
-              <div className="interview-orb" data-speaking={mayaSpeaking} aria-hidden="true">
-                {micMuted && !mayaSpeaking ? <MicOff size={32} /> : (
-                  <span className="interview-voice-wave">
-                    {Array.from({ length: 9 }, (_, index) => <i key={index} />)}
-                  </span>
-                )}
-              </div>
+              <InterviewWave room={roomRef} remoteTrack={remoteAudioTrack} speaking={mayaSpeaking}
+                muted={micMuted} enabled={!reconnecting && !ending && !timeUp} />
               <p className="interview-voice-status" role="status">
                 {ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}
               </p>
               {micMuted && liveStatus !== 'Mic muted' && <span className="interview-muted-status">Mic muted</span>}
             </div>
+
+            <section className="interview-caption" aria-label="Live caption">
+              <div className="interview-caption-head">
+                <span>Live caption</span>
+                <button type="button" onClick={() => setCaptionExpanded(!captionExpanded)} aria-expanded={captionExpanded}>
+                  {captionExpanded ? 'Collapse' : 'Expand'} <ChevronDown size={15} aria-hidden="true" />
+                </button>
+              </div>
+              <div ref={captionBody} className={`interview-caption-body${captionExpanded ? ' is-expanded' : ''}`}>
+                {captionExpanded && previousCaptions.map((line, index) => (
+                  <p className="interview-caption-previous" key={index}>{line}</p>
+                ))}
+                <p>{caption || 'Maya’s questions will appear here when the interview begins.'}</p>
+              </div>
+            </section>
 
             <div className="interview-controls">
               <button
@@ -1553,6 +1636,15 @@ export function InterviewClient({
                   {micBusy ? 'Updating microphone…' : micMuted ? 'Unmute microphone' : 'Mute microphone'}
                 </span>
               </button>
+              <button type="button" className="btn-secondary" disabled={!replayAvailable || mayaSpeaking || ending}
+                onClick={repeat} title="Replay Maya’s last spoken segment">
+                <RotateCcw size={16} aria-hidden="true" /> Repeat
+              </button>
+              {!screenFullscreen && (
+                <button type="button" className="btn-secondary interview-fullscreen-btn" onClick={enterInterviewFullscreen}>
+                  Full screen
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-secondary interview-end-btn"
