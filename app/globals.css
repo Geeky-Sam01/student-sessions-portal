@@ -974,3 +974,6 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .tracks-page .maya-card .track-copy { gap: 4px; }
   .tracks-page .maya-card .track-title { font-size: 17px; }
 }
+
+.interview-setup-orb { width: 64px; height: 64px; flex: none; }
+.interview-exit-dialog .interview-actions { margin-top: 20px; }
