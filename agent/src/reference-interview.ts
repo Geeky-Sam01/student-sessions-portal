@@ -31,6 +31,7 @@ export function createReferenceInterviewTools({
       notDemonstrated: z.boolean().optional().describe('true when the candidate explicitly cannot answer after a good-faith attempt.'),
     }),
     execute: async ({ checkpointIndex, questionId, covered, declined, notDemonstrated }, { ctx }) => {
+      if (isClosing()) return new ToolResult(undefined, { replyRequired: false });
       const position = checkpointIndex ?? (questionId ? checkpoints.findIndex((item) => item.id === questionId) + 1 : 0);
       if (tracker.isWriting) return 'Checkpoint progress is being saved. Wait before recording it again.';
       timing?.speechSaveStarted(ctx.speechHandle.id);
@@ -75,6 +76,7 @@ export function createReferenceInterviewTools({
     description: 'Skip the current optional checkpoint when appropriate. Required checkpoints cannot be skipped.',
     parameters: z.object({ checkpointIndex: z.number().int().positive() }),
     execute: async ({ checkpointIndex }, { ctx }) => {
+      if (isClosing()) return new ToolResult(undefined, { replyRequired: false });
       if (tracker.isWriting) return 'Checkpoint progress is being saved. Wait before skipping.';
       timing?.speechSaveStarted(ctx.speechHandle.id);
       const work = tracker.skip(checkpointIndex);

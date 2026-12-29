@@ -21,3 +21,18 @@ schema, evidence, and injection fixtures in `tests/fixtures/interview-grade-cali
 Get explicit approval for paid providers or LiveKit Cloud simulations, including when
 the worker runs locally. Report the mode and services used; live calibration, provider
 latency, and voice replay remain pending until approved.
+
+## Worker recovery boundaries
+
+A worker claims only an unclaimed attempt through a conditional database update. A
+second worker cannot take over an already claimed attempt. After an abrupt process
+crash, the claim has no lease or fencing token and automatic takeover is unavailable.
+A subsequent token request clears a stale claimed attempt after the maximum interview
+duration plus five minutes and records it as an error. In-memory messages may be lost.
+
+At normal shutdown, failed transcript writes, checkpoint save failures, session close
+failures, and timed-out persistence flushes produce an error outcome. A flush timeout
+cannot cancel an already running database write. Finalization is retried, and an ended
+status is sent only after a successful update or confirmation that the same outcome was
+already stored. Full process-crash, duplicate-dispatch, and voice reconnect behavior
+still require isolated integration testing.
