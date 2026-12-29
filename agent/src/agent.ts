@@ -12,6 +12,7 @@ import {
   StopResponse,
   ToolResult,
   defineAgent,
+  log,
   tool,
   type CloseEvent,
   type ChatContext,
@@ -1131,7 +1132,11 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         }
       },
       onDecisionMiss: (position, attempt, reason) => {
-        logWarn('No valid checkpoint decision', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, attempt, reason });
+        log().warn({ attemptId: state.attemptId, buildId: readInterviewBuildId(), position, attempt, reason }, 'No valid checkpoint decision');
+      },
+      onDecisionFailure: (position, attempt, statusCode) => {
+        log().error({ attemptId: state.attemptId, buildId: readInterviewBuildId(), position, attempt, statusCode }, 'Interview decision provider unavailable');
+        void finish('error', { message: 'The interview service is unavailable. This attempt will not count against your limit.' });
       },
       onPromptEvent: (position, action) => logInfo('Interview prompt event', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, action }),
     }) : undefined;

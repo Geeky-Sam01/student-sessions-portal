@@ -1,5 +1,6 @@
 import {
   Agent,
+  APIStatusError,
   ChatContext,
   FunctionCall,
   ToolContext,
@@ -57,6 +58,7 @@ type Options = ConstructorParameters<typeof Agent>[0] & {
   isActive: () => boolean;
   onSave: (work: Promise<CheckpointSaveResult>) => void;
   onProgress: (position: number, action: Decision) => void;
+  onDecisionFailure: (position: number, attempt: number, statusCode?: number) => void;
   onDecisionMiss: (position: number, attempt: number, reason: DecisionMiss) => void;
   onPromptEvent?: (position: number, action: 'repeat' | 'clarify' | 'rephrase' | 'duplicate' | 'rejected_speech') => void;
 };
@@ -75,7 +77,7 @@ export class InterviewTurnAgent extends Agent {
   private readonly responseStyle = new InterviewResponseStyle();
   private readonly fragments = new Map<string, string>();
   private pendingEvidence = false;
-  private recovered = false;
+  private decisionFailed = false;
 
   get transcriptQuestionId() { return this.lastQuestion?.id ?? null; }
 
@@ -138,13 +140,11 @@ export class InterviewTurnAgent extends Agent {
     this.questionToSpeak = undefined;
     this.fragments.clear();
     if (!this.options.tracker.awaitingAnswer || this.lastQuestion?.id !== question.id) {
-      this.recovered = false;
       this.pendingEvidence = false;
     }
     this.lastQuestion = question;
     const clarification = this.pendingClarification;
     if (clarification?.checkpointId === question.id && clarification.text === question.text) {
-      if (question.text === 'Could you share a little more about that?') this.recovered = true;
       this.clarificationCounts.set(`${clarification.key}:${clarification.kind}`, 1);
       this.clarificationIdentity = { checkpointId: question.id, key: clarification.key };
       this.options.onPromptEvent?.(this.options.tracker.position, clarification.kind);
@@ -262,7 +262,12 @@ export class InterviewTurnAgent extends Agent {
       let miss: DecisionMiss = 'invalid';
       let valid = false;
       let providerFailed = false;
-      const onProviderError = () => { providerFailed = true; };
+      // LiveKit can signal a failed stream through the model event, collect(), or both.
+      let status: APIStatusError | undefined;
+      const onProviderError = ({ error }: { error: unknown }) => {
+        providerFailed = true;
+        if (error instanceof APIStatusError) status = error;
+      };
       const attemptTiming = this.options.timing?.modelAttempt(turnId, attempt);
       model.on('error', onProviderError);
       try {
@@ -303,7 +308,8 @@ export class InterviewTurnAgent extends Agent {
             return result;
           }
         }
-      } catch {
+      } catch (error) {
+        onProviderError({ error });
         miss = timeoutSignal.aborted || performance.now() >= deadline ? 'timeout' : 'provider';
       } finally {
         model.off('error', onProviderError);
@@ -311,12 +317,22 @@ export class InterviewTurnAgent extends Agent {
         stream?.close();
         attemptTiming?.finish(valid ? 'valid' : !currentTurn() ? 'cancelled' : miss === 'invalid' ? 'invalid' : 'error');
       }
-      if (currentTurn()) onDecisionMiss(position, attempt, miss);
+      if (!currentTurn()) return undefined;
+      onDecisionMiss(position, attempt, miss);
+      // Retrying an expired credential cannot help. Even transient provider
+      // outages must not retire a prompt as if the candidate had struggled.
+      if ((status && !status.retryable) || (miss === 'provider' && attempt === 2)) {
+        this.decisionFailed = true;
+        this.invalidateDecision();
+        this.options.onDecisionFailure(position, attempt, status?.statusCode);
+        return undefined;
+      }
       if (miss === 'timeout') break;
     }
   }
 
   override async llmNode(...args: Parameters<Agent['llmNode']>): ReturnType<Agent['llmNode']> {
+    if (this.decisionFailed) return output();
     const [chatCtx] = args;
     const user = chatCtx.items.findLast((item) => item.type === 'message' && item.role === 'user') as ChatMessage | undefined;
     const answer = user?.textContent?.trim();
@@ -343,7 +359,9 @@ export class InterviewTurnAgent extends Agent {
     const requestedAction = answer.replace(explicitRequest, '').trim();
     if (explicitEnd.test(requestedAction)) return this.finishReply('student_left', user.id, currentTurn);
     if (checkpointBeforeSave !== undefined && current.id !== checkpointBeforeSave) return output(this.nextQuestion(), currentTurn);
-    const moving = explicitMoveOn.test(requestedAction) || explicitSkip.test(requestedAction);
+    // A standalone pass can end with a short uncertainty marker (attempt 14).
+    const passRequest = requestedAction.replace(/[?!.]\s+i(?:['\u2019]m| am) not sure[.!?]*$/iu, '');
+    const moving = explicitMoveOn.test(passRequest) || explicitSkip.test(passRequest);
     const retryAction = this.retrySave?.action;
     if (moving && retryAction && (retryAction !== 'covered' || tracker.hasPendingMandatoryAfterCurrent)) this.retrySave = undefined;
     if (this.retrySave) {
@@ -409,9 +427,10 @@ export class InterviewTurnAgent extends Agent {
     if (!currentTurn() || tracker.current?.id !== current.id || tracker.position !== position) return output();
     if (decision?.action === 'end') return this.finishReply('student_left', user.id, currentTurn);
     if (!decision) {
-      if (this.recovered || !this.limits(asked).clarify || tracker.probesUsed >= 2) return retire();
+      if (!this.limits(asked).clarify || tracker.probesUsed >= 2) return retire();
       const key = this.clarificationIdentity?.checkpointId === current.id ? this.clarificationIdentity.key : `${current.id}:${asked}`;
-      const question = 'Could you share a little more about that?';
+      const question = 'I missed that. Could you say it again?';
+      this.recentAnswers = { id: current.id, turns: [...earlierAnswers, combinedAnswer.slice(0, 3000)].slice(-4) };
       this.pendingClarification = { checkpointId: current.id, key, kind: 'clarify', text: question };
       return output(this.nextQuestion(question), currentTurn);
     }
@@ -461,7 +480,7 @@ export class InterviewTurnAgent extends Agent {
     if (!currentTurn()) return output();
     if (result === 'acknowledgement') return retire();
     if (result === 'failed') return output('I could not save your progress. Please try again.', currentTurn);
-    if (result !== 'saved') return output(this.nextQuestion('Could you share a little more about that?'), currentTurn);
+    if (result !== 'saved') return output('I could not save your progress. Please try again.', currentTurn);
     this.options.onProgress(position, action);
     if (!tracker.current) return this.finishReply('completed', user.id, currentTurn);
 
