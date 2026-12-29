@@ -21,7 +21,7 @@ test('the default and unknown endpointing profile values select contextual timin
       },
     });
     assert.equal(diagnostics.turnDetection, 'turn-detector-v1-mini');
-    assert.deepEqual(turnHandling.endpointing, { mode: 'fixed', minDelay: 350, maxDelay: 3500 });
+    assert.deepEqual(turnHandling.endpointing, { mode: 'fixed', minDelay: 350, maxDelay: 2200 });
     assert.deepEqual(turnHandling.interruption, {
       enabled: true, mode: 'vad', minDuration: 700, minWords: 1,
       falseInterruptionTimeout: 2500, resumeFalseInterruption: true,
@@ -70,7 +70,7 @@ test('the contextual detector receives separate clear and incomplete endpointing
     createDetector: () => detector,
   });
   assert.equal(turnHandling.turnDetection, detector);
-  assert.deepEqual(turnHandling.endpointing, { mode: 'fixed', minDelay: 350, maxDelay: 3500 });
+  assert.deepEqual(turnHandling.endpointing, { mode: 'fixed', minDelay: 350, maxDelay: 2200 });
   assert.equal(diagnostics.vadMinimumSilenceMs, 550);
   assert.equal(diagnostics.turnDetection, 'turn-detector-v1-mini');
   assert.equal(turnHandling.preemptiveGeneration.enabled, false);

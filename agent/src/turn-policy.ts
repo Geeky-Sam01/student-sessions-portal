@@ -8,7 +8,7 @@ type TurnProfiles = { endpointing: EndpointingProfile; interruption: Interruptio
 const endpointingProfiles = {
   control: { mode: 'fixed', minDelay: 3500, maxDelay: 4000 },
   dynamic: { mode: 'dynamic', minDelay: 1200, maxDelay: 4000 },
-  contextual: { mode: 'fixed', minDelay: 350, maxDelay: 3500 },
+  contextual: { mode: 'fixed', minDelay: 350, maxDelay: 2200 },
 } as const;
 
 export function readInterviewTurnProfiles(env: Record<string, string | undefined> = process.env): TurnProfiles {
