@@ -1,0 +1,29 @@
+.desktop-student-account { position: relative; width: 100%; }
+.desktop-account-trigger {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
+  padding: 5px 8px; border: 1px solid transparent; border-radius: 9px;
+  text-align: left; color: var(--color-ink); cursor: pointer;
+}
+.desktop-account-trigger:hover, .desktop-account-trigger[aria-expanded="true"] {
+  background: var(--color-field); border-color: var(--color-border-hover);
+}
+.desktop-account-trigger:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.desktop-account-panel {
+  position: absolute; bottom: calc(100% + 8px); left: 0; width: 210px; z-index: 20;
+  padding: 12px; border: 1px solid var(--color-border-hover); border-radius: 12px;
+  background: var(--color-card); color: var(--color-ink); box-shadow: 0 12px 35px #0008;
+}
+.desktop-account-panel[hidden] { display: none; }
+.desktop-account-panel > a, .desktop-account-panel > .logout-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px;
+  padding: 7px 9px; border-radius: 7px; color: var(--color-ink); font-size: 13px; text-align: left;
+}
+.desktop-account-panel > a:hover, .desktop-account-panel > .logout-btn:hover { background: var(--color-field); }
+.portal-sidebar:has(.desktop-student-account) { overflow: visible; }
+.portal-sidebar:has(.desktop-account-trigger[aria-expanded="true"]) { z-index: 30; }
+.sidebar-collapsed .desktop-account-trigger { justify-content: center; padding-inline: 0; }
+.sidebar-collapsed .desktop-account-trigger > svg:last-child { display: none; }
+.sidebar-collapsed .desktop-account-panel .logout-btn > span { display: inline; }
+@media (max-width: 680px) {
+  .desktop-student-account { display: none; }
+}

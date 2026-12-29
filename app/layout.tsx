@@ -3,6 +3,7 @@ import { StudentNotification } from './notification';
 import './ui-enhancements.css';
 import './navigation.css';
 import './mobile-portal.css';
+import './student-account.css';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -76,7 +77,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
               <SideNav role={user.role} accessUntil={user.access_until} />
 
-              <div className="account-row">
+              {user.role === 'student' ? <div className="account-row">
+                <MobileStudentAccount desktop name={user.name} logoutAction={logoutAction}>
+                  <Link href="/profile">Learning profile</Link>
+                  <Link href="/help">Help</Link>
+                </MobileStudentAccount>
+              </div> : <div className="account-row">
                 <span className="avatar" aria-hidden="true"><UserRound size={17} strokeWidth={1.8} /></span>
                 <div className="account-info">
                   <span className="account-name">{user.name}</span>
@@ -85,7 +91,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </span>
                 </div>
                 <LogoutButton action={logoutAction} />
-              </div>
+              </div>}
             </aside>
 
             <div className="portal-main">

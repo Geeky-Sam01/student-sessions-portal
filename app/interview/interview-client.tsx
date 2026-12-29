@@ -1268,7 +1268,7 @@ export function InterviewClient({
     <div className={`interview-shell${phase === 'active' ? ' is-active' : ''}`}>
       {(phase === 'idle' || phase === 'starting') && (
         <div className="interview-layout">
-          <section className="interview-panel interview-start-card" aria-labelledby="interview-start-title">
+          <section data-tour="interview-content" className="interview-panel interview-start-card" aria-labelledby="interview-start-title">
             <div className="interview-start-head">
               <div className="interview-start-title">
                 <div className="interview-setup-orb" aria-hidden="true">

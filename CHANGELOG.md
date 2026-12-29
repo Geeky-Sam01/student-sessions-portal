@@ -1,5 +1,10 @@
 # Changelog
 
+## Guided tour navigation
+
+- Highlight portal controls while the tour moves between pages.
+- Move desktop student Help and profile links into the account menu alongside Log out.
+
 ## Student onboarding
 
 - Add optional private learning profiles and a guided platform tour for new students.

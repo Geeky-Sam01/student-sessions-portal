@@ -55,12 +55,12 @@ export default async function SessionsPage() {
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
 
         <section className={`track-grid ${cardStyles.grid}`} aria-label="Available learning tracks">
-          {accessActive ? <Link className={`track-card core-track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
+          {accessActive ? <Link data-tour="tracks-content" className={`track-card core-track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
             <TrackCardContent icon={<BookOpen size={20} strokeWidth={1.8} />} kicker="YOUR CURRENT TRACK" title="Core track"
               description="Foundations of modern AI, including LLMs, prompt engineering and retrieval-augmented generation."
               indicator={<TrackRing percent={corePercent} label="Core track completion" />}
               footer={<><TrackSegments completed={completed.length} total={BASIC_TRACK_TOTAL} /><span className={cardStyles.action}>{next ? 'Continue' : last ? 'Review session' : 'View sessions'} <ArrowRight size={16} aria-hidden="true" /></span></>} />
-          </Link> : <article className={`track-card ${cardStyles.card}`} aria-disabled="true">
+          </Link> : <article data-tour="tracks-content" className={`track-card ${cardStyles.card}`} aria-disabled="true">
             <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="ACCESS ENDED" title="Core track"
               description={`You completed ${courseCompleted} of ${courseTotal} course sessions. Renew your access to continue viewing sessions and class materials.`}
               footer={<span className={cardStyles.note}>Renew to unlock</span>} />

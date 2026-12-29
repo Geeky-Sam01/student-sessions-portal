@@ -61,7 +61,7 @@ export default async function ProgressPage() {
     <header className="page-header">
       <h1 className="page-title">Course progress</h1>
     </header>
-    <section className="session-progress" aria-label="Overall course progress">
+    <section data-tour="progress-content" className="session-progress" aria-label="Overall course progress">
       <div className={styles.summary}>
         <div className={styles.circle} role="progressbar" aria-label="Overall course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(completed / total * 100)} aria-valuetext={`${completed} of ${total} sessions complete`}>
           <svg viewBox="0 0 48 48" aria-hidden="true">

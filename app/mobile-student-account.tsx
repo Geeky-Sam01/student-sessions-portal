@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { UserRound } from 'lucide-react';
+import { ChevronDown, UserRound } from 'lucide-react';
 import { LogoutButton } from './logout-button';
 import { usePathname } from 'next/navigation';
 
-export function MobileStudentAccount({ name, logoutAction, children }: {
+export function MobileStudentAccount({ name, logoutAction, children, desktop = false }: {
   name: string;
   logoutAction: () => void;
   children: React.ReactNode;
+  desktop?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -35,12 +36,14 @@ export function MobileStudentAccount({ name, logoutAction, children }: {
     };
   }, [open]);
 
-  return <div className="mobile-student-account" ref={root}>
-    <button ref={trigger} type="button" className="mobile-account-trigger" aria-label="Account"
-      aria-expanded={open} aria-controls="mobile-account-panel" onClick={() => setOpen(!open)}>
+  const panelId = desktop ? 'desktop-account-panel' : 'mobile-account-panel';
+  return <div className={desktop ? 'desktop-student-account' : 'mobile-student-account'} ref={root}>
+    <button ref={trigger} type="button" className={desktop ? 'desktop-account-trigger' : 'mobile-account-trigger'} aria-label="Account"
+      data-tour="account" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       <UserRound size={17} strokeWidth={1.8} aria-hidden="true" />
+      {desktop && <><span className="account-info"><span className="account-name">{name}</span><span className="account-role">Student account</span></span><ChevronDown size={15} aria-hidden="true" /></>}
     </button>
-    <div id="mobile-account-panel" className="mobile-account-panel" hidden={!open}>
+    <div id={panelId} className={desktop ? 'desktop-account-panel' : 'mobile-account-panel'} hidden={!open}>
       <strong>{name}</strong>
       <span className="mobile-account-role">Student account</span>
       {children}
