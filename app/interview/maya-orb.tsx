@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { MicOff } from 'lucide-react';
+import type { MayaOrbScene } from './maya-orb-scene';
 import styles from './maya-orb.module.css';
 
 export type MayaOrbState = 'idle' | 'maya' | 'you' | 'muted' | 'disabled';
@@ -23,6 +24,19 @@ type MayaOrbProps = {
 
 const BAR_COUNT = 9;
 
+/** three.js r188 needs WebGL 2; probe first so unsupported browsers skip the chunk. */
+function hasWebGL2() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function syntheticLevel(seconds: number, seed: number) {
   const cadence = 0.5 + 0.5 * Math.sin(seconds * 5.1 + seed);
   const flutter = 0.5 + 0.5 * Math.sin(seconds * 9.7 + seed * 2.3 + Math.sin(seconds * 2.7) * 1.4);
@@ -31,27 +45,42 @@ function syntheticLevel(seconds: number, seed: number) {
 }
 
 /**
- * Maya's luminous orb. Idle, muted and disabled states are pure CSS so the
- * home card stays light. During a live interview, `live` feeds microphone or
- * remote waveform energy into the same orb; the preview omits `live` and uses
- * the synthetic voice envelope instead.
+ * Maya's luminous 3D orb. A three.js sphere renders the glowing plasma body,
+ * orbit line and voice-driven sonar rings, while plain CSS carries the ambient
+ * halo, muted/disabled look and the no-WebGL fallback.
  */
 export function MayaOrb({ state, size = 'stage', live, className }: MayaOrbProps) {
   const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const wave = useRef<HTMLSpanElement>(null);
-  const rawId = useId();
-  const id = `maya-orb-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const sceneRef = useRef<MayaOrbScene | null>(null);
+  const energyRef = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const propsRef = useRef({ state, live });
   propsRef.current = { state, live };
+  const reducedRef = useRef(false);
   const voiceActive = state === 'maya' || state === 'you';
 
   useEffect(() => {
+    reducedRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
+
+  // Live audio envelope and waveform bars. Idle, muted and disabled never
+  // create an AudioContext or start an animation frame.
+  useEffect(() => {
     const orb = root.current;
     const waveElement = wave.current;
-    if (!orb || !waveElement || !voiceActive) return;
+    if (!orb || !waveElement) return;
     const bars = Array.from(waveElement.children) as HTMLElement[];
 
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!voiceActive) {
+      energyRef.current = 0;
+      return;
+    }
+
+    if (reducedRef.current) {
+      energyRef.current = 0;
       bars.forEach((bar, index) => {
         const center = 1 - Math.abs(index - (BAR_COUNT - 1) / 2) / 6;
         bar.style.transform = `scaleY(${(0.2 + center * 0.52).toFixed(3)})`;
@@ -118,6 +147,7 @@ export function MayaOrb({ state, size = 'stage', live, className }: MayaOrbProps
       // synthetic breath keeps the wave alive instead of collapsing flat.
       const target = talking ? (analyser ? Math.max(measured, fallback * 0.22) : fallback) : 0;
       smooth += (target - smooth) * (target > smooth ? 0.28 : 0.1);
+      energyRef.current = smooth;
       orb.style.setProperty('--energy', smooth.toFixed(3));
 
       bars.forEach((bar, index) => {
@@ -140,89 +170,132 @@ export function MayaOrb({ state, size = 'stage', live, className }: MayaOrbProps
       disconnectAnalyser();
       if (context) void context.close().catch(() => undefined);
       bars.forEach((bar) => { bar.style.transform = ''; });
+      energyRef.current = 0;
       orb.style.removeProperty('--energy');
     };
   }, [voiceActive]);
+
+  // Mount the three.js scene once; state and voice energy flow in through refs.
+  useEffect(() => {
+    const rootEl = root.current;
+    const canvasEl = canvas.current;
+    if (!rootEl || !canvasEl) return;
+    if (!hasWebGL2()) {
+      rootEl.dataset.gl = 'fallback';
+      return;
+    }
+    let cancelled = false;
+    let handle: MayaOrbScene | null = null;
+    let frame = 0;
+    let last = 0;
+    let visible = true;
+    let lost = false;
+    let resizeObserver: ResizeObserver | undefined;
+    let intersectionObserver: IntersectionObserver | undefined;
+    let detachCanvas = () => undefined;
+
+    const tick = (now: number) => {
+      frame = 0;
+      if (!handle || !visible || lost || document.hidden || reducedRef.current) return;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+      last = now;
+      handle.render(dt);
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    // Render only while mounted, on-screen, visible and motion is allowed.
+    const sync = () => {
+      if (!handle || lost) return;
+      if (reducedRef.current || !visible || document.hidden) {
+        stop();
+        return;
+      }
+      if (!frame) {
+        last = 0;
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    (async () => {
+      try {
+        const { createMayaOrbScene } = await import('./maya-orb-scene');
+        if (cancelled) return;
+        handle = createMayaOrbScene(canvasEl, {
+          getState: () => stateRef.current,
+          getEnergy: () => energyRef.current,
+          reducedMotion: () => reducedRef.current,
+        });
+        sceneRef.current = handle;
+        handle.resize();
+        handle.render(0);
+
+        const onContextLost = (event: Event) => {
+          event.preventDefault();
+          lost = true;
+          stop();
+          rootEl.dataset.gl = 'fallback';
+        };
+        canvasEl.addEventListener('webglcontextlost', onContextLost);
+        detachCanvas = () => canvasEl.removeEventListener('webglcontextlost', onContextLost);
+
+        resizeObserver = new ResizeObserver(() => {
+          handle?.resize();
+          if (reducedRef.current) handle?.render(0);
+        });
+        resizeObserver.observe(canvasEl);
+
+        intersectionObserver = new IntersectionObserver((entries) => {
+          visible = entries.some((entry) => entry.isIntersecting);
+          if (visible && reducedRef.current) handle?.render(0);
+          sync();
+        }, { rootMargin: '80px' });
+        intersectionObserver.observe(rootEl);
+        document.addEventListener('visibilitychange', sync);
+
+        rootEl.dataset.gl = 'ready';
+        sync();
+      } catch {
+        if (!cancelled) rootEl.dataset.gl = 'fallback';
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      stop();
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+      detachCanvas();
+      if (handle) {
+        handle.dispose();
+        handle = null;
+      }
+      sceneRef.current = null;
+    };
+  }, []);
+
+  // In reduced-motion mode the scene renders a single still per state change.
+  useEffect(() => {
+    if (reducedRef.current) sceneRef.current?.render(0);
+  }, [state]);
 
   return (
     <div
       ref={root}
       className={`${styles.orb}${size === 'fill' ? ` ${styles.fill}` : ''}${className ? ` ${className}` : ''}`}
       data-state={state}
+      data-gl="loading"
       aria-hidden="true"
     >
-      <span className={styles.halo}><i /><i /></span>
-      <svg className={styles.art} viewBox="0 0 200 200" fill="none" aria-hidden="true">
-        <defs>
-          <radialGradient id={`${id}-core`} cx="34%" cy="25%" r="82%">
-            <stop offset="0" className={styles.coreHi} />
-            <stop offset=".24" className={styles.coreLight} />
-            <stop offset=".5" className={styles.coreMid} />
-            <stop offset=".78" className={styles.coreDeep} />
-            <stop offset="1" className={styles.coreBase} />
-          </radialGradient>
-          <radialGradient id={`${id}-accent-a`}>
-            <stop offset="0" className={styles.accentA} stopOpacity=".95" />
-            <stop offset="1" className={styles.accentA} stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${id}-accent-b`}>
-            <stop offset="0" className={styles.accentB} stopOpacity=".9" />
-            <stop offset="1" className={styles.accentB} stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${id}-light`}>
-            <stop offset="0" stopColor="#ffffff" stopOpacity=".96" />
-            <stop offset=".55" stopColor="#ffffff" stopOpacity=".32" />
-            <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={`${id}-rim`} x1="12%" y1="0%" x2="88%" y2="100%">
-            <stop offset="0" className={styles.rimOne} />
-            <stop offset=".46" className={styles.rimTwo} />
-            <stop offset="1" className={styles.rimThree} />
-          </linearGradient>
-          <linearGradient id={`${id}-orbit`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0" className={styles.rimThree} stopOpacity="0" />
-            <stop offset=".3" className={styles.rimTwo} stopOpacity=".8" />
-            <stop offset=".7" className={styles.rimOne} stopOpacity=".9" />
-            <stop offset="1" className={styles.rimThree} stopOpacity="0" />
-          </linearGradient>
-          <clipPath id={`${id}-clip`}>
-            <circle cx="100" cy="90" r="56" />
-          </clipPath>
-        </defs>
-
-        <g className={styles.ground}>
-          <ellipse cx="100" cy="167" rx="76" ry="14" stroke={`url(#${id}-rim)`} strokeWidth=".7" opacity=".16" />
-          <ellipse cx="100" cy="167" rx="58" ry="9.6" stroke={`url(#${id}-rim)`} strokeWidth=".8" opacity=".28" />
-          <ellipse cx="100" cy="167" rx="39" ry="5.6" stroke={`url(#${id}-rim)`} strokeWidth="1" opacity=".5" />
-        </g>
-
-        <g className={styles.orbit}>
-          <ellipse cx="100" cy="94" rx="87" ry="24" stroke={`url(#${id}-orbit)`} strokeWidth=".9" />
-        </g>
-
-        <g className={styles.sphereLift}>
-          <circle cx="100" cy="90" r="55" fill={`url(#${id}-accent-b)`} opacity=".55" />
-          <circle cx="100" cy="90" r="56" fill={`url(#${id}-core)`} />
-          <g clipPath={`url(#${id}-clip)`}>
-            <g className={styles.plasma}>
-              <ellipse cx="72" cy="70" rx="43" ry="39" fill={`url(#${id}-accent-a)`} opacity=".9" />
-              <ellipse cx="128" cy="111" rx="45" ry="36" fill={`url(#${id}-accent-b)`} opacity=".76" />
-              <ellipse cx="94" cy="117" rx="31" ry="24" fill={`url(#${id}-accent-a)`} opacity=".36" />
-            </g>
-            <ellipse className={styles.sheen} cx="79" cy="59" rx="29" ry="22" fill={`url(#${id}-light)`} />
-            <ellipse cx="136" cy="128" rx="22" ry="16" fill={`url(#${id}-accent-b)`} opacity=".55" />
-            <path d="M54 78c4-21 21-36 42-40" stroke="#fff" strokeOpacity=".58" strokeWidth="2.2" strokeLinecap="round" />
-            <ellipse cx="100" cy="158" rx="64" ry="27" fill="#070216" opacity=".58" />
-          </g>
-          <circle cx="100" cy="90" r="56" stroke={`url(#${id}-rim)`} strokeWidth="1.5" opacity=".94" />
-          <circle cx="100" cy="90" r="55" stroke="#fff" strokeOpacity=".11" strokeWidth=".9" />
-        </g>
-      </svg>
-
+      <span className={styles.halo} />
+      <span className={styles.fallback} />
+      <canvas ref={canvas} className={styles.canvas} />
       <span ref={wave} className={styles.wave}>
         {Array.from({ length: BAR_COUNT }, (_, index) => <i key={index} />)}
       </span>
-
       {state === 'muted' && (
         <span className={styles.mutedBadge}>
           <MicOff strokeWidth={2.2} />
