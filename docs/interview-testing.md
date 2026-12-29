@@ -21,3 +21,19 @@ schema, evidence, and injection fixtures in `tests/fixtures/interview-grade-cali
 Get explicit approval for paid providers or LiveKit Cloud simulations, including when
 the worker runs locally. Report the mode and services used; live calibration, provider
 latency, and voice replay remain pending until approved.
+
+The offline suite checks explicit move-on requests, durable checkpoint writes, and
+that partial checkpoint answers are absent from the grader's request. A partial
+checkpoint is resolved for navigation but is not scored; its transcript remains
+available to administrators. An interview with no assessable evidence receives no
+numeric score. Timing reserves use initial estimates of 45 seconds per remaining
+required question, 25 seconds per mandatory follow-up, and 30 seconds for a probe;
+these are not measured live turn durations.
+
+The scripted worker tests exercise split answers across interrupted speech, a
+move-on while a checkpoint save is pending, clarification and rephrase limits,
+prompt retirement, restart from an outstanding mandatory follow-up, and time
+reserve boundaries. A prompt retired for unresolved confusion without evidence
+is `unassessed`; a checkpoint with relevant but incomplete evidence is `partial`.
+Neither is scored. The question validator applies structural checks only: offline
+fixtures do not prove semantic grounding or natural voice quality.

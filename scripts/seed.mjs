@@ -88,6 +88,7 @@ if (isPostgres) {
     `create table if not exists interview_attempt_checkpoints(attempt_id int not null references interview_attempts(id) on delete cascade, question_id int not null, status text not null default 'asked', updated_at bigint not null, primary key(attempt_id, question_id))`,
   );
   await sql.query(`create table if not exists interview_messages(attempt_id int not null references interview_attempts(id) on delete cascade, seq int not null, role text not null, text text not null, created_at bigint not null, primary key(attempt_id, seq))`);
+  await sql.query('alter table interview_messages add column if not exists question_id integer');
   const seededAdmin = await sql.query(
     `insert into users(username,name,password_hash,role) values ($1,'Admin',$2,'admin') on conflict (username) do update set name='Admin', password_hash=$2, token_version=users.token_version+1 where users.role='admin' returning id`,
     [username, hash],
@@ -192,6 +193,9 @@ if (isPostgres) {
     `create table if not exists interview_attempt_checkpoints(attempt_id integer not null references interview_attempts(id) on delete cascade, question_id integer not null, status text not null default 'asked', updated_at integer not null, primary key(attempt_id, question_id))`,
   );
   db.exec(`create table if not exists interview_messages(attempt_id integer not null references interview_attempts(id) on delete cascade, seq integer not null, role text not null, text text not null, created_at integer not null, primary key(attempt_id, seq))`);
+  if (!db.prepare('pragma table_info(interview_messages)').all().some(column => column.name === 'question_id')) {
+    db.exec('alter table interview_messages add column question_id integer');
+  }
   const seededAdmin = db.prepare(
     `insert into users(username,name,password_hash,role) values (?,?,?, 'admin')
      on conflict (username) do update set name=excluded.name, password_hash=excluded.password_hash, token_version=users.token_version+1 where users.role='admin' returning id`,

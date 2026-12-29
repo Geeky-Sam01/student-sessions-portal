@@ -583,6 +583,8 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 .interview-checkpoint-step { flex: 1; height: 5px; border-radius: 4px; background: #414644; }
 .interview-checkpoint-step.is-current { background: #edfff8; box-shadow: 0 0 10px #acffdd55; }
 .interview-checkpoint-step.is-covered { background: #82d4ae; }
+.interview-checkpoint-step.is-partial { background: #d5b66f; }
+.interview-checkpoint-step.is-declined, .interview-checkpoint-step.is-not_demonstrated, .interview-checkpoint-step.is-unassessed { background: #929695; }
 .interview-checkpoint-step.is-skipped { border: 1px dashed #929695; background: transparent; }
 .interview-muted-status { color: var(--color-danger); }
 .interview-exit-dialog {

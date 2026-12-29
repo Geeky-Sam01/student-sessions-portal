@@ -53,7 +53,8 @@ export type InterviewAttemptSummary = {
   endReason: string;
   counted: boolean;
   grade: {
-    score: number;
+    score: number | null;
+    contributed?: number;
     summary: string;
     dimensions: Array<{ name: string; score: number }>;
     strengths: string[];
@@ -113,10 +114,10 @@ function normalizeCheckpointProgress(value: unknown): InterviewCheckpointProgres
   const record = value as Record<string, unknown>;
   const total = Number(record.total);
   const steps = record.checkpoints;
-  const allowed = ['upcoming', 'current', 'covered', 'skipped'];
+  const allowed = ['upcoming', 'current', 'covered', 'partial', 'unassessed', 'not_demonstrated', 'declined', 'skipped'];
   if (!Number.isInteger(total) || total < 1 || !Array.isArray(steps) || steps.length !== total) return null;
   if (!steps.every((step) => typeof step === 'string' && allowed.includes(step))) return null;
-  const completed = steps.filter((step) => step === 'covered').length;
+  const completed = steps.filter((step) => ['covered', 'partial', 'unassessed', 'not_demonstrated', 'declined'].includes(step)).length;
   const current = steps.indexOf('current');
   return {
     total,
@@ -1330,7 +1331,8 @@ export function InterviewClient({
                         </span>
                       </div>
                       {attempt.grade && <div className="interview-grade">
-                        <strong>Interview grade · {attempt.grade.score}/100</strong>
+                        {attempt.grade.score !== null && attempt.grade.contributed != null && <span>Based on {attempt.grade.contributed} {attempt.grade.contributed === 1 ? 'question' : 'questions'}</span>}
+                        <strong>{attempt.grade.score === null ? 'Insufficient evidence' : `Interview grade · ${attempt.grade.score}/100`}</strong>
                         <p>{attempt.grade.summary}</p>
                         {attempt.grade.dimensions.length > 0 && (
                           <ul className="interview-grade-dims" aria-label="Dimension scores">
@@ -1450,7 +1452,7 @@ export function InterviewClient({
                     <li
                       key={index}
                       className={`interview-checkpoint-step is-${status}`}
-                      aria-label={`Question ${index + 1}: ${status === 'covered' ? 'complete' : status === 'skipped' ? 'skipped' : status === 'current' ? 'in progress' : 'up next'}`}
+                      aria-label={`Question ${index + 1}: ${status === 'covered' ? 'complete' : status === 'partial' ? 'partial, not scored' : status === 'unassessed' ? 'not assessed' : status === 'not_demonstrated' ? 'not demonstrated' : status === 'declined' ? 'declined' : status === 'skipped' ? 'skipped' : status === 'current' ? 'in progress' : 'up next'}`}
                       aria-current={status === 'current' ? 'step' : undefined}
                     />
                   ))}

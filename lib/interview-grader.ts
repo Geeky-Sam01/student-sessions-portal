@@ -15,6 +15,7 @@ const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 const DEFAULT_GRADER_MODEL = 'meta/muse-ember-1.1';
 
 export type GradeTranscriptMessage = {
+  questionId?: number | null;
   role: string;
   text: string;
 };
@@ -102,6 +103,9 @@ function questionEvidence(input: GradeInterviewInput, questionId: number, transc
   const prompts = checkpoints.map((item) => ({ id: item.id, prompt: normalizedPrompt(item.question) })).filter((item) => item.prompt);
   if (prompts.length !== checkpoints.length) return [];
   const messages = input.messages;
+  if (messages.some(message => message.questionId != null)) {
+    return messages.filter(message => message.role === 'user' && message.questionId === questionId && message.text.trim()).map(message => message.text);
+  }
   const answers: string[] = [];
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
@@ -178,6 +182,12 @@ function parseGradeJson(raw: string, model: string, input: GradeInterviewInput, 
       };
     });
   }
+  if (questions && !questions.some((question) => question.status === 'assessed')) {
+    return {
+      overallScore: null, verdict: 'mixed', summary: 'Insufficient evidence to score this interview.',
+      dimensions: [], strengths: [], improvements: [], nextSteps: [], gradedAt: Date.now(), model, questions,
+    };
+  }
   return {
     overallScore,
     verdict: verdictLabel(parsed.verdict ?? parsed.recommendation),
@@ -205,7 +215,54 @@ function buildTranscript(messages: GradeTranscriptMessage[]): string {
   return `${transcript.slice(0, 22_000)}\n\n[Transcript truncated: middle content omitted.]\n\n${transcript.slice(-22_000)}`;
 }
 
+/** Only send unambiguous assessed checkpoint windows to the grading model. */
+function eligibleMessages(input: GradeInterviewInput): GradeTranscriptMessage[] {
+  const checkpoints = input.plan?.checkpoints ?? [];
+  if (!checkpoints.length) return input.messages; // Historical attempts without a plan.
+  const prompts = checkpoints.map((item) => ({ id: item.id, prompt: normalizedPrompt(item.question) }));
+  const eligibleId = (id: number) => ['covered', 'not_demonstrated'].includes(input.checkpointStatuses?.[id] ?? '');
+  if (input.messages.some(message => message.questionId != null)) {
+    // Reconstruct only known questions and attributed answers. Never infer missing IDs.
+    return checkpoints.filter(item => eligibleId(item.id)).flatMap(item => [
+      { role: 'assistant', text: item.question, questionId: item.id },
+      ...input.messages.filter(message => message.role === 'user' && message.questionId === item.id),
+    ]);
+  }
+  // Legacy transcripts lack IDs. Fail closed when any reached boundary is absent or ambiguous.
+  const reached = prompts.filter(item => input.checkpointStatuses?.[item.id]);
+  const seen = new Set<number>();
+  let eligible = false;
+  const result: GradeTranscriptMessage[] = [];
+  for (const message of input.messages) {
+    if (message.role === 'assistant') {
+      const spoken = normalizedPrompt(message.text);
+      const owners = prompts.filter((item) => item.prompt && spoken.includes(item.prompt));
+      if (owners.length) {
+        if (owners.length !== 1) return [];
+        const id = owners[0].id;
+        if (!seen.has(id) && reached[seen.size]?.id !== id) return [];
+        if (seen.has(id) && reached[seen.size - 1]?.id !== id) return [];
+        seen.add(id);
+        eligible = eligibleId(id);
+      }
+    }
+    if (eligible) result.push(message);
+  }
+  return seen.size === reached.length ? result : [];
+}
+
 export async function gradeInterviewTranscript(input: GradeInterviewInput): Promise<InterviewGrade> {
+  const messages = eligibleMessages(input);
+  const transcript = buildTranscript(messages);
+  const eligibleInput = { ...input, messages };
+  const eligibleIds = input.plan?.checkpoints.filter((checkpoint) => questionEvidence(eligibleInput, checkpoint.id, transcript).length > 0).map((checkpoint) => checkpoint.id) ?? [];
+  if (input.plan?.checkpoints.length && !eligibleIds.length) {
+    return {
+      overallScore: null, verdict: 'mixed', summary: 'Insufficient evidence to score this interview.',
+      dimensions: [], strengths: [], improvements: [], nextSteps: [], gradedAt: Date.now(), model: 'none',
+      questions: input.plan.checkpoints.map((checkpoint) => ({ questionId: checkpoint.id, question: checkpoint.question, rubric: 'Not assessed', status: 'not_assessed', score: null, evidence: '' })),
+    };
+  }
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) {
     throw new InterviewGradeError('OPENROUTER_API_KEY is not configured on this server.');
@@ -213,7 +270,6 @@ export async function gradeInterviewTranscript(input: GradeInterviewInput): Prom
   const baseUrl = (process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL).replace(/\/$/, '');
   const model = process.env.INTERVIEW_GRADER_MODEL?.trim() || process.env.OPENROUTER_MODEL?.trim() || DEFAULT_GRADER_MODEL;
   const level = normalizeInterviewLevel(input.level);
-  const transcript = buildTranscript(input.messages);
   if (!transcript) {
     throw new InterviewGradeError('This attempt has no transcript to grade.');
   }
@@ -261,7 +317,7 @@ export async function gradeInterviewTranscript(input: GradeInterviewInput): Prom
         max_tokens: input.plan?.checkpoints.length ? 4000 : 1400,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: `${input.plan?.checkpoints.length ? `Saved questions: ${JSON.stringify(input.plan.checkpoints)}\nEligible question IDs: ${JSON.stringify(input.plan.checkpoints.filter((checkpoint) => questionEvidence(input, checkpoint.id, transcript).length > 0).map((checkpoint) => checkpoint.id))}\n\n` : ''}Transcript:\n\n${transcript}` },
+          { role: 'user', content: `${input.plan?.checkpoints.length ? `Saved questions: ${JSON.stringify(input.plan.checkpoints)}\nEligible question IDs: ${JSON.stringify(eligibleIds)}\n\n` : ''}Transcript:\n\n${transcript}` },
         ],
       }),
       signal: controller.signal,
@@ -300,5 +356,5 @@ export async function gradeInterviewTranscript(input: GradeInterviewInput): Prom
   if (!raw.trim()) {
     throw new InterviewGradeError('The grader returned an empty response. Try again.');
   }
-  return parseGradeJson(raw, model, input, transcript);
+  return parseGradeJson(raw, model, eligibleInput, transcript);
 }

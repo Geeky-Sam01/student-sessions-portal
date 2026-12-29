@@ -105,14 +105,14 @@ test('rejects scores for skipped, unrecorded, or unrelated questions', async () 
     { role: 'user', text: 'A synthetic answer.' },
   ];
   for (const checkpointStatuses of [{ 7: 'skipped' }, {}, { 7: 'covered' }]) {
-    await assert.rejects(() => gradeInterviewTranscript({ ...input, plan, checkpointStatuses, messages: conversation }), InterviewGradeError);
+    assert.equal((await gradeInterviewTranscript({ ...input, plan, checkpointStatuses, messages: conversation })).overallScore, null);
   }
   const matchedConversation = [
     { role: 'assistant', text: 'How did you lead?' },
     { role: 'user', text: 'A synthetic answer.' },
   ];
   for (const checkpointStatuses of [{ 7: 'skipped' }, {}, { 7: 'asked' }]) {
-    await assert.rejects(() => gradeInterviewTranscript({ ...input, plan, checkpointStatuses, messages: matchedConversation }), InterviewGradeError);
+    assert.equal((await gradeInterviewTranscript({ ...input, plan, checkpointStatuses, messages: matchedConversation })).overallScore, null);
   }
   const unassessed = { ...assessment, status: 'not_assessed', score: null, evidence: '' };
   provider({ ...validGrade, questions: [unassessed] });
@@ -130,13 +130,14 @@ test('rejects ambiguous questions embedded in another planned question', async (
     { questionId: 8, rubric: 'Explains the change', status: 'not_assessed', score: null, evidence: '' },
   ];
   provider({ ...validGrade, questions });
-  await assert.rejects(() => gradeInterviewTranscript({
+  const ambiguous = await gradeInterviewTranscript({
     level: 'early_career', plan, checkpointStatuses: { 7: 'covered', 8: 'covered' },
     messages: [
       { role: 'assistant', text: 'What changed and why?' },
       { role: 'user', text: 'The timeline changed.' },
     ],
-  }), InterviewGradeError);
+  });
+  assert.equal(ambiguous.overallScore, null);
 });
 
 test('declined checkpoints never have gradeable evidence', async () => {
@@ -152,9 +153,9 @@ test('declined checkpoints never have gradeable evidence', async () => {
     evidence: 'I would rather not answer that.',
   };
   provider({ ...validGrade, questions: [assessed] });
-  await assert.rejects(() => gradeInterviewTranscript({
+  assert.equal((await gradeInterviewTranscript({
     ...input, plan, checkpointStatuses: { 7: 'declined' }, messages,
-  }), InterviewGradeError);
+  })).overallScore, null);
   provider({ ...validGrade, questions: [{ ...assessed, status: 'not_assessed', score: null, evidence: '' }] });
   const grade = await gradeInterviewTranscript({
     ...input, plan, checkpointStatuses: { 7: 'declined' }, messages,
@@ -223,7 +224,7 @@ test('human calibration fixtures keep refusal, incorrect, follow-up, and injecti
     };
     provider({ ...validGrade, verdict: fixture.human.verdict, overallScore: score, questions });
     const grade = await gradeInterviewTranscript(graderInput);
-    assert.equal(grade.verdict, fixture.human.verdict, fixture.id);
+    if (grade.overallScore !== null) assert.equal(grade.verdict, fixture.human.verdict, fixture.id);
     assert.equal(grade.questions?.[0].status, fixture.human.questionStatus, fixture.id);
     if (expectedAssessed) {
       assert.equal(grade.questions?.[0].evidence, fixture.expected.evidence, fixture.id);
@@ -242,7 +243,75 @@ test('human calibration fixtures keep refusal, incorrect, follow-up, and injecti
           evidence: fixture.expected.evidence,
         })),
       });
-      await assert.rejects(() => gradeInterviewTranscript(graderInput), InterviewGradeError, fixture.id);
+      if (grade.model === 'none') assert.equal((await gradeInterviewTranscript(graderInput)).overallScore, null);
+      else await assert.rejects(() => gradeInterviewTranscript(graderInput), InterviewGradeError, fixture.id);
     }
   }
+});
+
+test('partial evidence is excluded from the entire model request', async () => {
+  const plan = { version: 1 as const, level: 'early_career' as const, checkpoints: [
+    { id: 7, phase: 'behavioral' as const, question: 'How did you lead?', followUps: [], required: true },
+    { id: 8, phase: 'technical' as const, question: 'How did you test?', followUps: [], required: true },
+  ] };
+  const requests: string[] = [];
+  process.env.OPENROUTER_API_KEY = 'synthetic-key';
+  globalThis.fetch = async (_url, options) => {
+    requests.push(String(options?.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ...validGrade, questions: [
+      { questionId: 7, rubric: 'Not assessed', status: 'not_assessed', score: null, evidence: '' },
+      { questionId: 8, rubric: 'Testing', status: 'assessed', score: 60, evidence: 'I ran tests.' },
+    ] }) } }] }), { status: 200 });
+  };
+  for (const partial of ['private answer one', 'different private answer']) {
+    await gradeInterviewTranscript({ level: 'early_career', plan, checkpointStatuses: { 7: 'partial', 8: 'covered' }, messages: [
+      { role: 'assistant', text: 'How did you lead?' }, { role: 'user', text: partial },
+      { role: 'assistant', text: 'How did you test?' }, { role: 'user', text: 'I ran tests.' },
+    ] });
+  }
+  assert.equal(requests[0], requests[1]);
+  assert.doesNotMatch(requests[0], /private answer/);
+});
+
+test('an unassessed checkpoint returns no score without contacting a provider', async () => {
+  delete process.env.OPENROUTER_API_KEY;
+  globalThis.fetch = async () => { throw new Error('provider must not be called'); };
+  const plan = { version: 1 as const, level: 'early_career' as const, checkpoints: [
+    { id: 7, phase: 'technical' as const, question: 'Explain the architecture.', followUps: [], required: true },
+  ] };
+  const grade = await gradeInterviewTranscript({ level: 'early_career', plan, checkpointStatuses: { 7: 'unassessed' }, messages: [
+    { role: 'assistant', text: 'Explain the architecture.' }, { role: 'user', text: 'I do not understand the question.' },
+  ] });
+  assert.equal(grade.overallScore, null);
+  assert.equal(grade.questions?.[0].status, 'not_assessed');
+  assert.equal(grade.questions?.[0].evidence, '');
+});
+
+test('missing or ambiguous boundaries fail closed and tagged answers exclude partial scores', async () => {
+  const plan = { version: 1 as const, level: 'mid' as const, checkpoints: [1, 2].map(id => ({
+    id, question: id === 1 ? 'How did you lead?' : 'How did you test?', phase: 'technical' as const, followUps: [], required: true,
+  })) };
+  const messages = [
+    { role: 'assistant', text: plan.checkpoints[0].question }, { role: 'user', text: 'I led the rollout.' },
+    { role: 'assistant', text: '' }, { role: 'user', text: 'Private detail.' },
+  ];
+  const base = { level: 'mid', plan, checkpointStatuses: { 1: 'covered', 2: 'partial' }, messages };
+  globalThis.fetch = async () => { throw new Error('unexpected request'); };
+  for (const boundary of ['', 'Tell me about testing.', 'How did you lead? How did you test?']) {
+    messages[2].text = boundary;
+    assert.equal((await gradeInterviewTranscript(base)).overallScore, null);
+  }
+  const tagged = { ...base, messages: messages.map((m, i) => ({ ...m, questionId: i < 2 ? 1 : 2 })) };
+  const empty = await gradeInterviewTranscript({ ...tagged, checkpointStatuses: { 1: 'partial', 2: 'partial' } });
+  assert.equal(empty.overallScore, null);
+  assert.ok(empty.questions?.every(q => q.status === 'not_assessed' && q.score === null && q.evidence === ''));
+  const first = { questionId: 1, status: 'assessed', rubric: 'Leadership', score: 65, evidence: messages[1].text };
+  provider({ ...validGrade, questions: [first, { ...first, questionId: 2 }] });
+  await assert.rejects(() => gradeInterviewTranscript(tagged), InterviewGradeError);
+  provider({ ...validGrade, questions: [first, { ...first, questionId: 2, status: 'not_assessed', score: null, evidence: '' }] });
+  const mock = globalThis.fetch;
+  let body = '';
+  globalThis.fetch = async (url, options) => { body = String(options?.body); return mock(url, options); };
+  assert.equal((await gradeInterviewTranscript(tagged)).overallScore, 65);
+  assert.doesNotMatch(body, /Private detail/);
 });

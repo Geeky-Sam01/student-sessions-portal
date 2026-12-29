@@ -105,7 +105,7 @@ export async function grantStudentInterviewAttempts(f: FormData) {
 }
 
 export type AdminTranscriptMessage = { seq: number; role: string; text: string };
-export type AdminInterviewDetails = { messages: AdminTranscriptMessage[]; grade: InterviewGrade | null };
+export type AdminInterviewDetails = { messages: AdminTranscriptMessage[]; grade: InterviewGrade | null; checkpoints: Array<{ id: number; question: string; status: string }> };
 
 /**
  * Loads the expensive parts of one attempt only when an admin opens its details.
@@ -114,10 +114,12 @@ export type AdminInterviewDetails = { messages: AdminTranscriptMessage[]; grade:
  */
 export async function loadInterviewDetails(attemptId: number): Promise<AdminInterviewDetails> {
   await need(true);
-  if (!Number.isInteger(attemptId) || attemptId < 1) return { messages: [], grade: null };
-  const attempt = (await sql`select grade_json from interview_attempts where id=${attemptId}`)[0];
-  if (!attempt) return { messages: [], grade: null };
+  if (!Number.isInteger(attemptId) || attemptId < 1) return { messages: [], grade: null, checkpoints: [] };
+  const attempt = (await sql`select grade_json, plan_json from interview_attempts where id=${attemptId}`)[0];
+  if (!attempt) return { messages: [], grade: null, checkpoints: [] };
   const rows = await sql`select seq, role, text from interview_messages where attempt_id=${attemptId} order by seq`;
+  const statuses = await checkpointStatuses(attemptId);
+  const plan = parseInterviewPlan(attempt.plan_json);
   return {
     messages: rows.map((row) => ({
       seq: Number(row.seq ?? 0),
@@ -125,6 +127,7 @@ export async function loadInterviewDetails(attemptId: number): Promise<AdminInte
       text: String(row.text ?? ''),
     })),
     grade: parseStoredGrade(attempt.grade_json),
+    checkpoints: (plan?.checkpoints ?? []).map((item) => ({ id: item.id, question: item.question, status: statuses[item.id] ?? 'not reached' })),
   };
 }
 
@@ -142,9 +145,9 @@ export async function runInterviewGrade(_prev: GradeActionResult, f: FormData): 
   if (attempt.ended_at == null) return { error: 'Only finished attempts can be graded.' };
 
   const messageRows = await sql`
-    select role, text from interview_messages where attempt_id=${attemptId} order by seq
+    select role, text, question_id from interview_messages where attempt_id=${attemptId} order by seq
   `;
-  const messages = messageRows.map((row) => ({ role: String(row.role ?? ''), text: String(row.text ?? '') }));
+  const messages = messageRows.map((row) => ({ questionId: row.question_id == null ? null : Number(row.question_id), role: String(row.role ?? ''), text: String(row.text ?? '') }));
   if (!messages.some((message) => message.role === 'user' && message.text.trim())) {
     return { error: 'This attempt has no student answers to grade.' };
   }

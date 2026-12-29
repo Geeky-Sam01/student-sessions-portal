@@ -246,7 +246,11 @@ export type InterviewCheckpointStatus =
   | 'asked:2'
   | `probe:${number}`
   | `followup:${number}`
+  | `followup_unassessed:${number}`
+  | `followup_partial:${number}`
   | 'covered'
+  | 'partial'
+  | 'unassessed'
   | 'not_demonstrated'
   | 'declined'
   | 'skipped';
@@ -255,7 +259,7 @@ export type InterviewCheckpointProgress = {
   total: number;
   completed: number;
   current: number | null;
-  checkpoints: Array<'upcoming' | 'current' | 'covered' | 'skipped'>;
+  checkpoints: Array<'upcoming' | 'current' | 'covered' | 'partial' | 'unassessed' | 'not_demonstrated' | 'declined' | 'skipped'>;
 };
 
 export type InterviewControlMessage = {
@@ -369,7 +373,7 @@ export type InterviewQuestionAssessment = {
 };
 
 export type InterviewGrade = {
-  overallScore: number;
+  overallScore: number | null;
   verdict: InterviewGradeVerdict;
   summary: string;
   dimensions: InterviewGradeDimension[];
@@ -394,7 +398,7 @@ export function parseStoredGrade(raw: unknown): InterviewGrade | null {
       : 'mixed';
     const boundedScore = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
     return {
-      overallScore: boundedScore(parsed.overallScore),
+      overallScore: parsed.overallScore === null ? null : boundedScore(parsed.overallScore),
       verdict,
       summary: String(parsed.summary ?? ''),
       dimensions: Array.isArray(parsed.dimensions)

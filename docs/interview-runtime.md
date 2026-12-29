@@ -1,5 +1,15 @@
 # Interview worker runtime and production parity
 
+## Checkpoint compatibility for the pending conversation-flow change
+
+The portal must understand `partial`, `unassessed`, `followup_partial:N`, and
+`followup_unassessed:N` before the updated worker writes them. Existing SQLite
+and Postgres status columns accept these values. Before deploying the updated portal or worker, set DATABASE_URL and run `node scripts/migrate-interview-message-question.mjs` to add nullable transcript question IDs. Older workers can omit IDs. Missing or ambiguous legacy boundaries can produce an insufficient-evidence result. Partial and unassessed checkpoints do not contribute to
+grading; the original transcript remains available for review. Deploy and verify
+the portal first, then deploy the worker independently with `INTERVIEW_BUILD_ID`
+recorded. Preserve the previous worker artifact for rollback. Conversation and
+latency quality still require a separately approved live verification.
+
 ## LiveKit Cloud deployment
 
 Read-only Cloud data on 23 December 2026 identifies the deployment serving the configured `ai-interviewer` dispatch name.

@@ -134,6 +134,11 @@ function AttemptCard({
         </p>
       )}
 
+      {details && details.checkpoints.length > 0 && <div className="ai-grade-dims">
+        <h4>Checkpoint progress</h4>
+        {details.checkpoints.map((checkpoint) => <p key={checkpoint.id}>{checkpoint.question} · {checkpoint.status === 'partial' ? 'Partial — not scored' : checkpoint.status.replaceAll('_', ' ')}</p>)}
+      </div>}
+
       <dl className="ai-modal-usage">
         <div>
           <dt>STT</dt>
@@ -159,19 +164,19 @@ function AttemptCard({
         <section className="ai-grade" aria-label="Interview grade">
           <div className="ai-grade-head">
             <div className="ai-grade-score">
-              <span className="ai-grade-score-value">{grade.overallScore}</span>
-              <span className="ai-grade-score-max">/100</span>
+              {grade.overallScore === null ? <span>Insufficient evidence</span> : <><span className="ai-grade-score-value">{grade.overallScore}</span><span className="ai-grade-score-max">/100</span></>}
             </div>
             <div className="ai-grade-summary">
-              <span className={`ai-pill ai-pill-verdict ai-pill-verdict-${grade.verdict}`}>
+              {grade.overallScore !== null && <span className={`ai-pill ai-pill-verdict ai-pill-verdict-${grade.verdict}`}>
                 {VERDICT_LABELS[grade.verdict] ?? grade.verdict}
-              </span>
+              </span>}
               <p>{grade.summary}</p>
             </div>
           </div>
           {grade.questions && grade.questions.length > 0 && (
             <div className="ai-grade-dims">
               <h4>Question assessments</h4>
+              <p>{grade.questions.filter((question) => question.status === 'assessed').length} of {grade.questions.length} questions contributed to the score.</p>
               <p className="muted">The model generates criteria and infers the relevance of each quoted response. Review the transcript before relying on these assessments.</p>
               {grade.questions.map((question) => (
                 <div className="ai-grade-dim" key={question.questionId}>
