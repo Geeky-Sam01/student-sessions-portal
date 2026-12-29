@@ -25,6 +25,8 @@ export function Breadcrumbs({ role }: { role: Role }) {
           ? [{ label: role === 'admin' ? 'Sessions' : 'Tracks' }]
           : pathname === '/resources'
             ? [{ label: 'Resources' }]
+            : pathname === '/profile' ? [{ label: 'Learning profile' }]
+            : pathname === '/help' ? [{ label: 'Help' }]
             : pathname === '/interview'
               ? [{ label: 'AI Interview' }]
             : pathname === '/progress'

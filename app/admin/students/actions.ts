@@ -185,7 +185,7 @@ export async function createStudentInvite(_prev: InviteResult, f: FormData): Pro
   try {
     const secret = crypto.randomUUID() + crypto.randomUUID();
     const hash = await bcrypt.hash(secret, 10);
-    const rows = await sql`insert into users(username,name,email,password_hash,role) values (${username},${name},${email},${hash},'student') returning id`;
+    const rows = await sql`insert into users(username,name,email,password_hash,role,student_onboarding_pending) values (${username},${name},${email},${hash},'student',1) returning id`;
     return { url: await inviteUrl(Number(rows[0].id)) };
   } catch (e: any) {
     if (String(e?.message ?? '').toLowerCase().includes('unique')) return { error: 'That username or email is already in use.' };

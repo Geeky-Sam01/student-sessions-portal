@@ -1,5 +1,11 @@
 # Changelog
 
+## Student onboarding
+
+- Add optional private learning profiles and a guided platform tour for new students.
+- Provide profile editing and tour replay through student navigation.
+- Add an additive migration and regression checks.
+
 ## LiveKit Cloud cold starts
 
 - Allow an explicitly configured LiveKit Cloud agent to wake on room dispatch, and time out if the interviewer never joins.

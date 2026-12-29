@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { INVITE_CHECK_PASSWORD, INVITE_CHECK_TOKENS, INVITE_CHECK_USERNAME } from './invite-check-data.mjs';
+import { checkStudentProfile } from './student-profile-http-check.mjs';
 
 const base = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, '');
 const origin = new URL(base).origin;
@@ -324,6 +325,7 @@ try {
   check('student login succeeds', studentLogin.status === 303 && studentLogin.headers.get('location') === '/sessions' && Boolean(cookie));
 
   if (cookie) {
+    await checkStudentProfile({ base, origin, cookie, userId: ids.userId, openDb, check });
     const home = await fetch(`${base}/sessions`, { headers: { cookie } });
     const homeHtml = await home.text(); 
     check('student home shows Core and Advance tracks', home.status === 200 && homeHtml.includes('Core track') && homeHtml.includes('Advance track') && homeHtml.includes('Explore preview'));

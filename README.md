@@ -7,6 +7,7 @@ A Next.js 16 portal for assigning sessions and resources to students. Local deve
 - Admin-managed students, access dates, sessions, assignments, resources, and invitations.
 - Basic curriculum with eight sessions and Advance curriculum with three sessions.
 - Student completion and progress tracking with admin attendance controls.
+- Optional private learning profiles and a guided tour for new students.
 - AI Interview with three levels, admin-authored questions, live checkpoint progress, weekly attempt limits, and admin-triggered grading. Voice processing runs in the separate `agent/` worker.
 
 ## Requirements
@@ -95,6 +96,8 @@ After 90 seconds of candidate silence by default, Maya asks if the candidate is 
 Set DATABASE_URL in the process environment and run `npm run migrate:interview-trial` before deploying. This adds a trial flag and a unique partial index without changing account settings. Students with active portal access and no prior non-error interview can try one 10-minute session before activation. Ending early uses it. Errors release it. Trials never reduce activated weekly or bonus allowances.
 
 ## Deployment
+
+Before deploying student onboarding, run `npm run migrate:student-profile` against the intended database. The migration preserves existing accounts. Existing students can launch the tour from Help.
 
 For existing databases, run `npm run migrate:resource-date`, `npm run migrate:student-last-login`, `npm run migrate:interview-attempt-reset`, and `npm run migrate:interview-attempt-bonus` before deploying the table changes. These migrations preserve existing rows. Resources added before the migration have no recorded creation date, and student login history starts with each student's next successful sign-in.
 

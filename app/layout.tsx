@@ -20,6 +20,7 @@ import { BrandLogo } from './brand-logo';
 import { Star, UserRound } from 'lucide-react';
 import { MobileStudentNav } from './mobile-student-nav';
 import { MobileStudentAccount } from './mobile-student-account';
+import { StudentOnboarding } from './student-onboarding';
 
 async function logoutAction() {
   'use server';
@@ -48,6 +49,9 @@ export const metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await me();
+  const onboarding = user?.role === 'student'
+    ? (await sql`select student_onboarding_pending from users where id=${user.id} and role='student'`)[0]
+    : null;
   return (
     <html lang="en" className={GeistSans.variable}>
       <body>
@@ -93,6 +97,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </Link>
                   {user.role === 'student' && <MobileStudentAccount name={user.name} logoutAction={logoutAction}>
                     <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />
+                    <Link href="/profile">Learning profile</Link>
+                    <Link href="/help">Help</Link>
                   </MobileStudentAccount>}
                   <Breadcrumbs role={user.role} />
                   {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
@@ -102,6 +108,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </main>
             </div>
             {user.role === 'student' && <MobileStudentNav accessUntil={user.access_until} />}
+            {user.role === 'student' && <StudentOnboarding key={String(user.id)} pending={Number(onboarding?.student_onboarding_pending) === 1} />}
           </div>
         ) : (
           <main className="login-layout" id="main-content">{children}</main>
