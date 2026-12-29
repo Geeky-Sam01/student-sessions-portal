@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen, LockKeyhole, Mic } from 'lucide-react';
+import { ArrowRight, BookOpen, LockKeyhole } from 'lucide-react';
 import { need } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { SessionListView } from './session-list-view';
@@ -9,6 +9,7 @@ import { AccessRenewalNotice } from '../student-access-status';
 import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
 import { AdvanceTrackPreview } from './advance-track-preview';
 import { TrackCardContent, TrackRing, TrackSegments, trackCardStyles as cardStyles } from './track-card';
+import { MayaOrb } from '../interview/maya-orb';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,7 +90,9 @@ export default async function SessionsPage() {
         <section className="tracks-whats-new" aria-labelledby="whats-new-title">
           <h2 id="whats-new-title">What's new?</h2>
           <Link className="track-card track-card-available maya-card" href="/interview">
-            <span className="track-icon"><Mic size={20} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span className="maya-card-orb">
+              <MayaOrb state="idle" size="fill" />
+            </span>
             <span className="track-copy">
               <span className="track-kicker">PRACTICE YOUR SKILLS</span>
               <span className="track-title">Meet Maya, your AI interviewer</span>
