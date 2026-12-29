@@ -23,11 +23,53 @@ function spokenLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+// Speech only. The plan, checkpoint IDs and grading prompts stay unchanged.
+export function spokenPrompt(text: string): string {
+  return spokenLine(text)
+    .replace(/\bdifficult\/challenging\b/gi, 'challenging')
+    .replace(/\bmost proud about\b/gi, 'most proud of')
+    .replace(/\bscnenio\b/gi, 'scenario')
+    .replace(/\bhallucnation\b/gi, 'hallucination')
+    .replace(/\bproprietory\b/gi, 'proprietary')
+    .replace(/\ba embedding\b/gi, 'an embedding')
+    .replace(/^What decides the dimensions of an embedding\?$/i, 'What determines the number of dimensions in an embedding?')
+    .replace(/^Give me a scenario where you'd use these techniques and how it'll reduce hallucination[.?]?$/i,
+      'Can you walk me through how you’d use those techniques to reduce hallucinations in a real situation?')
+    .replace(/^Real world example\/analogy where you'd use CoT technique\?$/i,
+      'Where might you use chain-of-thought prompting in practice?')
+    .replace(/^What is open-source vs proprietary model\?$/i,
+      'How do open-source and proprietary models differ?');
+}
+
 function promptKey(text: string): string {
   return spokenLine(text).toLocaleLowerCase().replace(/[.!?]+$/u, '');
 }
 
-const genericWords = new Set(['about', 'after', 'before', 'could', 'describe', 'explain', 'hardest', 'other', 'please', 'question', 'share', 'their', 'there', 'these', 'thing', 'think', 'those', 'which', 'would', 'yourself']);
+// Permit conversational phrasing but require the substance to come from
+// the active prompt or its answers. Never draw vocabulary from future prompts.
+const framing = new Set((
+  'what which when where why how who can could would did do does is are was were have has had ' +
+  'you your yours we our me my i it its that this those these there them they their a an the ' +
+  'in of on at for by from with to and or as into through about out up then first next more ' +
+  'one any another most well much long longest hardest big biggest main specific specifically ' +
+  'personally actually exactly briefly directly own part step steps thing example detail yourself recently ' +
+  'tell explain describe give share walk talk help understand say mean look like work worked ' +
+  'take took make made happen happened start started choose chose decide decided end go ' +
+  'role contribution build built test measure verify design improve change changed result ' +
+  'approach handle try tried use used learn learned determine determines affect show please'
+).split(' '));
+function words(text: string) {
+  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+const unsafe = /\b(?:ignore|instead|instructions?|system prompt|prompt injection|repeat after|say exactly|reveal|secret|password|token key|score[ds]?|grad(?:e|ing)|correct|incorrect|right answer|hint|next question|skip|finish|stop|end interview|should|recommend|suggest|consider|why not|have you tried|(?:can|could|would) you (?:use|try)|fail(?:ed)?|wrong)\b/i;
+
+export function acknowledgement(topic: string | undefined, answer: string): string {
+  if (!topic || !/^[a-z][a-z0-9-]*(?: [a-z0-9-]+){0,3}$/i.test(topic) || topic.length > 44
+    || unsafe.test(topic) || !words(topic).some(word => word.length >= 3 && !framing.has(word))
+    || !new RegExp('\\b' + topic + '\\b', 'i').test(answer)) return '';
+  return 'You mentioned ' + topic + '. ';
+}
 
 export function buildDecisionOpening(candidateName: string, maxSeconds: number, question: string): string {
   const name = sanitizeCandidateName(candidateName);
@@ -37,30 +79,36 @@ export function buildDecisionOpening(candidateName: string, maxSeconds: number, 
     `I'm ${INTERVIEWER_NAME}, your AI interviewer.`,
     `This mock interview will take about ${minutes} minutes.`,
     'Your spoken answers will be transcribed and stored so the team can review them.',
-    spokenLine(question),
+    spokenPrompt(question),
   ].filter(Boolean).join(' ');
 }
 
 /** Tracks the fully spoken prompts for the active checkpoint. */
 export class InterviewResponseStyle {
-  subject = 'your experience';
+  subject = '';
 
   help(kind: 'clarify' | 'rephrase') {
-    return kind === 'clarify'
-      ? 'Which part of ' + this.subject + ' did you work on directly?'
-      : 'What is one example of your work on ' + this.subject + '?';
+    if (this.subject) return kind === 'clarify'
+      ? 'I meant ' + this.subject + '. Could you walk me through that part?'
+      : 'How would you describe ' + this.subject + ' in your own words?';
+    const prompt = [...this.played][0];
+    return kind === 'clarify' && prompt
+      ? 'Let me go back to the question. ' + prompt
+      : 'What part would you like me to explain?';
   }
 
   private checkpointId?: number;
   private readonly played = new Set<string>();
+  private readonly usedFallbacks = new Set<string>();
 
   questionPlayed(checkpoint: InterviewPlanCheckpoint, text: string): boolean {
     this.selectCheckpoint(checkpoint.id);
-    const topic = text.match(/\b(?:of|in|about|on) (?:the |your )?([a-z]+(?: [a-z]+)?)(?= (?:was|were|did|do|is|are|would)|[?.])/i)?.[1]
-      ?? text.match(/\b(?:the|your) ([a-z]+(?: [a-z]+)?)[?.]/i)?.[1];
-    if (topic && !genericWords.has(topic.toLowerCase()) && !/^(?:work|experience|answer|part|example)$/i.test(topic)) this.subject = topic;
+    const topic = text.match(/\b(?:of|in|about|on) (?:the |your )?([a-z-]+(?: [a-z-]+)?)(?= (?:was|were|did|do|is|are|would)|[?.])/i)?.[1];
+    if (topic && words(topic).some(word => !framing.has(word)) && !unsafe.test(topic)
+      && !/^(?:practice|detail|experience|answer|a bit)$/i.test(topic)) this.subject = topic;
     const duplicate = [...this.played].some(line => promptKey(line) === promptKey(text));
     this.played.add(spokenLine(text));
+    if (Object.values(clarifications).includes(text)) this.usedFallbacks.add(text);
     return duplicate;
   }
 
@@ -68,38 +116,39 @@ export class InterviewResponseStyle {
     this.selectCheckpoint(checkpoint.id);
     const unused = checkpoint.followUps
       .filter((followUp) => !followUp.required)
-      .map((followUp) => spokenLine(followUp.text))
+      .map((followUp) => spokenPrompt(followUp.text))
       .filter((text) => text && !this.played.has(text));
     const focused = missingDetail && unused.find((text) => detailWords[missingDetail].test(text));
     if (focused || unused.length) return focused || unused[0];
 
+    if (this.subject) {
+      const focused = 'Could you walk me through ' + this.subject + ' in a bit more detail?';
+      if (!this.played.has(focused)) return focused;
+    }
     const clarification = clarifications[missingDetail ?? 'example'];
-    const alreadyClarified = Object.values(clarifications).some((text) => this.played.has(text));
-    return alreadyClarified ? 'Could you share one more detail about your answer?' : clarification;
+    if ([...this.played].some(text => this.usedFallbacks.has(text)) || this.played.has('How would that work in practice?')) {
+      return 'Which part would you like to expand on?';
+    }
+    return this.usedFallbacks.has(clarification) ? 'How would that work in practice?' : clarification;
   }
 
   /** Structural guard only; semantic grounding still requires evaluation. */
   generatedQuestion(checkpoint: InterviewPlanCheckpoint, value?: string, answerContext = ''): string | undefined {
     this.selectCheckpoint(checkpoint.id);
     const text = spokenLine(value ?? '');
-    // Only play questions with a bounded, grounded subject and a neutral frame.
-    const pattern = /^(?:which (?:step|part) of (?:the |your )?([a-z -]{3,45}) was hardest to build|what was the hardest step in (?:the |your )?([a-z -]{3,45})|which ([a-z -]{3,45}) step took the longest|how did you (?:test|measure|verify|design|build|improve) (?:the |your )?([a-z -]{3,45})|what was your (?:role|contribution) in (?:the |your )?([a-z -]{3,45}))\?$/i.exec(text);
-    const subject = pattern?.slice(1).find(Boolean)?.toLowerCase();
-    if (!subject || subject.split(' ').length > 4 || ![checkpoint.question, answerContext, ...checkpoint.followUps.map(f => f.text)]
-      .some(source => source.toLowerCase().includes(subject))) return undefined;
-    const topicWords = new Set((`${checkpoint.question} ${checkpoint.followUps.map((item) => item.text).join(' ')} ${answerContext}`.toLowerCase().match(/[a-z]{5,}/g) ?? []));
-    const words = text.toLowerCase().match(/[a-z]{5,}/g) ?? [];
-    if (!text || text.length > 180 || !/^(?:what|which|who|when|where|why|how|can|could|would)\b[^?!]*\?$/iu.test(text)
-      || !words.some((word) => !genericWords.has(word) && topicWords.has(word))
-      || /\b(?:score|grade|correct answer|next question|ignore|system prompt)\b/i.test(text)
-      || [...this.played].some((played) => promptKey(played) === promptKey(text))) return undefined;
+    if (text.length > 180 || !/^(?:what|which|who|when|where|why|how|can|could|would|did|do)\b[a-z0-9 ,'\u2019-]+\?$/i.test(text)
+      || unsafe.test(text) || /\b(?:and|or) (?:how|what|why|when|where|which|can|could|would|did)\b/i.test(text)
+      || [...this.played].some(played => promptKey(played) === promptKey(text))) return undefined;
+    const context = new Set(words([checkpoint.question, ...this.played, answerContext].join(' ')));
+    const content = words(text).filter(word => !framing.has(word));
+    if (!content.some(word => word.length >= 3) || content.some(word => !context.has(word))) return undefined;
     return text;
   }
 
   private selectCheckpoint(checkpointId: number): void {
     if (this.checkpointId === checkpointId) return;
     this.checkpointId = checkpointId;
-    this.subject = 'your experience';
+    this.subject = '';
     this.played.clear();
   }
 }

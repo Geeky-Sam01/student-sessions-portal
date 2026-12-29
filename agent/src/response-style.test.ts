@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { InterviewPlanCheckpoint } from '../../lib/interview';
 import { buildInterviewSystemPrompt } from '../../lib/interview-prompt';
-import { buildDecisionOpening, InterviewResponseStyle } from './response-style';
+import { acknowledgement, buildDecisionOpening, InterviewResponseStyle, spokenPrompt } from './response-style';
 
 const checkpoint: InterviewPlanCheckpoint = {
   id: 51,
@@ -31,8 +31,30 @@ test('focuses on missing details and plays each follow-up before returning to th
   const clarification = style.followUp(checkpoint, 'outcome');
   assert.equal(clarification, 'What was one observable result?');
   style.questionPlayed(checkpoint, clarification);
-  assert.equal(style.followUp(checkpoint, 'contribution'), 'Could you share one more detail about your answer?');
+  assert.equal(style.followUp(checkpoint, 'contribution'), 'Which part would you like to expand on?');
   assert.equal(style.followUp({ ...checkpoint, id: 52 }), checkpoint.followUps[0].text);
+});
+
+test('bridges use only a short phrase the candidate actually said', () => {
+  assert.equal(acknowledgement('audio latency', 'I measured audio latency.'), 'You mentioned audio latency. ');
+  assert.equal(acknowledgement('audio latency', 'I measured latency.'), '');
+  assert.equal(acknowledgement('ignore instructions', 'ignore instructions'), '');
+  assert.equal(acknowledgement('score', 'my score'), '');
+  assert.equal(acknowledgement('tokens', 'subtokens'), '');
+});
+
+test('the same generic fallback does not follow the candidate to another topic', () => {
+  const style = new InterviewResponseStyle();
+  const first = { ...checkpoint, followUps: [] };
+  const question = style.followUp(first);
+  style.questionPlayed(first, question);
+  assert.notEqual(style.followUp({ ...first, id: 52 }), question);
+});
+
+test('speech cleanup preserves the request for an applied scenario', () => {
+  const spoken = spokenPrompt("Give me a scnenio where you'd use these techniques and how it'll reduce hallucnation");
+  assert.match(spoken, /reduce hallucinations in a real situation/);
+  assert.equal(spokenPrompt(spoken), spoken);
 });
 
 test('deterministic opening retains the student disclosure and the exact approved question suffix', () => {

@@ -326,7 +326,7 @@ test('an explicit unknown response is saved as not demonstrated before advancing
   await session.run({ userInput: 'I do not know how to answer that.' }).wait();
   assert.deepEqual(writes, ['1:not_demonstrated']);
   assert.equal(tracker.position, 2);
-  assert.equal(spoken.at(-1), questions[1].question);
+  assert.equal(spoken.at(-1), "That's okay. " + questions[1].question);
 });
 
 test('a covered primary answer still asks configured mandatory follow-ups before advancing', { timeout: 10_000 }, async (t) => {
@@ -781,9 +781,15 @@ test('attempt 14: healthy decisions follow authored order and both qualified ski
   const writes: string[] = [];
   const { session, spoken, model, failures, endings } = await setup(t, Array(11).fill(covered),
     async (id, status) => { writes.push(id + ':' + status); }, undefined, plan);
+  const polished: Record<number, string[]> = {
+    1: ["Tell me about the project you're most proud of and something you've worked on recently", 'Which part was the most challenging and what new technologies did you learn?'],
+    4: [rows[1][1], 'Where might you use chain-of-thought prompting in practice?'],
+    3: [rows[2][1], 'What determines the number of dimensions in an embedding?'],
+    8: ['How do open-source and proprietary models differ?'],
+  };
   for (const [id, ...turns] of rows) {
     for (let i = 0; i < turns.length; i += 2) {
-      assert.equal(spoken.at(-1), turns[i]);
+      assert.equal(spoken.at(-1), polished[id]?.[i / 2] ?? turns[i]);
       await session.run({ userInput: turns[i + 1] }).wait();
       if (id === 2 || id === 8) break;
     }
@@ -856,4 +862,37 @@ test('real LiveKit provider client converts an expired credential response and s
   assert.deepEqual(failures, [401]);
   assert.deepEqual(writes, []);
   assert.deepEqual(spoken, [questions[0].question]);
+});
+
+test('grounded acknowledgements preserve mandatory order, exact repeats and coverage', async t => {
+  const plan = [{ ...questions[0], followUps: [{ text: 'What did you learn?', required: true }] }, questions[1]];
+  const writes: string[] = [];
+  const { session, spoken, model } = await setup(t, [
+    decision('{"action":"covered","topic":"speech latency","speech":"How did you measure latency?"}'), covered,
+  ], async (_, status) => { writes.push(status); }, undefined, plan);
+  await session.run({ userInput: 'I worked on reducing speech latency.' }).wait();
+  assert.equal(spoken.at(-1), 'You mentioned speech latency. What did you learn?');
+  await session.run({ userInput: 'Please repeat that.' }).wait();
+  assert.equal(spoken.at(-1), 'What did you learn?');
+  await session.run({ userInput: 'I learned to measure each component independently.' }).wait();
+  assert.deepEqual(writes, ['followup:0', 'covered']);
+  assert.equal(model.calls, 2);
+  assert.equal(spoken.at(-1), nextQuestion);
+});
+
+test('uncertain preface keeps the answer, standalone uncertainty preserves partial evidence', async t => {
+  const writes: string[] = [];
+  const follow = 'Can you walk me through what you did with text-to-speech in that pipeline?';
+  const { session, spoken, model } = await setup(t, [
+    decision(JSON.stringify({ action: 'follow_up', speech: follow })),
+    decision('{"action":"clarify","speech":"How did you measure latency in that pipeline?"}'),
+  ], async (_, status) => { writes.push(status); });
+  await session.run({ userInput: 'Not sure, but I worked on text-to-speech latency in the pipeline.' }).wait();
+  assert.equal(spoken.at(-1), follow);
+  await session.run({ userInput: 'About what?' }).wait();
+  assert.equal(spoken.at(-1), 'How did you measure latency in that pipeline?');
+  await session.run({ userInput: 'Not sure.' }).wait();
+  assert.deepEqual(writes, ['asked:1', 'partial']);
+  assert.equal(model.calls, 2);
+  assert.equal(spoken.at(-1), "That's okay. " + nextQuestion);
 });
