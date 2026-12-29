@@ -164,6 +164,7 @@
     box-shadow: 0 10px 30px #0008;
     color: var(--color-ink);
   }
+  .mobile-account-panel > a { display: block; padding: 8px 0; color: var(--color-ink); }
   .mobile-account-panel[hidden] { display: none; }
   .mobile-account-role { display: block; color: var(--color-muted); font-size: 12px; }
   .mobile-account-panel .student-access-status { display: flex; justify-content: flex-start; margin: 12px 0; }

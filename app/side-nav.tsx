@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, ChartNoAxesColumnIncreasing, Link2, ListChecks, Mic, Settings, Users, Wrench, Layers3, Bell } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumnIncreasing, Link2, ListChecks, Mic, Settings, Users, Wrench, Layers3, Bell, CircleHelp, UserRound } from 'lucide-react';
 import { studentAccessIsActive } from '@/lib/student-access';
 
 export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; accessUntil?: unknown }) {
@@ -28,6 +28,7 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
               key={link.href}
               href={link.href}
               className="nav-link"
+              data-tour={role === 'student' ? ({ '/sessions': 'tracks', '/resources': 'resources', '/interview': 'interview', '/progress': 'progress' } as Record<string, string>)[link.href] : undefined}
               aria-label={link.label}
               aria-current={active ? 'page' : undefined}
             >
@@ -36,6 +37,14 @@ export function SideNav({ role, accessUntil }: { role: 'admin' | 'student'; acce
             </Link>
           );
         })}
+        {role === 'student' && <>
+          <Link href="/profile" className="nav-link" data-tour="profile" aria-current={pathname === '/profile' ? 'page' : undefined}>
+            <UserRound className="nav-icon" aria-hidden="true" strokeWidth={1.8} /><span>Learning profile</span>
+          </Link>
+          <Link href="/help" className="nav-link" aria-current={pathname === '/help' ? 'page' : undefined}>
+            <CircleHelp className="nav-icon" aria-hidden="true" strokeWidth={1.8} /><span>Help</span>
+          </Link>
+        </>}
         {role === 'admin' && <>
           <div className="nav-heading nav-heading-spaced">Admin</div>
           {[

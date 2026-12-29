@@ -10,7 +10,7 @@ export function StudentAccessStatus({ accessUntil, username, name }: { accessUnt
   const renewalHref = `mailto:samannway1@gmail.com?subject=Access%20extension&body=${body}`;
   const greeting = studentGreeting();
   const firstName = name.trim().split(/\s+/)[0] || name;
-  return <div className={`student-access-status${active ? '' : ' is-expired'}`}>
+  return <div data-tour="access" className={`student-access-status${active ? '' : ' is-expired'}`}>
     <span className="student-greeting">{greeting}, {firstName}</span>
     <span>{active ? 'Access through' : 'Access ended'}</span>
     <time dateTime={String(accessUntil ?? '').slice(0, 10)}>{fmtDate(accessUntil)}</time>
