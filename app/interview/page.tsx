@@ -129,6 +129,7 @@ export default async function InterviewPage() {
       counted: endReason !== 'error',
       grade: grade ? {
         score: grade.overallScore,
+        contributed: grade.questions?.filter(item => item.status === 'assessed').length,
         summary: grade.summary,
         dimensions: grade.dimensions.map((dimension) => ({ name: dimension.name, score: dimension.score })),
         strengths: grade.strengths,

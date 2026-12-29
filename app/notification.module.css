@@ -4,13 +4,14 @@
   gap: 12px;
   margin: 12px 0 20px;
   padding: 10px 12px 10px 18px;
-  background: #a2f2d6;
-  color: #172963;
-  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
   font-size: 15px;
   line-height: 1.5;
 }
-.message { min-width: 0; overflow-wrap: anywhere; }
+.message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .message :is(p, h1, h2, h3, h4, h5, h6, pre, blockquote) {
   margin: 0;
   font-size: inherit;
@@ -30,22 +31,22 @@
 .banner .action {
   gap: 6px;
   padding: 0 15px;
-  background: #3029c9;
-  color: white;
-  border-radius: 8px;
+  background: var(--color-accent);
+  color: var(--color-canvas);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   text-decoration: none;
 }
-.banner .action:hover { background: #211c99; }
+.banner .action:hover { background: var(--color-accent-hover); }
 .banner .close {
   margin-left: auto;
   width: 44px;
-  color: inherit;
-  background: #10574f16;
+  color: var(--color-muted);
+  background: transparent;
   border: none;
   border-radius: 50%;
 }
-.banner .close:hover { background: #10574f30; }
+.banner .close:hover { color: var(--color-ink); background: var(--color-field); }
 @media (max-width: 640px) {
   .banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .message { align-self: center; }

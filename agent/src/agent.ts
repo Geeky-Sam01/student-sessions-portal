@@ -458,16 +458,17 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     if (role === 'user' && state.cueMessages.has(text)) return;
     state.seq += 1;
     const seq = state.seq;
+    const questionId = decisionAgent?.transcriptQuestionId ?? null;
     const createdAt = Date.now();
     state.messageChain = state.messageChain
       .then(async () => {
         try {
           await sql`
-            insert into interview_messages(attempt_id, seq, role, text, created_at)
-            values (${state.attemptId}, ${seq}, ${role}, ${text}, ${createdAt})
+            insert into interview_messages(attempt_id, seq, role, text, created_at, question_id)
+            values (${state.attemptId}, ${seq}, ${role}, ${text}, ${createdAt}, ${questionId})
           `;
         } catch (error) {
-          logWarn('Could not persist interview message.', error);
+          logInfo('Transcript save failed', { buildId: readInterviewBuildId(), seq });
         }
       })
       .catch(() => undefined);
@@ -952,7 +953,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         try {
           await markCheckpoint(state.attemptId, id, status);
         } catch (error) {
-          logWarn('Could not persist checkpoint progress.', error);
+          logInfo('Checkpoint save failed', { buildId: readInterviewBuildId(), questionId: id, status });
           throw error;
         }
       });
@@ -1117,18 +1118,22 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       model: decisionModel,
       timing: turnMetrics,
       decisionDeadlineMs: readInterviewDecisionDeadline(),
+      secondsRemaining: () => Math.max(0, meta.wrapupSeconds - elapsedMs() / 1000),
       isCue: (text) => state.cueMessages.has(text),
       isActive: () => openingDone && !wrappingUp && !toolEndRequested && !state.finishPromise && !timers.reconnect,
       onSave: (work) => { state.progressChain = work.then(() => undefined); },
       onProgress: (position, action) => {
-        logInfo('Saved checkpoint decision', { attemptId: state.attemptId, position, action });
+        logInfo('Saved checkpoint decision', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, action, outcome: state.tracker?.progress.checkpoints[position - 1],
+          requiredRemaining: requiredRemaining().length,
+          partialCount: state.tracker?.progress.checkpoints.filter(step => step === 'partial').length });
         if (!wrappingUp && !toolEndRequested && !state.finishPromise) {
           void publishStatus(room, 'listening', '', undefined, state.tracker?.progress);
         }
       },
       onDecisionMiss: (position, attempt, reason) => {
-        logWarn('No valid checkpoint decision', { attemptId: state.attemptId, position, attempt, reason });
+        logWarn('No valid checkpoint decision', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, attempt, reason });
       },
+      onPromptEvent: (position, action) => logInfo('Interview prompt event', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, action }),
     }) : undefined;
     const agent = decisionAgent ?? new ReferenceInterviewAgent({
       instructions: systemPrompt,
@@ -1184,13 +1189,14 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         state.seenItems.add(key);
         if (role === 'user') {
           resetStudentActivity();
-          if (!decisionAgent) state.tracker?.candidateSpoke(text);
+          if (decisionAgent) decisionAgent.candidateSegment(item);
+          else state.tracker?.candidateSpoke(text);
         }
-        enqueueMessage(role, text);
         if (role === 'assistant') {
           if (decisionAgent) decisionAgent.interviewerSpoke(item);
           else if (!item.interrupted) state.tracker?.interviewerSpoke(text);
         }
+        enqueueMessage(role, text);
       } catch (error) {
         logDebug('ConversationItemAdded handler failed', error);
       }

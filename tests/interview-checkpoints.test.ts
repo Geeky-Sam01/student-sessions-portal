@@ -340,7 +340,7 @@ test('declined and not-demonstrated assessments are terminal and satisfy require
   assert.equal(tracker.position, 2);
   assert.deepEqual(tracker.requiredRemaining, [second]);
   assert.equal(tracker.progress.completed, 1);
-  assert.equal(tracker.progress.checkpoints[0], 'covered', 'progress tracks assessment completion, not correctness');
+  assert.equal(tracker.progress.checkpoints[0], 'declined');
   const resumed = new CheckpointTracker([withFollowUp, second], statuses, async () => {});
   assert.equal(resumed.position, 2);
 
@@ -372,4 +372,49 @@ test('prompt labels required and optional follow-ups in order', () => {
   });
   assert.match(prompt, /Follow-ups: required: What did you measure\? \| optional: What else\?/);
   assert.match(prompt, /Ask configured required follow-ups in order/);
+});
+
+test('confusion retires only the current prompt and never turns it into refusal or invented evidence', async () => {
+  const plan: InterviewPlanCheckpoint[] = [
+    { id: 91, phase: 'technical', question: 'Describe the system.', required: true, followUps: [
+      { text: 'How was it tested?', required: true }, { text: 'Who reviewed it?', required: true },
+    ] },
+    { id: 92, phase: 'closing', question: 'Any questions?', required: true, followUps: [] },
+  ];
+  const statuses: Record<number, string> = {};
+  const persist = async (id: number, status: string) => { statuses[id] = status; };
+  const tracker = new CheckpointTracker(plan, statuses, persist);
+  tracker.interviewerSpoke(plan[0].question);
+  assert.equal(await tracker.retirePrompt(1), 'saved');
+  assert.equal(statuses[91], 'followup_unassessed:0');
+  assert.equal(tracker.currentPrompt, 'How was it tested?');
+  assert.equal(tracker.hasRecordedEvidence, false);
+  const resumed = new CheckpointTracker(plan, statuses, persist);
+  assert.equal(resumed.currentPrompt, 'How was it tested?');
+  resumed.interviewerSpoke('How was it tested?');
+  resumed.candidateSpoke('I ran integration tests.');
+  assert.equal(await resumed.record(1, true), 'saved');
+  assert.equal(statuses[91], 'followup_partial:1');
+  resumed.interviewerSpoke('Who reviewed it?');
+  resumed.candidateSpoke('A teammate reviewed it.');
+  assert.equal(await resumed.record(1, true), 'saved');
+  assert.equal(statuses[91], 'partial');
+  assert.equal(resumed.position, 2);
+});
+
+test('retiring an unanswered prompt saves unassessed and failed writes never advance', async () => {
+  let fail = true;
+  const statuses: Record<number, string> = {};
+  const tracker = new CheckpointTracker(questions, statuses, async (id, status) => {
+    if (fail) throw new Error('offline');
+    statuses[id] = status;
+  });
+  tracker.interviewerSpoke(questions[0].question);
+  assert.equal(await tracker.retirePrompt(1), 'failed');
+  assert.equal(tracker.position, 1);
+  fail = false;
+  assert.equal(await tracker.retirePrompt(1), 'saved');
+  assert.equal(statuses[41], 'unassessed');
+  assert.equal(tracker.progress.checkpoints[0], 'unassessed');
+  assert.equal(await tracker.retirePrompt(1), 'wrong_question');
 });
