@@ -8,6 +8,6 @@ export default async function ProfilePage() {
   return <section className={styles.editorPage}>
     <h1 className="page-title">Learning profile</h1>
     <p className="page-subtitle">Your optional learning information is private to your account.</p>
-    <div className={styles.editorBody}><ProfileEditor key={String(user.id)} profile={profile} /></div>
+    <div data-tour="profile-content" className={styles.editorBody}><ProfileEditor key={String(user.id)} profile={profile} /></div>
   </section>;
 }

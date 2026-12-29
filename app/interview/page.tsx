@@ -49,7 +49,7 @@ export default async function InterviewPage() {
   if (!accessActive) {
     return (
       <div className="interview-shell">
-        <section className="interview-panel interview-locked" aria-labelledby="interview-expired-title">
+        <section data-tour="interview-content" className="interview-panel interview-locked" aria-labelledby="interview-expired-title">
           <span className="interview-locked-icon" aria-hidden="true">
             <ShieldAlert size={23} strokeWidth={1.8} />
           </span>

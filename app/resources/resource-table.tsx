@@ -35,7 +35,7 @@ export function ResourceTable({ resources }: { resources: Resource[] }) {
       <h1 className="page-title">Resources</h1>
       <div className="resource-search-group">
       <label className="resource-search-label">
-        <input className="field-input" type="search" aria-label="Search resources" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search resources…" />
+        <input data-tour="resources-content" className="field-input" type="search" aria-label="Search resources" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search resources…" />
       </label>
       <ResourceDateSort mobile order={dateOrder} onChange={changeDateOrder} />
       </div>

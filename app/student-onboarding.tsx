@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { saveLearningProfile, skipLearningProfile } from './student-profile-actions';
 import type { LearningProfile } from '@/lib/student-profile-types';
 import styles from './student-onboarding.module.css';
 
 const emptyProfile: LearningProfile = { level: '', goals: '', topics: '' };
 
-function Modal({ children, onDismiss, titleId, tour = false }: {
-  children: ReactNode; onDismiss: () => void; titleId: string; tour?: boolean;
+function Modal({ children, onDismiss, titleId }: {
+  children: ReactNode; onDismiss: () => void; titleId: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -20,7 +21,7 @@ function Modal({ children, onDismiss, titleId, tour = false }: {
       if (previous?.isConnected) previous.focus();
     };
   }, []);
-  return <dialog ref={ref} className={tour ? styles.tourDialog : styles.dialog}
+  return <dialog ref={ref} className={styles.dialog}
     aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onDismiss(); }}>
     {children}
   </dialog>;
@@ -78,57 +79,140 @@ export function LearningProfileForm({ initial = emptyProfile, onSaved, onSkip }:
 }
 
 const steps = [
-  { title: 'Tracks and sessions', target: 'tracks', text: 'Open Tracks to explore your learning sessions, view materials, and mark your work complete.' },
-  { title: 'Resources', target: 'resources', text: 'Resources brings shared learning materials together. Access depends on your active student access period.' },
-  { title: 'AI Interview', target: 'interview', text: 'Practice interview questions with the AI interviewer. Availability depends on your access and interview activation.' },
-  { title: 'Progress', target: 'progress', text: 'Visit Progress to see your session completion and learning progress.' },
-  { title: 'Account and profile', target: 'profile', text: 'Open your learning profile to update your optional goals, skill level, and topics. Only you can view this profile.' },
-  { title: 'Access dates', target: 'access', text: 'Your account shows your access dates. When access ends, the portal explains how to request an extension.' },
-];
+  { route: '/sessions', target: 'tracks', title: 'Tracks navigation', text: 'Tracks is where you find your courses and sessions. This navigation button takes you back here anytime.' },
+  { route: '/sessions', target: 'tracks-content', title: 'Open your track', text: 'Use the Core track card to open your sessions. Advance unlocks as you complete Core.' },
+  { route: '/resources', target: 'resources', title: 'Resources navigation', text: 'Resources collects the materials shared with students. Access requires an active student access period.' },
+  { route: '/resources', target: 'resources-content', title: 'Find resources', text: 'Search the resource library here. If your access has ended, this page explains how to renew it.' },
+  { route: '/interview', target: 'interview', title: 'AI Interview navigation', text: 'Open AI Interview to practice with Maya. Availability depends on your access and interview activation.' },
+  { route: '/interview', target: 'interview-content', title: 'Interview setup', text: 'This area shows the interview setup or explains why an interview is unavailable. Starting an interview is always your choice.' },
+  { route: '/progress', target: 'progress', title: 'Progress navigation', text: 'Use Progress to check your learning activity at any time.' },
+  { route: '/progress', target: 'progress-content', title: 'Your progress', text: 'This summary shows how many sessions you have completed. The page also includes milestones and a topic checklist.' },
+  { route: '/sessions', target: 'account', title: 'Account menu', text: 'Select the account icon to find Help, your learning profile, and Log out.' },
+  { route: '/profile', target: 'profile-content', title: 'Private learning profile', text: 'Update your optional skill level, goals, and topics here. Only you can view this profile.' },
+  { route: '/sessions', target: 'access', title: 'Access dates', text: 'Your account shows your access dates. On a phone, open the account menu to see them.' },
+] as const;
 
 export function TourDialog({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [index, setIndex] = useState(0);
-  const [position, setPosition] = useState<{ rect: DOMRect; left: number; top: number } | null>(null);
+  const [position, setPosition] = useState<{ x: number; y: number; width: number; height: number; left: number; top: number } | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const pendingRoute = useRef<string | null>(null);
+  const currentIndex = useRef(index);
+  currentIndex.current = index;
   const step = steps[index];
+
+  function goTo(next: number) {
+    const route = steps[next].route;
+    setPosition(null);
+    setIndex(next);
+    if (pathname !== route) {
+      pendingRoute.current = route;
+      router.push(route);
+    } else pendingRoute.current = null;
+  }
+
   useEffect(() => {
-    function measure() {
-      const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`);
-      const rect = Array.from(targets).map((target) => target.getBoundingClientRect()).find((box) => box.width > 0 && box.height > 0);
-      if (window.innerWidth <= 680 || !rect || !rect.width || !rect.height ||
-          rect.right + 350 > window.innerWidth || rect.bottom < 0 || rect.top > window.innerHeight) {
-        setPosition(null);
-        return;
-      }
-      setPosition({ rect, left: rect.right + 14, top: Math.max(12, Math.min(rect.top, window.innerHeight - 280)) });
+    if (pathname !== steps[0].route) {
+      pendingRoute.current = steps[0].route;
+      router.push(steps[0].route);
     }
+    // Start the tour on Tracks even when launched from Help.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (pendingRoute.current) {
+      if (pathname === pendingRoute.current) pendingRoute.current = null;
+      return;
+    }
+    if (pathname === steps[currentIndex.current].route) return;
+    const next = steps.findIndex((item) => item.route === pathname);
+    if (next >= 0) setIndex(next);
+    else onClose();
+  }, [pathname, onClose]);
+
+  useEffect(() => {
+    let frame = 0;
+    let scrolled = false;
+    function measure() {
+      if (pathname !== step.route) { setPosition(null); return; }
+      const find = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
+        .find((element) => { const box = element.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden'; });
+      const target = find(`[data-tour="${step.target}"]`)
+        ?? (step.target === 'access' ? find('[data-tour="account"]') : undefined)
+        ?? (step.target === 'resources' ? find('[data-tour="resources-content"]') : undefined)
+        ?? find('main h1, main h2');
+      if (!target) { setPosition(null); return; }
+      if (!scrolled && step.target.endsWith('-content')) {
+        scrolled = true;
+        target.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+      const rect = target.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight) { setPosition(null); return; }
+      const width = Math.min(rect.width, window.innerWidth - Math.max(0, rect.left));
+      const height = Math.min(rect.height, window.innerHeight - Math.max(0, rect.top));
+      const x = Math.max(0, rect.left), y = Math.max(0, rect.top);
+      const cardWidth = card.current?.offsetWidth || 340;
+      const cardHeight = card.current?.offsetHeight || 220;
+      const left = x + width + 16 + cardWidth <= window.innerWidth
+        ? x + width + 16 : Math.max(12, Math.min(x, window.innerWidth - cardWidth - 12));
+      const top = left === x + width + 16
+        ? Math.max(12, Math.min(y, window.innerHeight - cardHeight - 12))
+        : y + height + 16 + cardHeight <= window.innerHeight ? y + height + 16 : Math.max(12, y - cardHeight - 16);
+      const next = { x, y, width, height, left, top };
+      setPosition((old) => old && Object.keys(next).every((key) => old[key] === next[key]) ? old : next);
+    }
+    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
-    return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
-  }, [step.target]);
-  const cardStyle = position ? { '--tour-left': `${position.left}px`, '--tour-top': `${position.top}px` } as CSSProperties : undefined;
-  return <Modal onDismiss={onClose} titleId="student-tour-title" tour>
-    {position && <div aria-hidden="true" className={styles.highlight} style={{
-      left: position.rect.left, top: position.rect.top, width: position.rect.width, height: position.rect.height,
+    const observer = new MutationObserver(schedule);
+    const main = document.querySelector('main');
+    if (main) observer.observe(main, { childList: true, subtree: true });
+    const resize = new ResizeObserver(schedule);
+    if (card.current) resize.observe(card.current);
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, true);
+    return () => {
+      cancelAnimationFrame(frame); observer.disconnect(); resize.disconnect();
+      window.removeEventListener('resize', schedule); window.removeEventListener('scroll', schedule, true);
+    };
+  }, [step, pathname]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) { if (event.key === 'Escape') onClose(); }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const cardStyle = position ? { left: position.left, top: position.top } as CSSProperties : undefined;
+  return <div className={styles.tourLayer}>
+    {position && <div aria-hidden="true" className={styles.spotlight} style={{
+      left: position.x, top: position.y, width: position.width, height: position.height,
     }} />}
-    <section className={`${styles.tourCard} ${position ? styles.anchored : ''}`} style={cardStyle}>
+    <aside ref={card} role="region" aria-labelledby="student-tour-title" className={styles.tourCard} style={cardStyle}>
       <p className={styles.eyebrow}>Platform tour · {index + 1} of {steps.length}</p>
       <h2 id="student-tour-title">{step.title}</h2>
       <p>{step.text}</p>
       <div className={styles.actions}>
         <button type="button" className={styles.secondary} onClick={onClose}>Exit</button>
-        <button type="button" className={styles.secondary} disabled={index === 0} onClick={() => setIndex(index - 1)}>Back</button>
-        <button type="button" className={styles.primary} onClick={() => index === steps.length - 1 ? onClose() : setIndex(index + 1)}>
+        <button type="button" className={styles.secondary} disabled={index === 0 || pathname !== step.route} onClick={() => goTo(index - 1)}>Back</button>
+        <button type="button" className={styles.primary} disabled={pathname !== step.route} onClick={() => index === steps.length - 1 ? onClose() : goTo(index + 1)}>
           {index === steps.length - 1 ? 'Finish' : 'Next'}
         </button>
       </div>
-    </section>
-  </Modal>;
+    </aside>
+  </div>;
 }
 
 export function StudentOnboarding({ pending }: { pending: boolean }) {
   const [stage, setStage] = useState<'profile' | 'offer' | 'tour' | 'closed'>(pending ? 'profile' : 'closed');
   const profileRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const start = () => setStage('tour');
+    window.addEventListener('student-tour-start', start);
+    return () => window.removeEventListener('student-tour-start', start);
+  }, []);
   if (stage === 'profile') return <Modal titleId="learning-profile-title" onDismiss={() => {
     profileRef.current?.querySelector<HTMLButtonElement>('[data-skip-profile]')?.click();
   }}>
@@ -154,7 +238,6 @@ export function StudentOnboarding({ pending }: { pending: boolean }) {
 }
 
 export function TourLauncher() {
-  const [open, setOpen] = useState(false);
-  return <><button type="button" className={styles.primary} onClick={() => setOpen(true)}>Start platform tour</button>
-    {open && <TourDialog onClose={() => setOpen(false)} />}</>;
+  return <button type="button" className={styles.primary}
+    onClick={() => window.dispatchEvent(new Event('student-tour-start'))}>Start platform tour</button>;
 }
