@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import {
   AgentSession,
+  APIStatusError,
   AgentSessionEventTypes,
   ChatContext,
   ChatMessage,
@@ -87,6 +88,7 @@ async function setup(
   const spoken: string[] = [];
   const misses: number[] = [];
   const missReasons: string[] = [];
+  const failures: (number | undefined)[] = [];
   const endings: Array<{ reason: string; covered: number }> = [];
   const session = new AgentSession({ llm: model });
   const agent = new InterviewTurnAgent({
@@ -110,6 +112,7 @@ async function setup(
     isActive: () => true,
     onSave: () => undefined,
     onProgress: () => undefined,
+    onDecisionFailure: (_position, _attempt, status) => failures.push(status),
     onDecisionMiss: (_position, attempt, reason) => { misses.push(attempt); missReasons.push(reason); },
   });
   session.on(AgentSessionEventTypes.ConversationItemAdded, ({ item }) => {
@@ -121,7 +124,7 @@ async function setup(
   await session.start({ agent });
   t.after(() => session.close());
   await session.say(agent.nextQuestion(), { addToChatCtx: true }).waitForPlayout();
-  return { session, agent, tracker, model, spoken, misses, missReasons, endings };
+  return { session, agent, tracker, model, spoken, misses, missReasons, endings, failures };
 }
 
 test('eight checkpoints advance in order and the last answer ends the call without another user turn', { timeout: 15_000 }, async (t) => {
@@ -181,7 +184,7 @@ test('stays on the current question if both model decisions are missing or inval
   assert.deepEqual(misses, [1, 2]);
   assert.equal(writes, 0);
   assert.equal(tracker.position, 1);
-  assert.deepEqual(spoken, [questions[0].question, 'Could you share a little more about that?']);
+  assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?']);
 });
 
 test('a failed save keeps the current question and a later turn can save it', { timeout: 10_000 }, async (t) => {
@@ -294,7 +297,7 @@ test('a blocked provider consumes one overall deadline and leaves the current qu
     assert.deepEqual(missReasons, ['timeout']);
     assert.equal(writes, 0);
     assert.equal(tracker.position, 1);
-    assert.deepEqual(spoken, [questions[0].question, 'Could you share a little more about that?']);
+    assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?']);
   } finally {
     provider.resolve(covered);
   }
@@ -411,7 +414,7 @@ test('an interrupted, partial, or paraphrased question does not unlock an answer
     isActive: () => true,
     onSave: () => undefined,
     onProgress: () => undefined,
-    onDecisionMiss: () => undefined,
+    onDecisionFailure: () => assert.fail('unexpected provider failure'), onDecisionMiss: () => undefined,
   });
   const question = agent.nextQuestion();
   assert.equal(question, questions[0].question);
@@ -436,7 +439,7 @@ test('a duplicate delivery of the same user turn has no second side effect', asy
     isActive: () => true,
     onSave: () => undefined,
     onProgress: () => undefined,
-    onDecisionMiss: () => undefined,
+    onDecisionFailure: () => assert.fail('unexpected provider failure'), onDecisionMiss: () => undefined,
   });
   agent.nextQuestion();
   agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: questions[0].question }));
@@ -530,7 +533,7 @@ test('consecutive answer segments survive an interrupted interviewer response', 
   const tracker = new CheckpointTracker(questions, {}, async () => {});
   const model = new ScriptedModel([covered]);
   const agent = new InterviewTurnAgent({ instructions: 'Interview.', tracker, model, isCue: () => false, isActive: () => true,
-    onSave: () => {}, onProgress: () => {}, onDecisionMiss: () => {} });
+    onSave: () => {}, onProgress: () => {}, onDecisionFailure: () => assert.fail('unexpected provider failure'), onDecisionMiss: () => {} });
   agent.nextQuestion();
   agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: questions[0].question }));
   const ctx = ChatContext.empty();
@@ -555,7 +558,7 @@ test('move-on during an in-flight answer save waits, then exits the same checkpo
     writes.push(`${id}:${status}`);
   });
   const agent = new InterviewTurnAgent({ instructions: 'Interview.', tracker, model: new ScriptedModel([covered]),
-    isCue: () => false, isActive: () => true, onSave: () => {}, onProgress: () => {}, onDecisionMiss: () => {} });
+    isCue: () => false, isActive: () => true, onSave: () => {}, onProgress: () => {}, onDecisionFailure: () => assert.fail('unexpected provider failure'), onDecisionMiss: () => {} });
   agent.nextQuestion();
   agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: plan[0].question }));
   const first = ChatContext.empty();
@@ -609,7 +612,7 @@ test('an interrupted clarification does not spend its allowance', async () => {
   const events: string[] = [];
   const model = new ScriptedModel([decision('{"action":"clarify"}')]);
   const agent = new InterviewTurnAgent({ instructions: 'Interview.', tracker, model, isCue: () => false, isActive: () => true,
-    onSave: () => {}, onProgress: () => {}, onDecisionMiss: () => {}, onPromptEvent: (_position, action) => events.push(action) });
+    onSave: () => {}, onProgress: () => {}, onDecisionFailure: () => assert.fail('unexpected provider failure'), onDecisionMiss: () => {}, onPromptEvent: (_position, action) => events.push(action) });
   agent.nextQuestion();
   agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: questions[0].question }));
   const ctx = ChatContext.empty();
@@ -683,7 +686,7 @@ test('two invalid decisions per turn allow one recovery then retire without a re
   await session.run({ userInput: 'Unclear.' }).wait();
   await session.run({ userInput: 'Still unclear.' }).wait();
   assert.equal(tracker.progress.checkpoints[0], 'unassessed');
-  assert.deepEqual(spoken, [questions[0].question, 'Could you share a little more about that?', nextQuestion]);
+  assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?', nextQuestion]);
 });
 
 test('split answer, topic clarification, exact repeat and immediate pass stay on one checkpoint', async t => {
@@ -721,4 +724,136 @@ test('a quoted next question inside an answer stays in the classification input'
   await session.run({ userInput: 'I wrote a button labelled “next question” for the project.' }).wait();
   assert.equal(model.calls, 1);
   assert.equal(tracker.position, 1);
+});
+
+// Attempt 14, de-identified. Preserve the spoken order and command wording,
+// with synthetic technical answers and scripted provider responses.
+const providerError = (statusCode: number) => async (): Promise<ChatChunk> => {
+  throw new APIStatusError({ message: 'scripted failure', options: { statusCode } });
+};
+
+test('attempt 14: expired credentials stop on the first request, without retiring or repeating', async t => {
+  const writes: string[] = [];
+  const { session, model, failures, spoken, endings, tracker, missReasons } = await setup(t,
+    [providerError(401), covered], async (_, status) => { writes.push(status); });
+  await session.run({ userInput: 'I recently worked on a voice agent for AI interviews.' }).wait();
+  await session.run({ userInput: 'About what?' }).wait();
+  assert.deepEqual(failures, [401]);
+  assert.deepEqual(missReasons, ['provider']);
+  assert.equal(model.calls, 1);
+  assert.deepEqual(writes, []);
+  assert.equal(tracker.position, 1);
+  assert.deepEqual(spoken, [questions[0].question]);
+  assert.deepEqual(endings, []);
+});
+
+test('transient provider errors retry once and recover without prompting the candidate', async t => {
+  const { session, failures, spoken, model } = await setup(t, [providerError(503), covered], async () => {});
+  await session.run({ userInput: answer }).wait();
+  assert.deepEqual(failures, []);
+  assert.equal(model.calls, 2);
+  assert.deepEqual(spoken, [questions[0].question, nextQuestion]);
+});
+
+test('persistent provider errors end as technical failures after the retry', async t => {
+  const { session, failures, spoken, model } = await setup(t, [providerError(503), providerError(503)], async () => {});
+  await session.run({ userInput: answer }).wait();
+  assert.deepEqual(failures, [503]);
+  assert.equal(model.calls, 2);
+  assert.deepEqual(spoken, [questions[0].question]);
+});
+
+test('attempt 14: healthy decisions follow authored order and both qualified skips bypass classification', async t => {
+  const rows = [
+    [1, "Tell me about the project you're most proud about and something you've worked on recently", 'I built an AI voice interviewer.', 'Which part was the most difficult/challenging and what new technologies did you learn?', 'Reducing speech latency was hardest. I learned LiveKit.'],
+    [4, 'What is chain-of-thought prompting, how does it help on complex tasks?', 'It breaks a task into reasoning steps.', "Real world example/analogy where you'd use CoT technique?", 'I split a scheduling task into constraints and choices.'],
+    [3, 'What are embeddings and how are they used?', 'They represent documents as vectors for similarity search.', 'What decides the dimensions of a embedding?', 'The embedding model determines the output dimension.'],
+    [2, "What's hallucination, and how do you deal with it?", "Can we skip this? I'm not sure."],
+    [5, 'How do you decide a problem needs a RAG or fine-tuning?', 'I use retrieval for frequently changing documents.'],
+    [6, 'What is a Re-ranker and where exactly in your RAG pipeline does it fit in?', 'It scores retrieved passages after retrieval.', 'What does a re-ranker output?', 'A relevance score per passage.', 'What trade-offs to consider when using a re-ranker?', 'Latency versus ranking accuracy.'],
+    [8, 'What is open-source vs proprietory model?', "Can we skip this question? I'm not sure.", 'Do closed source models train on enterprise data?', 'Unreachable'],
+    [9, 'How do you prevent stale documents from outranking current ones and enforce document-level permissions?', 'I filter by access rights and version before ranking.'],
+  ] as const;
+  const plan = rows.map(([id, question, , ...rest]) => ({
+    ...questions[1], id, question,
+    followUps: rest.filter((_, i) => i % 2 === 0).map(text => ({ text, required: true })),
+  }));
+  const writes: string[] = [];
+  const { session, spoken, model, failures, endings } = await setup(t, Array(11).fill(covered),
+    async (id, status) => { writes.push(id + ':' + status); }, undefined, plan);
+  for (const [id, ...turns] of rows) {
+    for (let i = 0; i < turns.length; i += 2) {
+      assert.equal(spoken.at(-1), turns[i]);
+      await session.run({ userInput: turns[i + 1] }).wait();
+      if (id === 2 || id === 8) break;
+    }
+  }
+  assert.equal(model.calls, 11);
+  assert.equal(spoken.length, 13);
+  assert.deepEqual(failures, []);
+  assert.deepEqual(writes.filter(w => !w.includes('followup')), ['1:covered','4:covered','3:covered','2:declined','5:covered','6:covered','8:declined','9:covered']);
+  assert.deepEqual(endings.map(e => e.reason), ['completed']);
+});
+
+test('attempt 14: a mid-interview 401 preserves the last durable checkpoint', async t => {
+  const writes: string[] = [];
+  const { session, spoken, failures, endings, tracker } = await setup(t, [covered, providerError(401)],
+    async (id, status) => { writes.push(id + ':' + status); });
+  await session.run({ userInput: answer }).wait();
+  await session.run({ userInput: 'I tested the release with a mock database.' }).wait();
+  assert.deepEqual(writes, ['1:covered']);
+  assert.deepEqual(failures, [401]);
+  assert.equal(tracker.position, 2);
+  assert.deepEqual(spoken, [questions[0].question, nextQuestion]);
+  assert.deepEqual(endings, []);
+});
+
+test('quoting the qualified skip at the end of an answer still requires assessment', async t => {
+  const { session, tracker, model } = await setup(t, [covered], async () => {});
+  await session.run({ userInput: "I tested how our bot handles the phrase Can we skip this? I'm not sure." }).wait();
+  assert.equal(model.calls, 1);
+  assert.equal(tracker.progress.checkpoints[0], 'covered');
+});
+import OpenAI from 'openai';
+import { createInterviewModel } from './interview-model';
+
+test('real LiveKit provider client converts an expired credential response and stops the interview', async t => {
+  let requests = 0;
+  const client = new OpenAI({
+    apiKey: 'fixture', baseURL: 'https://provider.invalid/v1', maxRetries: 0,
+    fetch: async (input) => {
+      if (String(input).endsWith("/chat/completions")) requests++;
+      return new Response(JSON.stringify({ error: { message: 'API key expired.', type: 'authentication_error' } }), {
+        status: 401, headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+  const model = createInterviewModel({ openrouterApiKey: 'fixture', openrouterBaseUrl: 'https://provider.invalid/v1',
+    openrouterModel: 'fixture/model', maxOutputTokens: 150 }, { client });
+  const writes: string[] = [];
+  const failures: number[] = [];
+  const spoken: string[] = [];
+  const tracker = new CheckpointTracker(questions, {}, async (_id, status) => { writes.push(status); });
+  const session = new AgentSession({ llm: model });
+  const agent = new InterviewTurnAgent({
+    instructions: 'Run a mock interview.', tracker, model,
+    isCue: () => false, isActive: () => true,
+    onSave: () => {}, onProgress: () => {}, onDecisionMiss: () => {},
+    onDecisionFailure: (_position, _attempt, status) => { failures.push(status ?? 0); },
+  });
+  session.on(AgentSessionEventTypes.ConversationItemAdded, ({ item }) => {
+    if (item.type === 'message' && item.role === 'assistant') {
+      spoken.push(item.textContent ?? '');
+      agent.interviewerSpoke(item);
+    }
+  });
+  await session.start({ agent });
+  t.after(() => session.close());
+  await session.say(agent.nextQuestion(), { addToChatCtx: true }).waitForPlayout();
+  await session.run({ userInput: 'I built a voice interviewer and tested its response time.' }).wait();
+  await session.run({ userInput: 'About what?' }).wait();
+  assert.equal(requests, 1);
+  assert.deepEqual(failures, [401]);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(spoken, [questions[0].question]);
 });

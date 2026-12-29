@@ -37,3 +37,11 @@ reserve boundaries. A prompt retired for unresolved confusion without evidence
 is `unassessed`; a checkpoint with relevant but incomplete evidence is `partial`.
 Neither is scored. The question validator applies structural checks only: offline
 fixtures do not prove semantic grounding or natural voice quality.
+
+### Interview decision provider failures
+
+The offline suite replays the question order and skip requests from attempt 14 with synthetic answers. It injects LiveKit API errors through the scripted stream. No provider key is needed.
+
+A 401 on a decision request stops the worker's interview immediately. Check the worker's OpenRouter credential (`OPENROUTER_API_KEY`) and its expiration before releasing. Replace an expired credential in the secret manager, never in source control. Check the portal credential separately if grading uses the same key. Do not run a paid verification call without approval.
+
+The worker logs the HTTP status, attempt ID, build ID, checkpoint position and request number. A provider failure ends the attempt as `error`, preserves prior writes and excludes the attempt from the weekly cap. A transient provider failure can retry once within the existing deadline. Invalid model output and timeouts retain the bounded recovery path.
