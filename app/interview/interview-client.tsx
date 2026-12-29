@@ -1601,7 +1601,7 @@ export function InterviewClient({
 
             <div className="interview-stage">
               <InterviewWave room={roomRef} remoteTrack={remoteAudioTrack} speaking={mayaSpeaking}
-                muted={micMuted} enabled={!reconnecting && !ending && !timeUp} />
+                studentSpeaking={studentSpeaking} muted={micMuted} enabled={!reconnecting && !ending && !timeUp} />
               <p className="interview-voice-status" role="status">
                 {ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}
               </p>
