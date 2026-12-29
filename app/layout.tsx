@@ -2,6 +2,7 @@ import './globals.css';
 import { StudentNotification } from './notification';
 import './ui-enhancements.css';
 import './navigation.css';
+import './mobile-portal.css';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -54,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </a>
 
         {user ? (
-          <div className="app-shell">
+          <div className={`app-shell app-shell-${user.role}`}>
             {user.role === 'student' && <NavigationProgress />}
             <aside className="portal-sidebar">
               <div className="sidebar-brand-row">
@@ -85,6 +86,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="portal-main">
               <main className="page-container" id="main-content">
                 <div className="page-sticky-header">
+                  <Link href="/sessions" className="mobile-header-brand brand-lockup" aria-label="Sam's Classroom home">
+                    <BrandLogo className="brand-mark" />
+                    <span className="brand-copy"><span className="brand-name">Sam's Classroom</span><span className="brand-sub">Your learning space</span></span>
+                  </Link>
                   <Breadcrumbs role={user.role} />
                   {user.role === 'student' && <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />}
                 </div>

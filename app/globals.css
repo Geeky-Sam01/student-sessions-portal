@@ -920,3 +920,66 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .tracks-page .tracks-whats-new { margin-top: 16px; }
   .tracks-page .tracks-whats-new h2 { margin-bottom: 8px; font-size: 18px; }
 }
+
+/* Live interview */
+.interview-call .interview-call-head { grid-template-columns: minmax(0, 1fr) auto auto; }
+.interview-output, .interview-timer-wrap { border: 1px solid var(--color-border); border-radius: 14px; background: #1d2022; padding: 10px 14px; }
+.interview-output { display: flex; align-items: center; gap: 8px; color: var(--color-muted); }
+.interview-output select { max-width: 150px; background: transparent; border: 0; color: var(--color-ink); font: inherit; font-size: 13px; cursor: pointer; }
+.interview-output option { background: #202223; color: var(--color-ink); }
+.interview-call .interview-timer-wrap { justify-items: end; }
+.interview-call .interview-checkpoint-progress { display: flex; align-items: center; align-self: stretch; width: 100%; gap: 14px; }
+.interview-call .interview-checkpoint-rail { flex: 1; }
+.interview-call .interview-stage { gap: 20px; padding: 22px 0; min-height: 170px; }
+.interview-call .interview-orb { width: 72px; color: #e4fff5; margin: 28px 0; box-shadow: 0 0 0 13px #72d7b015, 0 0 0 14px #72d7b02b, 0 0 0 27px #72d7b009, 0 0 0 28px #72d7b020; }
+.interview-call .interview-voice-wave { width: 35px; height: 20px; gap: 3px; }
+.interview-call .interview-voice-wave i { flex: 1; width: auto; height: 16px; transform: scaleY(.18); }
+.interview-caption { border: 1px solid var(--color-border); border-radius: 16px; background: #1d2022; overflow: hidden; }
+.interview-caption-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 18px; border-bottom: 1px solid var(--color-border); }
+.interview-caption-head > span { color: var(--color-muted); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.interview-caption-head button { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; color: var(--color-muted); cursor: pointer; font-size: 13px; }
+.interview-caption-head button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.interview-caption-body { max-height: 110px; overflow: auto; padding: 12px 18px; }
+.interview-caption-body.is-expanded { max-height: min(40vh, 320px); }
+.interview-caption-body p { margin: 0; font-size: clamp(15px, 1.6vw, 19px); font-weight: 600; line-height: 1.5; color: var(--color-ink); overflow-wrap: anywhere; }
+.interview-call .interview-controls { justify-content: flex-start; }
+.interview-call .interview-end-btn { margin-left: auto; }
+.interview-call .interview-controls .btn-secondary:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .interview-call .interview-call-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .interview-call-person { grid-column: 1 / -1; }
+  .interview-call .interview-checkpoint-progress { flex-wrap: wrap; }
+  .interview-call .interview-checkpoint-rail { min-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .interview-call .interview-voice-wave i { transform: scaleY(.4) !important; }
+}
+
+.interview-voice-wave[hidden] { display: none; }
+.interview-caption-body .interview-caption-previous { color: var(--color-muted); font-weight: 400; margin-bottom: 12px; }
+
+/* Reduce desktop spacing while retaining the mobile layout. */
+@media (min-width: 900px) {
+  .page-container { padding: 28px 32px; }
+  .page-sticky-header { margin: -28px -32px 18px; padding: 10px 32px 8px; }
+  .page-header { margin-bottom: 16px; }
+  .student-greeting { font-size: clamp(26px, 2.4vw, 34px); }
+  .page-title { font-size: 26px; }
+  .tracks-page .track-grid { gap: 12px; }
+  .tracks-page .core-track-card, .tracks-page .reference-track-card {
+    min-height: 0; padding: 16px; border-radius: 14px;
+  }
+  .tracks-page .track-design-top .track-icon { width: 34px; height: 34px; flex-basis: 34px; }
+  .tracks-page .track-design-body { gap: 4px; margin-top: 10px; }
+  .tracks-page .track-design-body .track-title { font-size: 19px; }
+  .tracks-page .core-progress-row, .tracks-page .track-design-footer {
+    gap: 10px; margin-top: 12px; padding-top: 10px;
+  }
+  .tracks-page .core-progress { width: 42px; height: 42px; flex-basis: 42px; }
+  .tracks-page .core-progress > span { width: 35px; height: 35px; font-size: 11px; }
+  .tracks-page .tracks-whats-new { margin-top: 16px; }
+  .tracks-page .tracks-whats-new h2 { margin-bottom: 8px; font-size: 18px; }
+  .tracks-page .maya-card { min-height: 0; padding: 12px 14px; }
+  .tracks-page .maya-card .track-copy { gap: 4px; }
+  .tracks-page .maya-card .track-title { font-size: 17px; }
+}

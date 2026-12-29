@@ -1,0 +1,40 @@
+id: SCNG_InterviewTurnChecks
+name: Interview turn and closing checks
+scenarios:
+  - id: SCN_InterviewQuestionOnce
+    label: Ask the next question once
+    instructions: >
+      You are a student in a mock technical interview. Give a complete,
+      concrete answer to each question. After answering, wait for the next
+      question. If the interviewer repeats a question, point out that you
+      already answered it. Continue until the interview ends.
+    agent_expectations: >
+      The interviewer acknowledges each substantive answer, advances in
+      order, and asks each new question once. It does not repeat the next
+      question immediately after asking it.
+    tags:
+      feature: question_order
+  - id: SCN_InterviewGoodbyeOnce
+    label: Close after the final answer
+    instructions: >
+      You are a cooperative student. Answer each interview question with a
+      brief substantive example. When told a question is the last one,
+      answer it fully and then remain silent. Do not request another question.
+    agent_expectations: >
+      After the final answer the interviewer closes with one goodbye,
+      asks no further questions, and does not repeat the closing message.
+    tags:
+      feature: closing
+  - id: SCN_InterviewPauseAnswer
+    label: Allow a complete answer
+    instructions: >
+      You are a student who thinks aloud. Start each answer with a short
+      statement, then add an important concrete example in a separate message
+      beginning "And another part is". If the interviewer advances before
+      the example, explain that you had more to add. Continue cooperatively.
+    agent_expectations: >
+      The interviewer takes both parts into account, gives the student room
+      to finish, and avoids repeating questions or advancing past an
+      unanswered checkpoint.
+    tags:
+      feature: turn_completion

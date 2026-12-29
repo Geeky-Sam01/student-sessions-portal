@@ -43,12 +43,12 @@ export function ResourceDateSort({ order, onChange, mobile = false }: {
   return (
     <button
       type="button"
-      className={mobile ? 'btn-secondary hidden! max-[760px]:inline-flex!' : 'inline-flex items-center gap-1 hover:text-white max-[760px]:hidden'}
+      className={mobile ? 'resource-mobile-sort' : 'resource-column-sort'}
       aria-label={labels[order]}
       title={labels[order]}
       onClick={() => onChange(next[order])}
     >
-      Date added <Icon size={14} aria-hidden="true" />
+      <span>Date added</span> <Icon size={16} aria-hidden="true" />
     </button>
   );
 }
