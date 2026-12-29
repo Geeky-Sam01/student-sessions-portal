@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  FileText,
   LoaderCircle,
   LockKeyhole,
   Mic,
@@ -88,6 +89,7 @@ type Outcome = {
 type TokenPayload = {
   token: string;
   serverUrl: string;
+  attemptId?: number;
   level?: string;
   maxSeconds?: number;
   wrapupSeconds?: number;
@@ -378,6 +380,36 @@ export function InterviewClient({
   const [hasAnswer, setHasAnswer] = useState(false);
   const [checkpointProgress, setCheckpointProgress] = useState<InterviewCheckpointProgress | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [attemptId, setAttemptId] = useState<number | null>(null);
+  const [transcript, setTranscript] = useState<{ role: string; text: string; seq: number }[] | null>(null);
+  const [transcriptError, setTranscriptError] = useState('');
+  const transcriptDialog = useRef<HTMLDialogElement>(null);
+  const recentDisclosure = useRef<HTMLDetailsElement>(null);
+  const [openRecent, setOpenRecent] = useState(false);
+
+  useEffect(() => {
+    if (openRecent && recentDisclosure.current) {
+      recentDisclosure.current.open = true;
+      recentDisclosure.current.scrollIntoView({ block: 'start' });
+      setOpenRecent(false);
+    }
+  }, [openRecent, outcome]);
+
+  async function viewTranscript() {
+    if (!attemptId) return;
+    setTranscript(null);
+    setTranscriptError('');
+    transcriptDialog.current?.showModal();
+    try {
+      const response = await fetch(`/api/interview/transcript?attemptId=${attemptId}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Transcript could not be loaded.');
+      const data = await response.json();
+      setTranscript(data.messages);
+    } catch {
+      setTranscriptError('Transcript could not be loaded. Please try again.');
+    }
+  }
+
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('idle');
@@ -667,6 +699,7 @@ export function InterviewClient({
 
     if (!mountedRef.current) return;
 
+    setAttemptId(Number.isInteger(payload.attemptId) ? payload.attemptId! : null);
     const attemptMax = Math.max(15, Math.floor(Number(payload.maxSeconds) || maxSeconds));
     const rawWrap = Math.floor(Number(payload.wrapupSeconds) || wrapupSeconds);
     const attemptWrap = Math.max(1, Math.min(attemptMax - 1, rawWrap));
@@ -1309,7 +1342,7 @@ export function InterviewClient({
               </p>
             </details>
 
-            <details className="interview-disclosure" open={locked || undefined}>
+            <details ref={recentDisclosure} className="interview-disclosure" open={locked || undefined}>
               <summary>Recent attempts<ChevronDown className="interview-disclosure-chevron" size={16} aria-hidden="true" /></summary>
               {recentAttempts.length === 0 ? (
                 <p className="interview-empty">
@@ -1569,20 +1602,32 @@ export function InterviewClient({
                 <div>
                   <p className="eyebrow">AI Interview</p>
                   <h2 tabIndex={-1} id="interview-outcome-title">{copy.title}</h2>
+                  <p className="interview-outcome-body" role="status" aria-live="polite">
+                    {copy.tone === 'success' ? 'Your session ended normally and has been saved to Recent attempts.' : copy.body}
+                  </p>
                 </div>
               </div>
 
-              <p className="interview-outcome-body" role="status" aria-live="polite">
-                {copy.body}
-              </p>
               {copy.detail && <p className="interview-note">{copy.detail}</p>}
 
               {copy.tone !== 'error' && (
                 <div className="interview-grade">
                   {hasAnswer ? (
                     <>
-                      <strong>Interview grading will appear here</strong>
-                      <p>After review, find your score and feedback in Recent attempts.</p>
+                      <div className="interview-grade-heading">
+                        <strong>Interview grading will appear here</strong>
+                        <span className="interview-grading-pill"><Clock size={13} aria-hidden="true" /> Pending review</span>
+                      </div>
+                      <p>Your score and question-by-question feedback will be ready after review.</p>
+                      <div className="interview-grade-actions">
+                        <button type="button" className="btn-secondary" onClick={() => {
+                          startAnother();
+                          setOpenRecent(true);
+                        }}>View in Recent attempts <ArrowRight size={14} aria-hidden="true" /></button>
+                        {attemptId && <button type="button" className="btn-secondary" onClick={() => { void viewTranscript(); }}>
+                          <FileText size={14} aria-hidden="true" /> View transcript
+                        </button>}
+                      </div>
                     </>
                   ) : <strong>No answers recorded for grading</strong>}
                 </div>
@@ -1598,10 +1643,14 @@ export function InterviewClient({
                     <dd className="tabular-nums">{formatInterviewSeconds(outcome.durationSeconds)}</dd>
                   </div>
                 )}
+                {checkpointProgress && <div>
+                  <dt>Questions</dt>
+                  <dd className="tabular-nums">{checkpointProgress.completed} of {checkpointProgress.total}</dd>
+                </div>}
                 <div>
-                  <dt>{trial ? 'Interview access' : 'Weekly attempts remaining'}</dt>
+                  <dt>{trial ? 'Interview access' : 'Weekly attempts'}</dt>
                   <dd className="tabular-nums">
-                    {trial ? (locked ? 'Locked' : 'Free trial') : `${remaining} of ${weeklyCap}`}
+                    {trial ? (locked ? 'Locked' : 'Free trial') : `${remaining} of ${weeklyCap} left`}
                   </dd>
                 </div>
                 {bonusAvailable > 0 && (
@@ -1613,15 +1662,17 @@ export function InterviewClient({
               </dl>
 
               {trial && locked && <p className="interview-note">{lockMessage} {advanceLink}</p>}
-              {!trial && copy.tone !== 'error' && (
-                <p className="interview-note">
-                  This interview used one attempt. Technical errors don’t count.
-                </p>
-              )}
-
               {weeklyLimitWarning}
 
+              <div className="interview-outcome-footer">
+                {!trial && copy.tone !== 'error' && <p className="interview-note">
+                  This interview used one attempt.<br />Technical errors don’t count.
+                </p>}
               <div className="interview-actions">
+                <Link className="btn-secondary" href="/sessions">
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  <span>Back to Tracks</span>
+                </Link>
                 <button
                   type="button"
                   className="btn-primary"
@@ -1631,11 +1682,20 @@ export function InterviewClient({
                   {locked ? <LockKeyhole size={16} aria-hidden="true" /> : <RotateCcw size={16} aria-hidden="true" />}
                   <span>Start another interview</span>
                 </button>
-                <Link className="btn-secondary" href="/sessions">
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  <span>Back to Tracks</span>
-                </Link>
               </div>
+              </div>
+              <dialog ref={transcriptDialog} className="interview-exit-dialog interview-transcript-dialog" aria-labelledby="student-transcript-title">
+                <div className="interview-grade-heading">
+                  <h2 id="student-transcript-title">Interview transcript</h2>
+                  <button type="button" className="btn-secondary" onClick={() => transcriptDialog.current?.close()}>Close</button>
+                </div>
+                {transcriptError ? <p role="alert">{transcriptError}</p> : transcript === null ? <p role="status">Loading transcript…</p>
+                  : transcript.length === 0 ? <p>No transcript was recorded for this attempt.</p>
+                    : <ol>{transcript.map((message) => <li key={message.seq}>
+                      <strong>{message.role === 'user' || message.role === 'student' ? 'You' : 'Interviewer'}</strong>
+                      <p>{message.text}</p>
+                    </li>)}</ol>}
+              </dialog>
             </section>
 
           </div>
