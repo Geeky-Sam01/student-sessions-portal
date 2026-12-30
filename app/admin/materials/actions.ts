@@ -10,14 +10,18 @@ export async function reorderResource(id: number, direction: 'up' | 'down') {
     throw new Error('Invalid resource order request.');
   }
 
-  const rows = await sql`select id,sort_order from resources order by sort_order,id`;
-  const index = rows.findIndex((row) => Number(row.id) === id);
-  const other = index + (direction === 'up' ? -1 : 1);
-  if (index < 0 || other < 0 || other >= rows.length) return;
-
-  const current = rows[index];
-  const neighbor = rows[other];
-  const neighborId = Number(neighbor.id);
-  await sql`update resources set sort_order=case when id=${id} then ${neighbor.sort_order} when id=${neighborId} then ${current.sort_order} else sort_order end where id=${id} or id=${neighborId}`;
+  await sql`with ordered as materialized (
+    select id, sort_order, row_number() over (order by sort_order,id) as position from resources
+  ), pair as materialized (
+    select source.id as current_id, source.sort_order as current_order,
+      neighbor.id as neighbor_id, neighbor.sort_order as neighbor_order
+    from ordered source join ordered neighbor on neighbor.position = source.position + ${direction === 'up' ? -1 : 1}
+    where source.id = ${id}
+  )
+  update resources set sort_order = case
+    when id = (select current_id from pair) then (select neighbor_order from pair)
+    else (select current_order from pair) end
+  where id in (select current_id from pair union all select neighbor_id from pair)`;
   revalidatePath('/resources');
 }
+
