@@ -1,0 +1,42 @@
+.celebration {
+  position: fixed; z-index: 2100; right: 20px; bottom: 20px;
+  width: min(390px, calc(100vw - 40px)); padding: 22px;
+  color: #f5f5f5; background: #1b1b1b; border: 1px solid #555;
+  border-radius: 18px; box-shadow: 0 18px 65px #0008;
+}
+.celebration h2 { margin: 0 32px 8px 0; font-size: 1.3rem; }
+.celebration p { margin: 0 0 16px; color: #ccc; line-height: 1.5; }
+.celebration p:last-child { margin-bottom: 0; }
+@media (max-width: 680px) {
+  .celebration { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}
+.close {
+  position: absolute; top: 12px; right: 14px; border: 0; background: transparent;
+  color: #eee; font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.close:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
+.confetti { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.confetti i {
+  position: absolute; left: 50%; top: 15%; width: 7px; height: 10px;
+  background: #a5b4fc; opacity: 0; animation: burst 2s ease-out both;
+}
+.confetti i:nth-child(3n) { background: #f9c784; border-radius: 50%; }
+.confetti i:nth-child(3n + 1) { background: #a7e3c0; }
+.confetti i:nth-child(1) { --x: -170px; --y: -80px; }
+.confetti i:nth-child(2) { --x: -130px; --y: -150px; }
+.confetti i:nth-child(3) { --x: -90px; --y: -100px; }
+.confetti i:nth-child(4) { --x: -50px; --y: -180px; }
+.confetti i:nth-child(5) { --x: -15px; --y: -130px; }
+.confetti i:nth-child(6) { --x: 25px; --y: -175px; }
+.confetti i:nth-child(7) { --x: 65px; --y: -110px; }
+.confetti i:nth-child(8) { --x: 105px; --y: -155px; }
+.confetti i:nth-child(9) { --x: 145px; --y: -85px; }
+.confetti i:nth-child(10) { --x: -185px; --y: -30px; }
+.confetti i:nth-child(11) { --x: 180px; --y: -35px; }
+.confetti i:nth-child(12) { --x: 5px; --y: -95px; }
+@keyframes burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(260deg); }
+}
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }

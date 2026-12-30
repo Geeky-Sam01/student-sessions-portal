@@ -1,3 +1,4 @@
+import { progressTable, baseline } from './progress-schema.mjs';
 import { notificationSchema } from './notification-schema.mjs';
 import { addStudentProfilePostgres, addStudentProfileSqlite } from './student-profile-schema.mjs';
 import { neon } from '@neondatabase/serverless';
@@ -65,6 +66,8 @@ if (isPostgres) {
     `create table if not exists session_completions(user_id int not null references users(id) on delete cascade, session_id int not null references sessions(id) on delete cascade, completed_at bigint not null, primary key(user_id,session_id))`,
   );
   await sql.query(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
+  await sql.query(progressTable);
+  await sql.query(baseline);
   // Student pages filter session_access by user_id; the (session_id,user_id) PK cannot serve that.
   await sql.query(`create index if not exists session_access_user_idx on session_access(user_id, session_id)`);
   await sql.query(
@@ -167,6 +170,8 @@ if (isPostgres) {
     `create table if not exists session_completions(user_id integer not null references users(id) on delete cascade, session_id integer not null references sessions(id) on delete cascade, completed_at integer not null, primary key(user_id,session_id))`,
   );
   db.exec(`create index if not exists session_completions_session_idx on session_completions(session_id)`);
+  db.exec(progressTable);
+  db.exec(baseline);
   // Student pages filter session_access by user_id; the (session_id,user_id) PK cannot serve that.
   db.exec(`create index if not exists session_access_user_idx on session_access(user_id, session_id)`);
   db.exec(

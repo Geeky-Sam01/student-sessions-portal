@@ -10,9 +10,11 @@ const basicCalLink = 'samannway-sil-ai-learning-session/90min';
 export function CalBookingButton({
   calLink = basicCalLink,
   namespace: calNamespace = namespace,
+  label = "Book next session",
 }: {
   calLink?: string;
   namespace?: string;
+  label?: string;
 }) {
   useEffect(() => {
     void (async () => {
@@ -28,10 +30,10 @@ export function CalBookingButton({
       data-cal-namespace={calNamespace}
       data-cal-link={calLink}
       data-cal-config='{"layout":"month_view","useSlotsViewOnSmallScreen":"true"}'
-      aria-label="Book next session"
+      aria-label={label}
     >
       <Calendar size={16} aria-hidden="true" />
-      <span>Book next session</span>
+      <span>{label}</span>
     </button>
   );
 }

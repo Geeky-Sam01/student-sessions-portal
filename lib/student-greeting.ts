@@ -5,7 +5,7 @@ const greetings = {
   morning: ['Ready to learn this morning', 'Morning momentum', 'Time for a learning session', 'Let’s make this morning count'],
   afternoon: ['Afternoon check-in', 'Ready for an afternoon session', 'Keeping the momentum going', 'Time for a learning break'],
   evening: ['Evening learning time', 'Wrapping up the day with a lesson', 'Ready for an evening session', 'An evening to build on what you know'],
-  night: ['Late start today', 'A little late-night learning', 'Burning the midnight oil', 'Here for a late session'],
+  night: ['Good to see you', 'A little late-night learning', 'Good to have you here', 'Here for a late session'],
 };
 
 export function studentGreeting(now = new Date()): string {
