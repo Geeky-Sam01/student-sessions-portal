@@ -55,6 +55,9 @@ jobs:
       - name: Authentication regression tests
         run: node --import ./agent/node_modules/tsx/dist/loader.mjs --test tests/auth-security.test.ts tests/student-profile.test.ts
 
+      - name: Resource reorder regression tests
+        run: node --test tests/resource-reorder.test.mjs
+
       - name: Offline interview regression tests
         run: npm run interview:test
 
