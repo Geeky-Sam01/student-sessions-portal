@@ -46,6 +46,7 @@ For local AI Interview calls, set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API
 | `npm run migrate:interview-readiness` | Add only the worker readiness schema. Does not update users. |
 | `npm run migrate:resource-date` | Add the resource creation timestamp column. |
 | `npm run migrate:student-last-login` | Add the student last sign-in timestamp column. |
+| `npm run migrate:progress-seen` | Run before deploying student celebrations. Records existing completion counts so students only see new milestones. |
 | `npm run migrate:interview-attempt-reset` | Add the student interview allowance reset timestamp column. |
 | `npm run migrate:interview-attempt-bonus` | Add one-time extra interview attempt credits and attempt tracking. |
 

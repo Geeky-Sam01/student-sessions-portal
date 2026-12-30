@@ -47,7 +47,8 @@
   position: fixed; pointer-events: none; border: 3px solid #a5b4fc; border-radius: 10px;
   box-shadow: 0 0 0 3px #6366f1aa, 0 0 0 100vmax #0009;
 }
-:global([data-tour$="-content"]) { scroll-margin: 90px; }
 @media (max-width: 680px) {
   .card, .tourCard { padding: 18px; }
 }
+
+.reassurance { margin: 12px 0 0 !important; font-size: .85rem; }

@@ -5,6 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { saveLearningProfile, skipLearningProfile } from './student-profile-actions';
 import type { LearningProfile } from '@/lib/student-profile-types';
 import styles from './student-onboarding.module.css';
+import { Celebration } from './celebration';
+import { CalBookingButton } from './sessions/cal-booking-button';
 
 const emptyProfile: LearningProfile = { level: '', goals: '', topics: '' };
 
@@ -206,10 +208,17 @@ export function TourDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function StudentOnboarding({ pending }: { pending: boolean }) {
-  const [stage, setStage] = useState<'profile' | 'offer' | 'tour' | 'closed'>(pending ? 'profile' : 'closed');
+  const pathname = usePathname();
+  const [stage, setStage] = useState<'profile' | 'offer' | 'tour' | 'celebration' | 'closed'>(pending ? 'profile' : 'closed');
   const profileRef = useRef<HTMLDivElement>(null);
+  const initialFlow = useRef(pending);
+  const finish = () => {
+    const celebrate = initialFlow.current;
+    initialFlow.current = false;
+    setStage(celebrate ? 'celebration' : 'closed');
+  };
   useEffect(() => {
-    const start = () => setStage('tour');
+    const start = () => { initialFlow.current = false; setStage('tour'); };
     window.addEventListener('student-tour-start', start);
     return () => window.removeEventListener('student-tour-start', start);
   }, []);
@@ -223,17 +232,24 @@ export function StudentOnboarding({ pending }: { pending: boolean }) {
       <LearningProfileForm onSaved={() => setStage('offer')} onSkip={() => setStage('offer')} />
     </div>
   </Modal>;
-  if (stage === 'offer') return <Modal titleId="tour-offer-title" onDismiss={() => setStage('closed')}>
+  if (stage === 'offer') return <Modal titleId="tour-offer-title" onDismiss={finish}>
     <div className={styles.card}>
       <h2 id="tour-offer-title">Take a platform tour?</h2>
       <p>Explore the main features. You can also start the tour anytime from Help.</p>
       <div className={styles.actions}>
-        <button className={styles.secondary} onClick={() => setStage('closed')}>Maybe later</button>
+        <button className={styles.secondary} onClick={finish}>Maybe later</button>
         <button className={styles.primary} onClick={() => setStage('tour')}>Start tour</button>
       </div>
     </div>
   </Modal>;
-  if (stage === 'tour') return <TourDialog onClose={() => setStage('closed')} />;
+  if (stage === 'tour') return <TourDialog onClose={finish} />;
+  if (stage === 'celebration' && pathname === '/sessions') {
+    return <Celebration title="Welcome to Sam’s Classroom" message="You’re all set. We’re glad you’re here!" />;
+  }
+  if (stage === 'celebration') return <Celebration title="Welcome to Sam’s Classroom" message="You’re all set to begin. Book your first session when you’re ready, or explore at your own pace.">
+    <CalBookingButton label="Book your first session" />
+    <p className={styles.reassurance}>Already booked? You’re all set.</p>
+  </Celebration>;
   return null;
 }
 

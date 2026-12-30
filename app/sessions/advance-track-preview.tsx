@@ -153,7 +153,8 @@ function SessionDiagram({ visual }: { visual: string }) {
   </svg>;
 }
 
-export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, dismissedPreview, priceOverride }: {
+export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, dismissedPreview, priceOverride, deferAutoOpen }: {
+  deferAutoOpen?: boolean;
   userId: number;
   progress: number;
   total: number;
@@ -181,7 +182,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
       return;
     }
-    if (dismissedPreview) return;
+    if (dismissedPreview || deferAutoOpen) return;
 
     let dismissedInBrowser = false;
     try {
@@ -197,7 +198,7 @@ export function AdvanceTrackPreview({ userId, progress, total, joinedWaitlist, d
     } else {
       setOpen(true);
     }
-  }, [dismissedPreview, storageKey]);
+  }, [dismissedPreview, storageKey, deferAutoOpen]);
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape') {

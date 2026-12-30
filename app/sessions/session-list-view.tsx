@@ -5,6 +5,7 @@ import { trackLabel } from '@/lib/tracks';
 import { SessionGrid } from './session-grid';
 import { CalBookingButton } from './cal-booking-button';
 import { StudentResourceLinks } from './student-resource-links';
+import styles from './student-cards.module.css';
 
 type Audience = 'admin' | 'student';
 
@@ -47,7 +48,7 @@ export function SessionListView({
           <h1 className={`page-title${isStudent ? ' student-track-title' : ''}`}>{isStudent ? studentTrackLabel ?? 'Core track' : 'Sessions'}</h1>
           {!isStudent && <p className="page-subtitle">Browse the class schedule and shared resources.</p>}
         </div>
-        {isStudent && <CalBookingButton calLink={bookingLink} namespace={bookingLink ? 'advance' : undefined} />}
+        {isStudent && sessions.length > 0 && <CalBookingButton calLink={bookingLink} namespace={bookingLink ? 'advance' : undefined} />}
       </header>
 
       {isStudent && courseCompleted !== undefined && courseTotal !== undefined && (
@@ -57,10 +58,16 @@ export function SessionListView({
       )}
 
       {sessions.length === 0 ? (
-        <div className="session-empty">
+        isStudent ? <div className={styles.welcomeCard}>
+          <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" />
+          <h2>Your learning starts here</h2>
+          <p>Your sessions and materials will be shared here after each class.</p>
+          <CalBookingButton calLink={bookingLink} namespace={bookingLink ? 'advance' : undefined} label="Book your first session" />
+          <p className={styles.reassurance}>Already booked? You're all set.</p>
+        </div> : <div className="session-empty">
           <BookOpen className="session-empty-icon" strokeWidth={1.5} aria-hidden="true" />
           <h2>No sessions yet</h2>
-          <p>{isStudent ? 'Sessions will appear here once your instructor shares them with you.' : 'Create a session to start sharing it with students.'}</p>
+          <p>Create a session to start sharing it with students.</p>
         </div>
       ) : (
         <SessionGrid>
@@ -122,4 +129,3 @@ export function SessionListView({
     </div>
   );
 }
-

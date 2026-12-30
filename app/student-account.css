@@ -27,3 +27,5 @@
 @media (max-width: 680px) {
   .desktop-student-account { display: none; }
 }
+
+[data-tour$="-content"] { scroll-margin: 90px; }

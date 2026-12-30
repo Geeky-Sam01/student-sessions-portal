@@ -1,3 +1,4 @@
+import { ProgressNotice } from './progress-notice';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, LockKeyhole } from 'lucide-react';
 import { need } from '@/lib/auth';
@@ -10,6 +11,9 @@ import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
 import { AdvanceTrackPreview } from './advance-track-preview';
 import { TrackCardContent, TrackRing, TrackSegments, trackCardStyles as cardStyles } from './track-card';
 import { MayaOrb } from '../interview/maya-orb';
+
+import { CalBookingButton } from './cal-booking-button';
+import styles from './student-cards.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +29,11 @@ export default async function SessionsPage() {
       ? (await sql`select advance_waitlist,advance_preview_dismissed,advance_preview_price from users where id=${user.id}`)[0]
       : undefined;
     const sessions = await sql`
-      select s.id, s.track, s.session_date, c.session_id as completed
+      select s.id, s.track, s.title, s.session_date, c.session_id as completed, p.completed as seen
       from session_access a
       join sessions s on s.id = a.session_id
       left join session_completions c on c.session_id = a.session_id and c.user_id = a.user_id
+      left join student_progress_seen p on p.user_id=a.user_id and p.track=s.track
       where a.user_id = ${user.id}
       order by s.session_number
     `;
@@ -39,6 +44,13 @@ export default async function SessionsPage() {
       .sort((a, b) => isoDate(a.session_date).localeCompare(isoDate(b.session_date)))[0];
     const last = completed.sort((a, b) => isoDate(b.session_date).localeCompare(isoDate(a.session_date)))[0];
     const target = next ?? last;
+    const latest = sessions.filter(row => row.track === 'basic' || (row.track === 'advance' && advanceProgress >= 100))
+      .sort((a, b) => isoDate(b.session_date).localeCompare(isoDate(a.session_date)) || Number(b.id) - Number(a.id))[0];
+    const pendingTrack = ['basic', 'advance'].find(track => {
+      if (track === 'advance' && advanceProgress < 100) return false;
+      const done = sessions.filter(row => row.track === track && row.completed != null);
+      return done.length > Number(done[0]?.seen ?? 0);
+    });
     const corePercent = Math.round(Math.min(completed.length, BASIC_TRACK_TOTAL) / BASIC_TRACK_TOTAL * 100);
     const advanceCompleted = sessions.filter(row => row.track === 'advance' && row.completed != null).length;
     const advancePercent = Math.round(Math.min(advanceCompleted, ADVANCE_TRACK_TOTAL) / ADVANCE_TRACK_TOTAL * 100);
@@ -53,6 +65,24 @@ export default async function SessionsPage() {
         </header>
 
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
+
+        {accessActive && pendingTrack && <ProgressNotice key={pendingTrack} track={pendingTrack} />}
+        {accessActive && <section className={styles.nextCard} aria-label={latest ? 'Your latest session' : 'Get started'}>
+          <div className={styles.copy}>
+            <span className={styles.kicker}>{latest ? 'LATEST SESSION' : 'GET STARTED'}</span>
+            <h2>{latest ? latest.title : `Welcome, ${user.name.split(' ')[0]}`}</h2>
+            <p>{latest ? 'Revisit your class materials or book your next session.' : 'Your sessions and materials will appear here after each class.'}</p>
+            {!latest && <p className={styles.reassurance}>Already booked? You're all set.</p>}
+          </div>
+          <div className={styles.actions}>
+            {latest && <Link className={styles.primary} href={`/sessions/${latest.track}#session-${latest.id}`}>Review latest session <ArrowRight size={16} aria-hidden="true" /></Link>}
+            <span className={latest ? styles.secondaryBooking : undefined}><CalBookingButton
+              calLink={latest?.track === 'advance' ? 'samannway-sil-ai-learning-session/advance-ai-learning-sessions' : undefined}
+              namespace={latest?.track === 'advance' ? 'advance' : undefined}
+              label={latest ? 'Book next session' : 'Book your first session'}
+            /></span>
+          </div>
+        </section>}
 
         <section className={`track-grid ${cardStyles.grid}`} aria-label="Available learning tracks">
           {accessActive ? <Link data-tour="tracks-content" className={`track-card core-track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
@@ -75,6 +105,7 @@ export default async function SessionsPage() {
             <TrackCardContent icon={<LockKeyhole size={19} strokeWidth={1.8} />} kicker="ACCESS ENDED" title="Advance track"
               description="Renew your student access to open the Advance sessions and materials." footer={<span className={cardStyles.note}>Renew to unlock</span>} />
           </article>) : advancePromoActive ? <AdvanceTrackPreview
+            deferAutoOpen={!latest || Boolean(pendingTrack)}
             userId={user.id}
             progress={advanceProgress}
             total={ADVANCE_TRACK_TOTAL}
