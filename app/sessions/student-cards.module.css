@@ -1,18 +1,17 @@
-.nextCard, .welcomeCard { border: 1px solid #303037; border-radius: 16px; background: #17171b; padding: 22px; }
-.nextCard { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 18px; max-width: 1080px; }
-.copy { display: grid; gap: 7px; }
-.kicker { color: #a1a1aa; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
-.copy h2, .welcomeCard h2 { margin: 0; color: #fafafa; font-size: 20px; letter-spacing: -.02em; }
-.copy p, .welcomeCard p { margin: 0; color: #a1a1aa; font-size: 13px; line-height: 1.5; }
+.trackHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1080px; margin-bottom: 20px; flex-wrap: wrap; }
+.trackHeader h1 { margin: 0; }
+.sessionRow { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.sessionTitle { color: #c2c5cb; font-size: 14px; overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 13px; border-radius: 9px; background: #fff; color: #090909; font-size: 12px; font-weight: 750; }
-.primary:hover { background: #e8e8e8; }
+.review { display: inline-flex; align-items: center; gap: 5px; color: #fff; font-size: 13px; font-weight: 700; }
+.review:hover { text-decoration: underline; }
+.review:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 4px; }
 .secondaryBooking :global(.book-next-button) { color: #f5f5f5; background: transparent; border-color: #505058; box-shadow: none; }
 .secondaryBooking :global(.book-next-button:hover) { background: #29292e; }
-.welcomeCard { min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.welcomeCard { border: 1px solid #303037; border-radius: 16px; background: #17171b; padding: 22px; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
 .welcomeCard > svg { color: #a1a1aa; }
-.welcomeCard p { max-width: 42ch; }
-.reassurance { font-size: 12px !important; }
-@media (max-width: 640px) { .nextCard { align-items: flex-start; flex-direction: column; gap: 16px; padding: 18px; } .actions { width: 100%; } }
+.welcomeCard h2 { margin: 0; color: #fafafa; font-size: 20px; letter-spacing: -.02em; }
+.welcomeCard p { margin: 0; color: #a1a1aa; font-size: 13px; line-height: 1.5; max-width: 42ch; }
+.reassurance { color: #a1a1aa; font-size: 12px !important; }
 .progressNote { color: #c0e2cd; margin: 0 0 12px; font-size: 14px; }
-.copy, .actions { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 680px) { .trackHeader { align-items: flex-start; flex-direction: column; gap: 12px; } .sessionRow { justify-content: flex-start; gap: 10px; } }
