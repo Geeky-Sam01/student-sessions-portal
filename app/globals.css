@@ -977,3 +977,6 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 
 .interview-setup-orb { width: 64px; height: 64px; flex: none; }
 .interview-exit-dialog .interview-actions { margin-top: 20px; }
+
+.admin-resource-controls, .resource-pagination.admin-resource-pagination { justify-content: flex-start; }
+.admin-resource-controls .resource-search-label { margin-left: 0; }

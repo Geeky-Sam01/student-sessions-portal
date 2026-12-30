@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { FormButton } from '@/app/form-button';
 import { ResourceDate, ResourceDateSort, sortByResourceDate, type ResourceDateOrder } from '@/app/resources/resource-date';
 import { cleanUrl } from '@/lib/validate';
@@ -23,7 +24,12 @@ export function ResourceTable({ resources, removeAction }: {
   resources: Resource[];
   removeAction: (form: FormData) => void;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState(resources);
+  const itemsRef = useRef(resources);
+  const savedItemsRef = useRef(resources);
+  const queueRef = useRef<{ id: number; direction: 'up' | 'down'; result: Resource[] }[]>([]);
+  const processingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState('');
@@ -31,7 +37,12 @@ export function ResourceTable({ resources, removeAction }: {
   const [dateOrder, setDateOrder] = useState<ResourceDateOrder>('none');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-  useEffect(() => setItems(resources), [resources]);
+  useEffect(() => {
+    if (processingRef.current) return;
+    itemsRef.current = resources;
+    savedItemsRef.current = resources;
+    setItems(resources);
+  }, [resources]);
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     const matching = query ? items.filter((resource) => [resource.title, resource.category, resource.description, resource.url]
@@ -43,41 +54,58 @@ export function ResourceTable({ resources, removeAction }: {
   const start = (currentPage - 1) * pageSize;
   const visible = filtered.slice(start, start + pageSize);
   const dateSorted = dateOrder !== 'none';
-  const reorderDisabled = saving || Boolean(search.trim()) || dateSorted;
+  const reorderDisabled = Boolean(search.trim()) || dateSorted;
 
   function changeDateOrder(order: ResourceDateOrder) {
     setDateOrder(order);
     setPage(1);
   }
 
-  async function move(id: number, direction: 'up' | 'down') {
-    if (saving) return;
-    const previous = items;
-    const index = items.findIndex((item) => Number(item.id) === id);
-    const nextIndex = index + (direction === 'up' ? -1 : 1);
-    if (index < 0 || nextIndex < 0 || nextIndex >= items.length) return;
-
-    const optimistic = [...items];
-    [optimistic[index], optimistic[nextIndex]] = [optimistic[nextIndex], optimistic[index]];
-    setItems(optimistic);
-    setSaving(true);
-    setMessage('');
-    setStatus('Saving resource order.');
+  async function saveQueuedMoves() {
     try {
-      await reorderResource(id, direction);
+      while (queueRef.current.length) {
+        const move = queueRef.current[0];
+        await reorderResource(move.id, move.direction);
+        savedItemsRef.current = move.result;
+        queueRef.current.shift();
+      }
       setStatus('Resource order saved.');
     } catch {
-      setItems(previous);
-      const failure = 'Could not save the new order. The previous order has been restored.';
+      queueRef.current = [];
+      itemsRef.current = savedItemsRef.current;
+      setItems(savedItemsRef.current);
+      const failure = 'Could not save all moves. Refreshing the saved resource order.';
       setMessage(failure);
       setStatus(failure);
+      router.refresh();
     } finally {
+      processingRef.current = false;
       setSaving(false);
     }
   }
 
+  function move(id: number, direction: 'up' | 'down') {
+    const current = itemsRef.current;
+    const index = current.findIndex((item) => Number(item.id) === id);
+    const nextIndex = index + (direction === 'up' ? -1 : 1);
+    if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return;
+
+    const optimistic = [...current];
+    [optimistic[index], optimistic[nextIndex]] = [optimistic[nextIndex], optimistic[index]];
+    itemsRef.current = optimistic;
+    setItems(optimistic);
+    queueRef.current.push({ id, direction, result: optimistic });
+    setMessage('');
+    setStatus('Saving resource order.');
+    if (!processingRef.current) {
+      processingRef.current = true;
+      setSaving(true);
+      startTransition(async () => { await saveQueuedMoves(); });
+    }
+  }
+
   return <>
-    <div className="resource-table-controls">
+    <div className="resource-table-controls admin-resource-controls">
       <label className="field-label resource-search-label">Search resources
         <input className="field-input" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Title, type, description…" />
       </label>
@@ -87,12 +115,11 @@ export function ResourceTable({ resources, removeAction }: {
         </select>
       </label>
       <ResourceDateSort mobile order={dateOrder} onChange={changeDateOrder} />
+      {saving && <span className="muted text-xs">Saving order…</span>}
     </div>
-    <div className="table-panel" role="region" aria-label="Resources management" tabIndex={0} aria-busy={saving}>
+    <div className="table-panel" role="region" aria-label="Resources management" tabIndex={0}>
       {message && <p role="alert" className="alert-error m-3">{message}</p>}
-      {saving && <p className="muted px-4 pt-3 text-xs">Saving order…</p>}
-      {dateSorted ? <p className="muted px-4 pt-3 text-xs">Restore the default order to move resources.</p>
-        : (search.trim() || visible.length < items.length) && <p className="muted px-4 pt-3 text-xs">Clear search to reorder. Items at page boundaries stay in place while another page is hidden.</p>}
+      {dateSorted && <p className="muted px-4 pt-3 text-xs">Restore the default order to move resources.</p>}
       <table className="data-table">
         <thead>
           <tr>
@@ -137,10 +164,11 @@ export function ResourceTable({ resources, removeAction }: {
       </table>
       {filtered.length === 0 && <p className="muted px-4 py-6">{items.length ? 'No resources match your search.' : 'No resources yet. Add the first resource above.'}</p>}
     </div>
-    <div className="resource-pagination" aria-label="Resource table pagination">
+    <div className="resource-pagination admin-resource-pagination" aria-label="Resource table pagination">
       <span className="muted" aria-live="polite">{filtered.length ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}` : 'Showing 0 resources'}</span>
       <div className="flex items-center gap-2"><button className="btn-secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span className="muted">Page {currentPage} of {pageCount}</span><button className="btn-secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div>
     </div>
     <p className="sr-only" role="status" aria-live="polite">{status}</p>
   </>;
 }
+

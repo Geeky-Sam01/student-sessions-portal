@@ -7,6 +7,7 @@ import { cleanUrl, fail, succeed } from '@/lib/validate';
 import { del as deleteBlob } from '@vercel/blob';
 import { ResourceForm } from './resource-form';
 import { ResourceTable } from './resource-table';
+import { ResourceHeader } from './resource-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,12 +73,7 @@ export default async function ManageMaterialsPage({
 
   return (
     <div>
-      <header className="page-header">
-        <div>
-          <h1 className="page-title">Manage Resources</h1>
-          <p className="page-subtitle">Add useful links and learning materials for all students.</p>
-        </div>
-      </header>
+      <ResourceHeader save={save} initiallyOpen={Boolean(params.err && !editing)} />
 
       <div className="space-y-4">
         {params.err && <p role="alert" className="alert-error">{params.err}</p>}
@@ -93,13 +89,9 @@ export default async function ManageMaterialsPage({
           </section>
         )}
 
-        <details className="editor-panel" open={params.err && !editing ? true : undefined}>
-          <summary className="editor-summary">Add resource</summary>
-          <div className="editor-body"><ResourceForm save={save} /></div>
-        </details>
-
         <ResourceTable resources={resources} removeAction={del} />
       </div>
     </div>
   );
 }
+
