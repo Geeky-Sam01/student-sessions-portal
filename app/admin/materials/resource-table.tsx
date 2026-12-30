@@ -149,8 +149,8 @@ export function ResourceTable({ resources, removeAction }: {
               <td data-label="Date added" className="muted whitespace-nowrap"><ResourceDate timestamp={resource.created_at} /></td>
               <td data-label="Actions">
                 <div className="flex items-center gap-2">
-                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === 0 || (index === 0 && currentPage > 1)} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
-                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === items.length - 1 || (index === visible.length - 1 && currentPage < pageCount)} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
+                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === 0} aria-label={`Move ${resource.title} up`} onClick={() => move(Number(resource.id), 'up')}>↑</button>
+                  <button type="button" className="btn-secondary" disabled={reorderDisabled || itemIndex === items.length - 1} aria-label={`Move ${resource.title} down`} onClick={() => move(Number(resource.id), 'down')}>↓</button>
                   <Link className="btn-secondary" href={`/admin/materials?edit=${resource.id}#edit-material`} aria-label={`Edit ${resource.title}`}>Edit</Link>
                   <form action={removeAction}>
                     <input type="hidden" name="id" value={resource.id} />
