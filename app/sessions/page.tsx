@@ -58,31 +58,24 @@ export default async function SessionsPage() {
     const courseCompleted = Math.min(courseTotal, sessions.filter(row => row.completed != null).length);
     return (
       <div className="tracks-page">
-        <header className="page-header">
-          <div>
-            <h1 className="page-title">Tracks</h1>
-          </div>
+        <header className={styles.trackHeader}>
+          <h1 className="page-title">Tracks</h1>
+          {accessActive && <section className={styles.sessionRow} aria-label={latest ? 'Your latest session' : 'Get started'}>
+            <span className={styles.sessionTitle}>{latest ? latest.title : 'Your sessions will appear here'}</span>
+            <div className={styles.actions}>
+              {latest && <Link className={styles.review} href={`/sessions/${latest.track}#session-${latest.id}`}>Review <ArrowRight size={15} aria-hidden="true" /></Link>}
+              <span className={latest ? styles.secondaryBooking : undefined}><CalBookingButton
+                calLink={latest?.track === 'advance' ? 'samannway-sil-ai-learning-session/advance-ai-learning-sessions' : undefined}
+                namespace={latest?.track === 'advance' ? 'advance' : undefined}
+                label={latest ? 'Book next session' : 'Book your first session'}
+              /></span>
+            </div>
+            {!latest && <span className={styles.reassurance}>Already booked? You're all set.</span>}
+          </section>}
         </header>
 
         {!accessActive && <AccessRenewalNotice accessUntil={user.access_until} username={user.username} />}
-
         {accessActive && pendingTrack && <ProgressNotice key={pendingTrack} track={pendingTrack} />}
-        {accessActive && <section className={styles.nextCard} aria-label={latest ? 'Your latest session' : 'Get started'}>
-          <div className={styles.copy}>
-            <span className={styles.kicker}>{latest ? 'LATEST SESSION' : 'GET STARTED'}</span>
-            <h2>{latest ? latest.title : `Welcome, ${user.name.split(' ')[0]}`}</h2>
-            <p>{latest ? 'Revisit your class materials or book your next session.' : 'Your sessions and materials will appear here after each class.'}</p>
-            {!latest && <p className={styles.reassurance}>Already booked? You're all set.</p>}
-          </div>
-          <div className={styles.actions}>
-            {latest && <Link className={styles.primary} href={`/sessions/${latest.track}#session-${latest.id}`}>Review latest session <ArrowRight size={16} aria-hidden="true" /></Link>}
-            <span className={latest ? styles.secondaryBooking : undefined}><CalBookingButton
-              calLink={latest?.track === 'advance' ? 'samannway-sil-ai-learning-session/advance-ai-learning-sessions' : undefined}
-              namespace={latest?.track === 'advance' ? 'advance' : undefined}
-              label={latest ? 'Book next session' : 'Book your first session'}
-            /></span>
-          </div>
-        </section>}
 
         <section className={`track-grid ${cardStyles.grid}`} aria-label="Available learning tracks">
           {accessActive ? <Link data-tour="tracks-content" className={`track-card core-track-card ${cardStyles.card}`} href={target ? `/sessions/basic#session-${target.id}` : '/sessions/basic'}>
