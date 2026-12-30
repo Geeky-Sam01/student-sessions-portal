@@ -690,11 +690,11 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 .interview-locked-copy .interview-note { color: var(--color-soft); }
 /* Compact setup card */
 .interview-start-card { width: 100%; max-width: 760px; margin-inline: auto; gap: 14px; }
-.interview-start-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 14px; }
-.interview-start-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.interview-start-head { display: flex; flex-direction: column-reverse; align-items: center; gap: 0; }
+.interview-start-title { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; text-align: center; }
 .interview-start-title .interview-hero-icon { width: 44px; height: 44px; border-radius: 12px; }
 .interview-start-title h2 { font-size: clamp(20px, 2.4vw, 25px); }
-.interview-start-card .interview-cap-pill { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; }
+.interview-start-card .interview-cap-pill { align-self: flex-end; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; }
 .interview-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .interview-levels legend { margin-bottom: 6px; font-size: 12px; }
 .interview-level { position: relative; display: flex; align-items: center; min-height: 52px; padding: 10px 38px 10px 14px; text-align: left; }
@@ -975,7 +975,8 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
   .tracks-page .maya-card .track-title { font-size: 17px; }
 }
 
-.interview-setup-orb { width: 64px; height: 64px; flex: none; }
+.interview-setup-orb { width: clamp(180px, 24vw, 240px); aspect-ratio: 1; flex: none; }
+@media (max-width: 680px) { .interview-setup-orb { width: 180px; } }
 .interview-exit-dialog .interview-actions { margin-top: 20px; }
 
 .admin-resource-controls, .resource-pagination.admin-resource-pagination { justify-content: flex-start; }
