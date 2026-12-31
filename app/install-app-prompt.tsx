@@ -11,12 +11,38 @@ type InstallEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
 
-const DISMISS_KEY = 'classroom-install-dismissed';
-const REMIND_AFTER = 30 * 24 * 60 * 60 * 1000;
+const REMINDER_KEY = 'classroom-install-reminders';
+const LEGACY_DISMISS_KEY = 'classroom-install-dismissed';
+const DAY = 24 * 60 * 60 * 1000;
+
+type Reminder = { shown: number; lastShownAt: number; installed: boolean };
+
+function readReminder(): Reminder {
+  try {
+    const saved = localStorage.getItem(REMINDER_KEY);
+    if (saved) {
+      const value = JSON.parse(saved) as Partial<Reminder>;
+      return {
+        shown: Number(value.shown) || 0,
+        lastShownAt: Number(value.lastShownAt) || 0,
+        installed: value.installed === true,
+      };
+    }
+    const previous = Number(localStorage.getItem(LEGACY_DISMISS_KEY)) || 0;
+    return { shown: previous ? 1 : 0, lastShownAt: previous, installed: false };
+  } catch {
+    return { shown: 0, lastShownAt: 0, installed: false };
+  }
+}
+
+function saveReminder(value: Reminder) {
+  try { localStorage.setItem(REMINDER_KEY, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
+}
 
 export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
+  const recorded = useRef(false);
   const [mobile, setMobile] = useState(false);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [ios, setIos] = useState(false);
@@ -32,19 +58,19 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
     const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     setIos(appleMobile);
-    let dismissed = false;
-    try {
-      const value = Number(localStorage.getItem(DISMISS_KEY));
-      dismissed = value > 0 && Date.now() - value < REMIND_AFTER;
-    } catch { /* Storage may be unavailable. */ }
+    const reminder = readReminder();
+    const cooldown = reminder.shown < 3 ? DAY : 7 * DAY;
+    const waiting = reminder.lastShownAt > 0 && Date.now() - reminder.lastShownAt < cooldown;
     const isInstalled = () => standalone.matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    setHidden(dismissed || isInstalled());
+    if (isInstalled()) saveReminder({ ...reminder, installed: true });
+    setHidden(reminder.installed || waiting || isInstalled());
     function onInstall(event: Event) {
       event.preventDefault();
       setInstallEvent(event as InstallEvent);
     }
     function onInstalled() {
+      saveReminder({ ...readReminder(), installed: true });
       setHidden(true);
       setInstallEvent(null);
     }
@@ -68,6 +94,11 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
     const element = dialog.current;
     const previous = document.activeElement as HTMLElement | null;
     element?.showModal();
+    if (!recorded.current) {
+      recorded.current = true;
+      const reminder = readReminder();
+      saveReminder({ ...reminder, shown: reminder.shown + 1, lastShownAt: Date.now() });
+    }
     return () => {
       element?.close();
       if (previous?.isConnected) previous.focus();
@@ -77,7 +108,6 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
   function dismiss() {
     setHidden(true);
     setInstructions(false);
-    try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* Storage may be unavailable. */ }
   }
 
   async function install() {

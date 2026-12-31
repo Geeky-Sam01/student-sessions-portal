@@ -118,3 +118,5 @@ Production changes follow `dev` → GitHub pull request → passing CI → `main
 Set `APP_URL` to the canonical HTTPS origin in Vercel Production before issuing invite links. Authentication security events are emitted as structured application logs with the `security_audit` category. Configure log retention and access controls in the deployment platform. These logs do not contain passwords or invite tokens. Logging out revokes all sessions for the account.
 
 Login and invite throttling use `x-forwarded-for`. Vercel overwrites this header for direct deployments. For a self-hosted deployment, restrict direct access to the application and configure the trusted reverse proxy to replace client-provided forwarding headers. Verify the deployed proxy configuration before relying on IP throttling. Account-level login limits apply independently of the IP address.
+
+For automatic Help form delivery, configure RESEND_API_KEY and CONTACT_EMAIL_FROM with a sender verified in Resend. The recipient is samannway1@gmail.com. Without these settings, the form offers a prefilled email link that the student must send from their email app.
