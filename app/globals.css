@@ -976,6 +976,12 @@ body:has(.interview-shell) .page-container { padding-top: 24px; }
 }
 
 .interview-setup-orb { width: clamp(180px, 24vw, 240px); aspect-ratio: 1; flex: none; }
+.interview-setup-orb, .interview-live-orb, .interview-outcome-orb { view-transition-name: interview-maya-orb; }
+.interview-live-orb { width: clamp(160px, 24vmin, 240px); aspect-ratio: 1; flex: none; }
+.interview-outcome-orb { width: 150px; aspect-ratio: 1; justify-self: center; }
+::view-transition-group(interview-maya-orb), ::view-transition-group(root) { animation-duration: 450ms; animation-timing-function: ease-in-out; }
+@media (max-height: 760px) { .interview-live-orb { width: clamp(130px, 22vmin, 190px); } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*) { animation-duration: 0s; } }
 @media (max-width: 680px) { .interview-setup-orb { width: 180px; } }
 .interview-exit-dialog .interview-actions { margin-top: 20px; }
 
