@@ -11,6 +11,7 @@ import { BASIC_TRACK_TOTAL, ADVANCE_TRACK_TOTAL } from '@/lib/tracks';
 import { AdvanceTrackPreview } from './advance-track-preview';
 import { TrackCardContent, TrackRing, TrackSegments, trackCardStyles as cardStyles } from './track-card';
 import { MayaOrb } from '../interview/maya-orb';
+import { OpenInAppCard } from './open-in-app-card';
 
 import { CalBookingButton } from './cal-booking-button';
 import styles from './student-cards.module.css';
@@ -58,6 +59,7 @@ export default async function SessionsPage() {
     const courseCompleted = Math.min(courseTotal, sessions.filter(row => row.completed != null).length);
     return (
       <div className="tracks-page">
+        <OpenInAppCard />
         <header className={styles.trackHeader}>
           <h1 className="page-title">Tracks</h1>
           {accessActive && <section className={styles.sessionRow} aria-label={latest ? 'Your latest session' : 'Get started'}>

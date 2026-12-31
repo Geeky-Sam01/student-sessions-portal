@@ -9,6 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Your sessions and shared learning materials.',
     start_url: '/sessions',
     scope: '/',
+    related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest', id: '/' }],
+    protocol_handlers: [{ protocol: 'web+samclassroom', url: '/sessions?appLaunch=%s' }],
     display: 'standalone',
     background_color: '#111111',
     theme_color: '#111111',
