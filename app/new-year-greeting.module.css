@@ -1,0 +1,23 @@
+.dialog { width: min(680px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; margin: auto; overflow: auto; border: 1px solid #41434b; border-radius: 20px; background: #151619; color: #f6f6f8; box-shadow: 0 30px 100px #000b; }
+.dialog::backdrop { background: #08090bba; backdrop-filter: blur(5px); }
+.scene { position: relative; overflow: hidden; isolation: isolate; }
+.hero { position: relative; height: 295px; overflow: hidden; background: radial-gradient(ellipse at 50% 100%, #29233f 0, #191823 45%, #101217 100%); }
+.hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 62%, #151619 100%); }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.heroContent { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; }
+.eyebrow { color: #d3c9f7; font-size: 10px; font-weight: 750; letter-spacing: .22em; text-transform: uppercase; }
+.year { margin: 5px 0 0; color: #fff; font-size: clamp(84px, 18vw, 150px); font-weight: 800; letter-spacing: -.085em; line-height: 1; text-shadow: 0 0 30px #ccb4ff66, 0 0 75px #a57cff55; }
+.year span { display: inline-block; animation: rise 3s ease-in-out infinite alternate; }
+.heroCaption { margin-top: 15px; color: #d7d1e4; font-size: 11px; font-weight: 650; letter-spacing: .18em; text-transform: uppercase; }
+.close { position: absolute; z-index: 3; right: 16px; top: 16px; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #ffffff2b; border-radius: 11px; background: #16171dbb; color: #e6e6eb; font-size: 24px; line-height: 1; cursor: pointer; }
+.card { position: relative; z-index: 1; padding: 5px 36px 32px; text-align: center; }
+.badge { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 13px; padding: 6px 10px; border: 1px solid #645b79; border-radius: 999px; background: #2a2536; color: #ddd0ff; font-size: 11px; font-weight: 700; }
+.title { margin: 0; color: #fafafa; font-size: clamp(26px, 5vw, 34px); font-weight: 750; letter-spacing: -.04em; line-height: 1.15; }
+.message { max-width: 440px; margin: 12px auto 0; color: #aeb5bf; font-size: 15px; line-height: 1.65; }
+.signature { margin: 18px 0 22px; color: #d2d5db; font-size: 13px; }.signature strong { color: #fff; }
+.button { display: inline-flex; justify-content: center; align-items: center; gap: 20px; min-height: 46px; padding: 0 20px; border: 1px solid #fff; border-radius: 12px; background: #f8f8fa; color: #17171a; font-size: 14px; font-weight: 750; cursor: pointer; }.button:hover { background: #e5dcff; border-color: #e5dcff; }.button span { font-size: 18px; }
+.close:focus-visible, .button:focus-visible { outline: 2px solid #c5b5ff; outline-offset: 4px; }
+@keyframes rise { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@media (max-width: 600px) { .hero { height: 235px; }.card { padding: 4px 23px 26px; }.message { font-size: 14px; }.year { font-size: clamp(80px, 22vw, 120px); } }
+@media (max-height: 650px) { .hero { height: 190px; }.card { padding-bottom: 20px; }.signature { margin: 12px 0 15px; } }
+@media (prefers-reduced-motion: reduce) { .year span { animation: none; } }
