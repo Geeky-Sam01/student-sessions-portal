@@ -14,4 +14,10 @@
 .welcomeCard p { margin: 0; color: #a1a1aa; font-size: 13px; line-height: 1.5; max-width: 42ch; }
 .reassurance { color: #a1a1aa; font-size: 12px !important; }
 .progressNote { color: #c0e2cd; margin: 0 0 12px; font-size: 14px; }
-@media (max-width: 680px) { .trackHeader { align-items: flex-start; flex-direction: column; gap: 12px; } .sessionRow { justify-content: flex-start; gap: 10px; } }
+@media (max-width: 680px) {
+  .trackHeader { align-items: center; flex-direction: row; flex-wrap: nowrap; gap: 10px; }
+  .sessionRow { justify-content: flex-end; gap: 0; }
+  .sessionTitle, .review, .reassurance { display: none; }
+  .secondaryBooking :global(.book-next-button) { background: #fafafa; color: #090909; border-color: #fafafa; }
+  .secondaryBooking :global(.book-next-button:hover) { background: #e5e5e5; }
+}

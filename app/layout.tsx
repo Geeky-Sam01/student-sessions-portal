@@ -18,11 +18,12 @@ import { NavigationProgress } from './navigation-progress';
 import { StudentAccessStatus } from './student-access-status';
 import { LogoutButton } from './logout-button';
 import { BrandLogo } from './brand-logo';
-import { Star, UserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { MobileStudentNav } from './mobile-student-nav';
 import { MobileStudentAccount } from './mobile-student-account';
 import { StudentOnboarding } from './student-onboarding';
 import { StudentWelcomePrompts } from './student-welcome-prompts';
+import { MobilePageSwipe } from './mobile-page-swipe';
 import './install-app-prompt.css';
 
 async function logoutAction() {
@@ -100,8 +101,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <main className="page-container" id="main-content">
                 <div className="page-sticky-header">
                   <Link href="/sessions" className="mobile-header-brand brand-lockup" aria-label="Sam's Classroom home">
-                    <span className="mobile-brand-star" aria-hidden="true"><Star size={14} fill="currentColor" /></span>
-                    <span className="brand-copy"><span className="brand-name">Sam's Classroom</span><span className="brand-sub">Your learning space</span></span>
+                    <BrandLogo className="brand-mark mobile-brand-mark" />
+                    <span className="brand-copy"><span className="brand-name">Sam's Classroom</span></span>
                   </Link>
                   {user.role === 'student' && <MobileStudentAccount name={user.name} logoutAction={logoutAction}>
                     <StudentAccessStatus accessUntil={user.access_until} username={user.username} name={user.name} />
@@ -116,6 +117,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </main>
             </div>
             {user.role === 'student' && <MobileStudentNav accessUntil={user.access_until} />}
+            {user.role === 'student' && <MobilePageSwipe accessUntil={user.access_until} />}
             {user.role === 'student' && <StudentOnboarding key={String(user.id)} pending={Number(onboarding?.student_onboarding_pending) === 1} />}
             {user.role === 'student' && <StudentWelcomePrompts key={String(user.id)} studentId={String(user.id)} />}
           </div>
