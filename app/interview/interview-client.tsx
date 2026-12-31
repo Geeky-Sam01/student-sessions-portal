@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Room as LiveKitRoom, TextStreamReader } from 'livekit-client';
@@ -83,6 +84,14 @@ type InterviewClientProps = {
 };
 
 type Phase = 'idle' | 'starting' | 'active' | 'ended';
+
+function transitionInterviewScreen(update: () => void) {
+  if (typeof document.startViewTransition !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update();
+    return;
+  }
+  document.startViewTransition(() => flushSync(update));
+}
 type Outcome = {
   reason: string;
   message?: string;
@@ -545,14 +554,16 @@ export function InterviewClient({
     clearTimer('agentLeft');
     phaseRef.current = 'ended';
     if (mountedRef.current) {
-      setOutcome(finalOutcome);
-      setEnding(false);
-      setMicBusy(false);
-      setMicError(null);
-      setReconnecting(false);
-      setAudioBlocked(false);
-      setStatusMessage('');
-      setPhase('ended');
+      transitionInterviewScreen(() => {
+        setOutcome(finalOutcome);
+        setEnding(false);
+        setMicBusy(false);
+        setMicError(null);
+        setReconnecting(false);
+        setAudioBlocked(false);
+        setStatusMessage('');
+        setPhase('ended');
+      });
       router.refresh();
     }
     clearTimer('disconnect');
@@ -619,7 +630,7 @@ export function InterviewClient({
       } else if (state === 'listening') {
         setStatusMessage('Interview in progress — speak naturally.');
       } else if (state === 'connected') {
-        setStatusMessage('Connected. Your interviewer will begin shortly…');
+        setStatusMessage('Maya will begin shortly…');
       }
     }
   }
@@ -970,11 +981,11 @@ export function InterviewClient({
     setInterviewerJoined(activeRoom.remoteParticipants.size > 0);
     setAudioBlocked(!activeRoom.canPlaybackAudio);
     setElapsedSeconds(0);
-    setPhase('active');
     phaseRef.current = 'active';
     if (!statusFromAgentRef.current) {
-      setStatusMessage('Connected. Waiting for your interviewer to begin…');
+      setStatusMessage('Maya will begin shortly…');
     }
+    transitionInterviewScreen(() => setPhase('active'));
     if (activeRoom.remoteParticipants.size === 0) {
       clearTimer('agentLeft');
       timersRef.current.agentLeft = window.setTimeout(() => {
@@ -1228,7 +1239,7 @@ export function InterviewClient({
   const liveStatus = reconnecting
     ? 'Reconnecting…'
     : mayaSpeaking
-      ? 'Maya is speaking'
+      ? 'Maya'
       : audioBlocked
         ? 'Audio is blocked'
         : !interviewClockStarted || !interviewerJoined
@@ -1237,7 +1248,7 @@ export function InterviewClient({
             ? 'Wrapping up'
             : micMuted
               ? 'Mic muted'
-              : studentSpeaking ? 'You are speaking' : 'Your turn';
+              : studentSpeaking ? 'You' : 'Maya';
   useEffect(() => {
     const body = captionBody.current;
     if (body) body.scrollTop = body.scrollHeight;
@@ -1623,8 +1634,10 @@ export function InterviewClient({
             )}
 
             <div className="interview-stage">
-              <InterviewWave room={roomRef} remoteTrack={remoteAudioTrack} speaking={mayaSpeaking}
-                studentSpeaking={studentSpeaking} muted={micMuted} enabled={!reconnecting && !ending && !timeUp} />
+              <div className="interview-live-orb" aria-hidden="true">
+                <InterviewWave room={roomRef} remoteTrack={remoteAudioTrack} speaking={mayaSpeaking}
+                  studentSpeaking={studentSpeaking} muted={micMuted} enabled={!reconnecting && !ending && !timeUp} />
+              </div>
               <p className="interview-voice-status" role="status">
                 {ending ? 'Ending interview…' : timeUp ? 'Time’s up — finishing…' : liveStatus}
               </p>
@@ -1710,6 +1723,7 @@ export function InterviewClient({
               className={`interview-panel interview-outcome interview-outcome-${copy.tone}`}
               aria-labelledby="interview-outcome-title"
             >
+              <div className="interview-outcome-orb" aria-hidden="true"><MayaOrb state="idle" size="fill" /></div>
               <div className="interview-outcome-head">
                 <span className="interview-outcome-icon" aria-hidden="true">
                   <OutcomeIcon size={22} strokeWidth={1.8} />

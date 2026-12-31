@@ -47,6 +47,7 @@ export function InterviewWave({ room, remoteTrack, speaking, studentSpeaking = f
   return (
     <MayaOrb
       state={state}
+      size="fill"
       live={{
         enabled,
         trackFor: (voice) => (voice === 'maya' ? remoteTrack : currentLocalTrack(room.current)),
