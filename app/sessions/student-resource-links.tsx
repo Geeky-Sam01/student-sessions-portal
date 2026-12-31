@@ -21,7 +21,7 @@ export function StudentResourceLinks({ sessionId, links }: { sessionId: number; 
     {links.map((link) => {
       const Icon = link.iconName === 'presentation' ? Video : FileText;
       const pending = !hasCheckedOut(link);
-      return <a key={link.iconName} className={`resource-link${pending ? ' resource-link-pending' : ''}`} href={link.url} target="_blank" rel="noreferrer" onClick={() => checkout(link)} aria-label={`${link.label}${pending ? '; not checked out yet' : ''}; opens in a new tab`}>
+      return <a key={link.iconName} className={`resource-link resource-link-primary${pending ? ' resource-link-pending' : ''}`} href={link.url} target="_blank" rel="noreferrer" onClick={() => checkout(link)} aria-label={`${link.label}${pending ? '; not checked out yet' : ''}; opens in a new tab`}>
         <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
         {link.label}
         {pending && <span className="resource-pending-dot" aria-label="Not checked out" />}

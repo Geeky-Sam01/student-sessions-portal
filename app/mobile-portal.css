@@ -266,6 +266,27 @@
 }
 
 @media (max-width: 680px) {
+  body .app-shell-student .portal-main > .page-container { padding-top: 14px; }
+  body .app-shell-student .portal-main > .page-container > .page-sticky-header {
+    position: sticky;
+    top: 0;
+    display: grid;
+    flex: 0 0 56px;
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    margin: -14px -14px 10px;
+    padding: 0 16px;
+    align-items: center;
+    box-sizing: border-box;
+  }
+  body .app-shell-student .portal-main > .page-container > .page-sticky-header .mobile-header-brand {
+    min-height: 0;
+    height: 100%;
+  }
+  body .app-shell-student .portal-main > .page-container > .page-sticky-header::after { top: 55px; }
+  .student-session-links { width: 100%; }
+  .student-session-links .resource-link-primary { flex: 1 1 120px; }
   .app-shell-student .mobile-header-brand .mobile-brand-mark { width: 30px; height: 30px; flex: 0 0 30px; color: #f5f5f5; }
   .app-shell-student .mobile-header-brand .brand-copy { flex: 1; min-width: 0; }
   .app-shell-student .mobile-header-brand .brand-name { font-size: 17px; font-weight: 700; }
