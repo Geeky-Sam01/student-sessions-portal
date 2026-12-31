@@ -1,5 +1,7 @@
 'use client';
 
+import logoVersion from '@/lib/brand-logo-version.json';
+
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Download, Share, X } from 'lucide-react';
@@ -98,7 +100,7 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
     <dialog ref={dialog} className="install-app-prompt" aria-labelledby="install-app-title"
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
-      <img src="/app-icon-192.png" alt="" width={64} height={64} />
+      <img src={`/app-icon-192.png?v=${logoVersion.version}`} alt="" width={64} height={64} />
       <div className="install-app-copy">
         <h2 id="install-app-title">Install Sam’s Classroom</h2>
         <p>Open your learning space from your home screen.</p>

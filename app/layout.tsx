@@ -18,6 +18,7 @@ import { NavigationProgress } from './navigation-progress';
 import { StudentAccessStatus } from './student-access-status';
 import { LogoutButton } from './logout-button';
 import { BrandLogo } from './brand-logo';
+import logoVersion from '@/lib/brand-logo-version.json';
 import { UserRound } from 'lucide-react';
 import { MobileStudentNav } from './mobile-student-nav';
 import { MobileStudentAccount } from './mobile-student-account';
@@ -42,12 +43,12 @@ export const metadata = {
   description: "Sam's Classroom: your sessions and shared learning materials.",
   icons: {
     icon: [
-      { url: '/logo-mark.svg', type: 'image/svg+xml' },
-      { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/favicon-16.png', sizes: '16x16', type: 'image/png' },
+      { url: `/logo-mark.svg?v=${logoVersion.version}`, type: 'image/svg+xml' },
+      { url: `/favicon-32.png?v=${logoVersion.version}`, sizes: '32x32', type: 'image/png' },
+      { url: `/favicon-16.png?v=${logoVersion.version}`, sizes: '16x16', type: 'image/png' },
     ],
-    shortcut: ['/favicon-32.png'],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: [`/favicon-32.png?v=${logoVersion.version}`],
+    apple: [{ url: `/apple-touch-icon.png?v=${logoVersion.version}`, sizes: '180x180', type: 'image/png' }],
   },
 };
 

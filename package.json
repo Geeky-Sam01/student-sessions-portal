@@ -5,6 +5,7 @@
     "node": ">=22.5"
   },
   "scripts": {
+    "logo:switch": "node scripts/generate-app-icons.cjs",
     "migrate:student-profile": "node --env-file-if-exists=.env.local scripts/migrate-student-profile.mjs",
     "dev": "next dev",
     "build": "next build",
