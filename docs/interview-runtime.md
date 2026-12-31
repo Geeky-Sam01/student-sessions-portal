@@ -2,6 +2,14 @@
 
 ## Checkpoint compatibility for the pending conversation-flow change
 
+The worker uses the existing text column to preserve primary coverage while
+mandatory follow-ups are in progress. The new values are `followup_covered:N`,
+`followup_partial_covered:N`, `probe_covered:N` and terminal `primary_only`.
+All four are review-only. The student view maps the terminal value to partial.
+The admin view distinguishes it from an incomplete primary answer. Deploy
+the portal first. Old workers cannot resume the new intermediate values
+correctly, so drain active interviews before rolling back the worker.
+
 The portal must understand `partial`, `unassessed`, `followup_partial:N`, and
 `followup_unassessed:N` before the updated worker writes them. Existing SQLite
 and Postgres status columns accept these values. Before deploying the updated portal or worker, set DATABASE_URL and run `node scripts/migrate-interview-message-question.mjs` to add nullable transcript question IDs. Older workers can omit IDs. Missing or ambiguous legacy boundaries can produce an insufficient-evidence result. Partial and unassessed checkpoints do not contribute to
@@ -75,7 +83,7 @@ Recovery boundaries supported in the current source:
 
 - **Save failure or a concurrent save:** the tracker returns `failed` or `busy`, keeps the checkpoint open, and only advances after the persistence promise resolves successfully. A failed save can be retried on a later candidate turn; the current prompt is replayed. The final attempt flush waits for queued transcript and checkpoint writes before finalizing the row.
 - **Stale decision or duplicate turn:** each candidate message id is processed once; a resumed/newer decision aborts the previous provider request before side effects, and a stale response cannot save or speak. Duplicate delivery of the same user turn is ignored.
-- **Provider failure or timeout (decision flow):** the classification request has one overall deadline, at most two attempts, and no retry after a timeout. A missing or invalid decision leaves the checkpoint open and replays the current question. Misclassified/generated wording and real provider latency cannot be verified by scripted tests.
+- **Provider failure or timeout (decision flow)** uses one overall deadline, at most two attempts, and no retry after a timeout. Invalid output or a timeout leaves the checkpoint open and requests a retry without consuming a clarification. Persistent provider failures end the attempt as an error.
 - **Worker crash before claim:** the token route expires unclaimed attempts after the claim timeout (60 seconds) on the next token request and records `error`, which is exempt from the weekly cap. The security integration check covers this path.
 - **Worker crash or disconnect after claim:** an open attempt blocks a new token until the stale window (`maxSeconds + 300 seconds`) and is then closed as `error`. A worker job shutdown before `finish()` records an error-exempt attempt and attempts to drain pending writes.
 - **Student reconnect:** the worker disables decisions while the student is disconnected, waits the configured reconnect grace period, and ends as `error` if the student does not return. A reconnect within grace resumes the same room and checkpoint state; a participant disconnect after a save starts does not cancel the durable write.

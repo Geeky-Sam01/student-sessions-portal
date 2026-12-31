@@ -87,14 +87,13 @@ export function buildDecisionOpening(candidateName: string, maxSeconds: number, 
 export class InterviewResponseStyle {
   subject = '';
 
-  help(kind: 'clarify' | 'rephrase') {
-    if (this.subject) return kind === 'clarify'
-      ? 'I meant ' + this.subject + '. Could you walk me through that part?'
-      : 'How would you describe ' + this.subject + ' in your own words?';
-    const prompt = [...this.played][0];
-    return kind === 'clarify' && prompt
-      ? 'Let me go back to the question. ' + prompt
-      : 'What part would you like me to explain?';
+  help(kind: 'clarify' | 'rephrase', original: string) {
+    if (/\b(?:in practice|real situation|scenario)\b/i.test(original)) {
+      return kind === 'clarify'
+        ? 'What’s one situation where you might use it?'
+        : 'You can choose the situation. What would you be trying to accomplish?';
+    }
+    return (kind === 'clarify' ? 'Let me return to what I asked. ' : 'Take your time. ') + original;
   }
 
   private checkpointId?: number;
@@ -105,7 +104,7 @@ export class InterviewResponseStyle {
     this.selectCheckpoint(checkpoint.id);
     const topic = text.match(/\b(?:of|in|about|on) (?:the |your )?([a-z-]+(?: [a-z-]+)?)(?= (?:was|were|did|do|is|are|would)|[?.])/i)?.[1];
     if (topic && words(topic).some(word => !framing.has(word)) && !unsafe.test(topic)
-      && !/^(?:practice|detail|experience|answer|a bit)$/i.test(topic)) this.subject = topic;
+      && !/^(?:practice|detail|experience|answer|a bit|own words)$/i.test(topic)) this.subject = topic;
     const duplicate = [...this.played].some(line => promptKey(line) === promptKey(text));
     this.played.add(spokenLine(text));
     if (Object.values(clarifications).includes(text)) this.usedFallbacks.add(text);
@@ -136,12 +135,33 @@ export class InterviewResponseStyle {
   generatedQuestion(checkpoint: InterviewPlanCheckpoint, value?: string, answerContext = ''): string | undefined {
     this.selectCheckpoint(checkpoint.id);
     const text = spokenLine(value ?? '');
-    if (text.length > 180 || !/^(?:what|which|who|when|where|why|how|can|could|would|did|do)\b[a-z0-9 ,'\u2019-]+\?$/i.test(text)
-      || unsafe.test(text) || /\b(?:and|or) (?:how|what|why|when|where|which|can|could|would|did)\b/i.test(text)
-      || [...this.played].some(played => promptKey(played) === promptKey(text))) return undefined;
+    if (text.length > 240 || unsafe.test(text) || !/^[\p{L}\p{N} ,.'’–—:-]+\?$/u.test(text)) return;
+    // Allow natural transitions, but no arbitrary declarative preamble or proposed answer.
+    const question = text.replace(/^(?:no problem|of course|sure|okay|i meant|thanks|that makes sense)[.,: —–-]+(?:i meant[:,]?\s+)?/i, '');
+    const mentioned = question.match(/^you mentioned ([\p{L}\p{N} '’-]{2,70}?)(?: [—–-] |[.,:] )(.+)$/iu);
+    if (mentioned) {
+      // ASR often emits a comma where a speaker would add "and" to a list.
+      const phrase = (line: string) => ' ' + words(line).filter(word => word !== 'and').join(' ') + ' ';
+      if (!phrase(answerContext).includes(phrase(mentioned[1]))) return;
+    }
+    const ask = mentioned?.[2] ?? question;
+    if (!/^(?:what|which|who|when|where|why|how|can|could|would|did|do|does|is|was|were|have|has|are)\b/i.test(ask)
+      || /[.:]|\b(?:and|or) (?:how|what|why|when|where|which|can|could|would|did)\b/i.test(ask)
+      || [...this.played].some(played => promptKey(played) === promptKey(text) || promptKey(played) === promptKey(ask))) return;
+    // Ground the topic, not every connective or synonym. Require an actual shared
+    // content word, and block unexplained runs of new subject matter.
     const context = new Set(words([checkpoint.question, ...this.played, answerContext].join(' ')));
-    const content = words(text).filter(word => !framing.has(word));
-    if (!content.some(word => word.length >= 3) || content.some(word => !context.has(word))) return undefined;
+    const content = words(mentioned ? mentioned[1] + ' ' + ask : ask).filter(word => !framing.has(word));
+    if (!content.some(word => word.length >= 3 && context.has(word))) return;
+    // New acronyms and suggested techniques can leak an answer even when
+    // the surrounding question repeats the candidate's words.
+    if (/\b(?:for example|such as|like using|what if|why didn't you|why didn't we)\b/i.test(ask)
+      || ask.match(/\b[A-Z]{2,}\b/g)?.some(term => !context.has(term.toLowerCase()))) return;
+    let novel = 0;
+    for (const word of words(ask)) {
+      novel = framing.has(word) || context.has(word) ? 0 : novel + 1;
+      if (novel >= 3) return;
+    }
     return text;
   }
 

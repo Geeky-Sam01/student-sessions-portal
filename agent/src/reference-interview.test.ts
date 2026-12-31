@@ -124,7 +124,7 @@ test('reference flow asks configured mandatory follow-ups verbatim and enables e
   tracker.candidateSpoke('I replayed the failing request against a clean database.');
   const first = await record.execute({ checkpointIndex: 1, covered: true }, context);
   assert.match(String(first), /Required follow-up 1 of 1 for checkpoint 1: What did you measure\? Ask it verbatim/);
-  assert.equal(writes[0], '81:followup:0');
+  assert.equal(writes[0], '81:followup_covered:0');
   assert.equal(tracker.currentPrompt, 'What did you measure?');
   assert.equal(tracker.pendingFollowUp?.prompt, 'What did you measure?');
 
@@ -132,7 +132,7 @@ test('reference flow asks configured mandatory follow-ups verbatim and enables e
   tracker.candidateSpoke('The retry count fell from twelve to zero.');
   const second = await record.execute({ checkpointIndex: 1, covered: true }, context);
   assert.match(String(second), /Continue with checkpoint 2: What else should we know\?/);
-  assert.deepEqual(writes, ['81:followup:0', '81:covered']);
+  assert.deepEqual(writes, ['81:followup_covered:0', '81:covered']);
   assert.equal(tracker.position, 2);
 });
 

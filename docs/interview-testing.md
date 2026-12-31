@@ -5,7 +5,26 @@ Run these from the repository root.
 
 - `npm run interview:test:local` runs the three scripted text scenarios.
 - `npm run interview:test` includes those scenarios in the offline regression suite.
+- `npm run interview:test:maya` runs the five Maya layers in order. They also run in CI with the full suite.
 - `npm run agent:typecheck` checks worker and test types.
+
+## Maya regression layers
+
+Run one layer at a time when diagnosing a regression. Replace 1 with the layer number.
+
+```powershell
+node --import ./agent/node_modules/tsx/dist/loader.mjs --test --test-name-pattern='^Maya 1 /' agent/src/maya-layers.test.ts
+```
+
+1. Check generated wording, candidate terminology, fabricated claims and hints.
+2. Send individual commands, presence checks, negations and quoted speech.
+3. Repeat, cancel or replace a confirmation and recover from invalid output.
+4. Exercise overlapping saves, stop requests, repeated speech signals and failed writes.
+5. Replay a synthetic interview through a confirmed pass and early stop, then verify normal completion after a correction.
+
+These cases share a scripted LiveKit text session with the existing turn tests.
+They check speech, checkpoint writes and finish authorization. They use synthetic
+speech events and do not measure acoustic interruption behavior.
 
 The reference tools and checkpoint tracker run with synthetic answers and in-memory saves.
 A fake clock delays the first save for three seconds. The closing test delays playback
@@ -33,9 +52,11 @@ these are not measured live turn durations.
 The scripted worker tests exercise split answers across interrupted speech, a
 move-on while a checkpoint save is pending, clarification and rephrase limits,
 prompt retirement, restart from an outstanding mandatory follow-up, and time
-reserve boundaries. A prompt retired for unresolved confusion without evidence
-is `unassessed`; a checkpoint with relevant but incomplete evidence is `partial`.
-Neither is scored. The question validator applies structural checks only: offline
+reserve boundaries. After two clarification attempts Maya offers to move on
+and awaits a response. A presence check or a rejected model response cannot
+advance progress. A passed checkpoint with a covered primary and an incomplete
+mandatory follow-up is `primary_only`. Like `partial`, it remains unscored.
+The question validator applies structural checks only. Offline
 fixtures do not prove semantic grounding or natural voice quality.
 
 ### Interview decision provider failures
