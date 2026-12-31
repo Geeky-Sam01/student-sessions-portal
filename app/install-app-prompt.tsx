@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Download, Share, X } from 'lucide-react';
 
@@ -12,8 +12,10 @@ type InstallEvent = Event & {
 const DISMISS_KEY = 'classroom-install-dismissed';
 const REMIND_AFTER = 30 * 24 * 60 * 60 * 1000;
 
-export function InstallAppPrompt() {
+export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
   const pathname = usePathname();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mobile, setMobile] = useState(false);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [ios, setIos] = useState(false);
   const [hidden, setHidden] = useState(true);
@@ -21,6 +23,10 @@ export function InstallAppPrompt() {
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)');
+    const phone = window.matchMedia('(max-width: 768px)');
+    const updateMobile = () => setMobile(phone.matches);
+    updateMobile();
+    phone.addEventListener('change', updateMobile);
     const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     setIos(appleMobile);
@@ -50,8 +56,21 @@ export function InstallAppPrompt() {
       window.removeEventListener('beforeinstallprompt', onInstall);
       window.removeEventListener('appinstalled', onInstalled);
       standalone.removeEventListener('change', onDisplayChange);
+      phone.removeEventListener('change', updateMobile);
     };
   }, []);
+
+  const show = enabled && mobile && !hidden && (ios || Boolean(installEvent)) && pathname === '/sessions';
+  useEffect(() => {
+    if (!show) return;
+    const element = dialog.current;
+    const previous = document.activeElement as HTMLElement | null;
+    element?.showModal();
+    return () => {
+      element?.close();
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [show]);
 
   function dismiss() {
     setHidden(true);
@@ -73,13 +92,15 @@ export function InstallAppPrompt() {
     }
   }
 
-  if (hidden || (!ios && !installEvent) || pathname !== '/sessions') return null;
+  if (!show) return null;
 
   return (
-    <aside className="install-app-prompt" aria-label="Install Sam's Classroom">
-      <img src="/app-icon-192.png" alt="" width={44} height={44} />
+    <dialog ref={dialog} className="install-app-prompt" aria-labelledby="install-app-title"
+      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
+      <img src="/app-icon-192.png" alt="" width={64} height={64} />
       <div className="install-app-copy">
-        <strong>Install Sam’s Classroom</strong>
+        <h2 id="install-app-title">Install Sam’s Classroom</h2>
         <p>Open your learning space from your home screen.</p>
         {instructions && <p role="status"><Share size={15} aria-hidden="true" /> On iPhone or iPad, open the browser’s Share menu and choose Add to Home Screen.</p>}
         <div className="install-app-actions">
@@ -90,6 +111,6 @@ export function InstallAppPrompt() {
         </div>
       </div>
       <button className="install-app-close" type="button" aria-label="Dismiss install suggestion" onClick={dismiss}><X size={17} /></button>
-    </aside>
+    </dialog>
   );
 }

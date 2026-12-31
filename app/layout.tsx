@@ -22,8 +22,7 @@ import { Star, UserRound } from 'lucide-react';
 import { MobileStudentNav } from './mobile-student-nav';
 import { MobileStudentAccount } from './mobile-student-account';
 import { StudentOnboarding } from './student-onboarding';
-import { NewYearGreeting } from './new-year-greeting';
-import { InstallAppPrompt } from './install-app-prompt';
+import { StudentWelcomePrompts } from './student-welcome-prompts';
 import './install-app-prompt.css';
 
 async function logoutAction() {
@@ -118,8 +117,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
             {user.role === 'student' && <MobileStudentNav accessUntil={user.access_until} />}
             {user.role === 'student' && <StudentOnboarding key={String(user.id)} pending={Number(onboarding?.student_onboarding_pending) === 1} />}
-            {user.role === 'student' && <NewYearGreeting key={String(user.id)} studentId={String(user.id)} />}
-            {user.role === 'student' && <InstallAppPrompt />}
+            {user.role === 'student' && <StudentWelcomePrompts key={String(user.id)} studentId={String(user.id)} />}
           </div>
         ) : (
           <main className="login-layout" id="main-content">{children}</main>

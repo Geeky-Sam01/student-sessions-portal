@@ -18,15 +18,20 @@ function Fireworks() {
   return <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />;
 }
 
-export function NewYearGreeting({ studentId }: { studentId: string }) {
+export function NewYearGreeting({ studentId, onComplete }: { studentId: string; onComplete: () => void }) {
   const [visible, setVisible] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const key = `new-year-2027-dismissed-${studentId}`;
 
   useEffect(() => {
-    try { if (localStorage.getItem(key) === 'yes') return; } catch { /* Storage can be unavailable. */ }
+    try {
+      if (localStorage.getItem(key) === 'yes') {
+        onComplete();
+        return;
+      }
+    } catch { /* Storage can be unavailable. */ }
     setVisible(true);
-  }, [key]);
+  }, [key, onComplete]);
 
   useEffect(() => {
     if (!visible) return;
@@ -38,7 +43,9 @@ export function NewYearGreeting({ studentId }: { studentId: string }) {
 
   function dismiss() {
     try { localStorage.setItem(key, 'yes'); } catch { /* Dismiss for this visit if storage is unavailable. */ }
+    dialog.current?.close();
     setVisible(false);
+    onComplete();
   }
 
   if (!visible) return null;
