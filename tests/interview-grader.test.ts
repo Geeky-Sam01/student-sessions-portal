@@ -314,4 +314,14 @@ test('missing or ambiguous boundaries fail closed and tagged answers exclude par
   globalThis.fetch = async (url, options) => { body = String(options?.body); return mock(url, options); };
   assert.equal((await gradeInterviewTranscript(tagged)).overallScore, 65);
   assert.doesNotMatch(body, /Private detail/);
+  for (const status of ['primary_only', 'followup_covered:0', 'followup_partial_covered:1', 'probe_covered:2']) {
+    body = '';
+    const mixed = await gradeInterviewTranscript({ ...tagged, checkpointStatuses: { 1: 'covered', 2: status } });
+    assert.equal(mixed.overallScore, 65);
+    assert.equal(mixed.questions?.[1].score, null);
+    assert.doesNotMatch(body, /Private detail/);
+    const review = await gradeInterviewTranscript({ ...tagged, checkpointStatuses: { 1: status, 2: status } });
+    assert.equal(review.overallScore, null);
+    assert.equal(review.model, 'none');
+  }
 });

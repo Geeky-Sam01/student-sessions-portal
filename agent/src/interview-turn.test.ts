@@ -1,131 +1,12 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
-import {
-  AgentSession,
-  APIStatusError,
-  AgentSessionEventTypes,
-  ChatContext,
-  ChatMessage,
-  FunctionCall,
-  LLM,
-  LLMStream,
-  ToolResult,
-  initializeLogger,
-  tool,
-  type ChatChunk,
-} from '@livekit/agents';
-import { z } from 'zod';
+import test from 'node:test';
+import { AgentSession, APIStatusError, AgentSessionEventTypes, ChatContext, ChatMessage, type ChatChunk } from '@livekit/agents';
 import { CheckpointTracker } from '../../lib/interview-checkpoints';
 import type { InterviewPlanCheckpoint } from '../../lib/interview';
 import { checkpointStatuses, markCheckpoint } from '../../lib/interview-questions';
 import type { Sql } from '../../lib/db';
-import { FINISH_INTERVIEW_TOOL, InterviewTurnAgent } from './interview-turn';
-
-initializeLogger({ pretty: false, level: 'error' });
-
-const questions: InterviewPlanCheckpoint[] = [
-  { id: 1, phase: 'behavioral', question: 'How did you lead the project?', followUps: [{ text: 'What did you own?', required: false }], required: true },
-  { id: 2, phase: 'technical', question: 'How did you test the release?', followUps: [], required: true },
-];
-const nextQuestion = questions[1].question;
-const answer = 'I led the migration and coordinated the rollout across two teams.';
-
-function decision(args: string): ChatChunk {
-  return {
-    id: 'script',
-    delta: {
-      role: 'assistant',
-      toolCalls: [FunctionCall.create({ name: 'decide_checkpoint', callId: 'decision', args })],
-    },
-  };
-}
-
-const covered = decision('{"action":"covered"}');
-const prose: ChatChunk = { id: 'script', delta: { role: 'assistant', content: nextQuestion } };
-type ScriptedReply = ChatChunk | (() => Promise<ChatChunk>);
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((finish) => { resolve = finish; });
-  return { promise, resolve };
-}
-
-class ScriptedModel extends LLM {
-  calls = 0;
-  readonly contexts: ChatContext[] = [];
-
-  constructor(private readonly replies: ScriptedReply[]) { super(); }
-
-  label() { return 'scripted'; }
-
-  chat(options: Parameters<LLM['chat']>[0]): LLMStream {
-    this.contexts.push(options.chatCtx);
-    assert.equal(options.toolChoice, 'required');
-    const reply = this.replies[this.calls++];
-    assert.ok(reply, 'unexpected model request');
-    return new class extends LLMStream {
-      constructor(model: ScriptedModel) {
-        super(model, { ...options, connOptions: options.connOptions! });
-      }
-      protected async run() {
-        const chunk = typeof reply === 'function' ? await reply() : reply;
-        if (!this.abortController.signal.aborted) this.queue.put(chunk);
-      }
-    }(this);
-  }
-}
-
-async function setup(
-  t: TestContext,
-  replies: ScriptedReply[],
-  persist: ConstructorParameters<typeof CheckpointTracker>[2],
-  decisionDeadlineMs?: number,
-  plan = questions,
-  secondsRemaining?: () => number,
-) {
-  const tracker = new CheckpointTracker(plan, {}, persist);
-  const model = new ScriptedModel(replies);
-  const spoken: string[] = [];
-  const misses: number[] = [];
-  const missReasons: string[] = [];
-  const failures: (number | undefined)[] = [];
-  const endings: Array<{ reason: string; covered: number }> = [];
-  const session = new AgentSession({ llm: model });
-  const agent = new InterviewTurnAgent({
-    instructions: 'Run a mock interview.',
-    tools: [tool({
-      name: FINISH_INTERVIEW_TOOL,
-      description: 'Capture the worker completion decision.',
-      parameters: z.object({ reason: z.enum(['completed', 'student_left']), turnId: z.string() }),
-      execute: async ({ reason, turnId }) => {
-        assert.equal(agent.takeFinishDecision(turnId, reason), true);
-        assert.equal(agent.takeFinishDecision(turnId, reason), false);
-        endings.push({ reason, covered: tracker.progress.completed });
-        return new ToolResult(undefined, { replyRequired: false });
-      },
-    })],
-    tracker,
-    model,
-    decisionDeadlineMs,
-    secondsRemaining,
-    isCue: () => false,
-    isActive: () => true,
-    onSave: () => undefined,
-    onProgress: () => undefined,
-    onDecisionFailure: (_position, _attempt, status) => failures.push(status),
-    onDecisionMiss: (_position, attempt, reason) => { misses.push(attempt); missReasons.push(reason); },
-  });
-  session.on(AgentSessionEventTypes.ConversationItemAdded, ({ item }) => {
-    if (item.type === 'message' && item.role === 'assistant') {
-      spoken.push(item.textContent ?? '');
-      agent.interviewerSpoke(item);
-    }
-  });
-  await session.start({ agent });
-  t.after(() => session.close());
-  await session.say(agent.nextQuestion(), { addToChatCtx: true }).waitForPlayout();
-  return { session, agent, tracker, model, spoken, misses, missReasons, endings, failures };
-}
+import { InterviewTurnAgent } from './interview-turn';
+import { answer, covered, decision, deferred, nextQuestion, prose, questions, ScriptedModel, setup } from './interview-test-harness';
 
 test('eight checkpoints advance in order and the last answer ends the call without another user turn', { timeout: 15_000 }, async (t) => {
   const plan = Array.from({ length: 8 }, (_, index) => ({
@@ -184,7 +65,7 @@ test('stays on the current question if both model decisions are missing or inval
   assert.deepEqual(misses, [1, 2]);
   assert.equal(writes, 0);
   assert.equal(tracker.position, 1);
-  assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?']);
+  assert.deepEqual(spoken, [questions[0].question, "I couldn't process that turn. Could you try again?"]);
 });
 
 test('a failed save keeps the current question and a later turn can save it', { timeout: 10_000 }, async (t) => {
@@ -297,7 +178,7 @@ test('a blocked provider consumes one overall deadline and leaves the current qu
     assert.deepEqual(missReasons, ['timeout']);
     assert.equal(writes, 0);
     assert.equal(tracker.position, 1);
-    assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?']);
+    assert.deepEqual(spoken, [questions[0].question, "I couldn't process that turn. Could you try again?"]);
   } finally {
     provider.resolve(covered);
   }
@@ -346,18 +227,18 @@ test('a covered primary answer still asks configured mandatory follow-ups before
   }, undefined, plan);
 
   await session.run({ userInput: answer }).wait();
-  assert.deepEqual(writes, ['11:followup:0']);
+  assert.deepEqual(writes, ['11:followup_covered:0']);
   assert.equal(tracker.position, 1);
   assert.equal(tracker.currentPrompt, 'What did you own?');
   assert.equal(spoken.at(-1), 'What did you own?');
 
   await session.run({ userInput: 'I owned the rollout and the rollback plan.' }).wait();
-  assert.deepEqual(writes, ['11:followup:0', '11:covered']);
+  assert.deepEqual(writes, ['11:followup_covered:0', '11:covered']);
   assert.equal(tracker.position, 2);
   assert.equal(spoken.at(-1), plan[1].question);
 
   await session.run({ userInput: 'I tested the release against a staging copy.' }).wait();
-  assert.deepEqual(writes, ['11:followup:0', '11:covered', '12:covered']);
+  assert.deepEqual(writes, ['11:followup_covered:0', '11:covered', '12:covered']);
   assert.equal(tracker.progress.current, null);
 });
 
@@ -458,7 +339,7 @@ test('move-on saves partial progress after an answer and bypasses mandatory foll
   await session.run({ userInput: answer }).wait();
   assert.equal(spoken.at(-1), 'What did you own?');
   await session.run({ userInput: 'Next question' }).wait();
-  assert.deepEqual(writes, ['1:followup:0', '1:partial']);
+  assert.deepEqual(writes, ['1:followup_covered:0', '1:primary_only']);
   assert.equal(model.calls, 1);
   assert.equal(spoken.at(-1), questions[1].question);
   assert.equal(tracker.progress.checkpoints[0], 'partial');
@@ -491,7 +372,7 @@ test('the last move-on saves once and ends without a model request', async (t) =
   assert.deepEqual(endings, [{ reason: 'completed', covered: 1 }]);
 });
 
-test('contextual clarification preserves the probe topic, then retires it after one clarification and rephrase', async (t) => {
+test('contextual clarification preserves the probe topic, then asks permission to move on after one clarification and rephrase', async (t) => {
   const plan: InterviewPlanCheckpoint[] = [
     { id: 1, phase: 'technical', question: 'How did you build the architecture?', required: true, followUps: [] }, questions[1],
   ];
@@ -507,25 +388,31 @@ test('contextual clarification preserves the probe topic, then retires it after 
   await session.run({ userInput: 'I still do not understand.' }).wait();
   assert.equal(spoken.at(-1), 'What was the hardest step in the agent workflow?');
   await session.run({ userInput: 'I am still confused.' }).wait();
+  assert.match(spoken.at(-1)!, /move on/);
+  assert.deepEqual(writes, ['1:asked:1']);
+  await session.run({ userInput: 'Yes.' }).wait();
   assert.deepEqual(writes, ['1:asked:1', '1:partial']);
   assert.equal(tracker.position, 2);
   assert.equal(spoken.at(-1), questions[1].question);
 });
 
-test('repeated confusion on the primary continues to the mandatory follow-up', async (t) => {
+test('repeated confusion keeps the primary open and a subsequent answer still requires the mandatory follow-up', async (t) => {
   const plan: InterviewPlanCheckpoint[] = [
     { id: 1, phase: 'technical', question: 'Describe the architecture.', required: true, followUps: [{ text: 'How did you test it?', required: true }] }, questions[1],
   ];
   const confuse = decision('{"action":"clarify"}');
   const writes: string[] = [];
-  const { session, spoken, tracker } = await setup(t, [confuse, confuse, confuse, covered], async (id, status) => { writes.push(`${id}:${status}`); }, undefined, plan);
+  const { session, spoken, tracker } = await setup(t, [confuse, confuse, confuse, covered, covered], async (id, status) => { writes.push(`${id}:${status}`); }, undefined, plan);
   await session.run({ userInput: 'What does that mean?' }).wait();
   await session.run({ userInput: 'Still confused.' }).wait();
   await session.run({ userInput: 'I do not understand.' }).wait();
-  assert.deepEqual(writes, ['1:followup_unassessed:0']);
+  assert.deepEqual(writes, []);
+  assert.match(spoken.at(-1)!, /move on/);
+  await session.run({ userInput: 'The architecture used two worker queues.' }).wait();
+  assert.deepEqual(writes, ['1:followup_covered:0']);
   assert.equal(spoken.at(-1), 'How did you test it?');
   await session.run({ userInput: 'I ran integration tests in staging.' }).wait();
-  assert.deepEqual(writes, ['1:followup_unassessed:0', '1:partial']);
+  assert.deepEqual(writes, ['1:followup_covered:0', '1:covered']);
   assert.equal(tracker.position, 2);
 });
 
@@ -554,7 +441,7 @@ test('move-on during an in-flight answer save waits, then exits the same checkpo
   const release = deferred<void>();
   const writes: string[] = [];
   const tracker = new CheckpointTracker(plan, {}, async (id, status) => {
-    if (status === 'followup:0') { started.resolve(); await release.promise; }
+    if (status === 'followup_covered:0') { started.resolve(); await release.promise; }
     writes.push(`${id}:${status}`);
   });
   const agent = new InterviewTurnAgent({ instructions: 'Interview.', tracker, model: new ScriptedModel([covered]),
@@ -572,7 +459,7 @@ test('move-on during an in-flight answer save waits, then exits the same checkpo
   await pending;
   const stream = await moving;
   const result = await stream?.getReader().read();
-  assert.deepEqual(writes, ['1:followup:0', '1:partial']);
+  assert.deepEqual(writes, ['1:followup_covered:0', '1:primary_only']);
   assert.equal(tracker.position, 2);
   assert.equal(result?.value, questions[1].question);
 });
@@ -587,8 +474,11 @@ test('an explicit repeat plays the last clarification without resetting its limi
   assert.equal(spoken.at(-1), last);
   await session.run({ userInput: 'Still unclear.' }).wait();
   await session.run({ userInput: 'I still do not follow.' }).wait();
-  assert.deepEqual(writes, ['1:unassessed']);
-  assert.equal(spoken.at(-1), questions[1].question);
+  assert.deepEqual(writes, []);
+  assert.match(spoken.at(-1)!, /move on/);
+  await session.run({ userInput: 'No.' }).wait();
+  assert.doesNotMatch(spoken.at(-1)!, /move on/);
+  assert.deepEqual(writes, []);
 });
 
 test('the worker applies the required-question reserve at the probe boundary', async (t) => {
@@ -655,9 +545,11 @@ test('acknowledgements after two probes cannot obtain a third probe', async t =>
   await session.run({ userInput: answer }).wait();
   await session.run({ userInput: 'I coordinated the release.' }).wait();
   await session.run({ userInput: 'Okay.' }).wait();
+  assert.equal(tracker.progress.checkpoints[0], 'current');
+  assert.match(spoken.at(-1)!, /move on/);
+  await session.run({ userInput: 'Yes.' }).wait();
   assert.equal(tracker.progress.checkpoints[0], 'partial');
   assert.equal(spoken.at(-1), nextQuestion);
-  await session.run({ userInput: 'Okay.' }).wait();
   assert.equal(model.calls, 2);
   assert.equal(spoken.length, 5);
 });
@@ -667,26 +559,26 @@ test('stop and skip take precedence over a failed mandatory follow-up write', as
     const writes: string[] = [];
     const { session, endings, spoken } = await setup(t, [covered], async (_, status) => {
       writes.push(status);
-      if (status === 'followup:0') throw new Error('offline');
+      if (status === 'followup_covered:0') throw new Error('offline');
     }, undefined, [{ ...questions[0], followUps: [{ text: 'Who helped?', required: true }] }, questions[1]]);
     await session.run({ userInput: answer }).wait();
     await session.run({ userInput: command }).wait();
     if (command === 'Stop') {
       assert.equal(endings[0].reason, 'student_left');
-      assert.deepEqual(writes, ['followup:0']);
+      assert.deepEqual(writes, ['followup_covered:0']);
     } else {
-      assert.deepEqual(writes, ['followup:0', 'partial']);
+      assert.deepEqual(writes, ['followup_covered:0', 'partial']);
       assert.equal(spoken.at(-1), nextQuestion);
     }
   }
 });
 
-test('two invalid decisions per turn allow one recovery then retire without a refusal', async t => {
+test('repeated invalid decisions never consume the candidate’s checkpoint or clarification', async t => {
   const { session, spoken, tracker } = await setup(t, [prose, prose, prose, prose], async () => {});
   await session.run({ userInput: 'Unclear.' }).wait();
   await session.run({ userInput: 'Still unclear.' }).wait();
-  assert.equal(tracker.progress.checkpoints[0], 'unassessed');
-  assert.deepEqual(spoken, [questions[0].question, 'I missed that. Could you say it again?', nextQuestion]);
+  assert.equal(tracker.progress.checkpoints[0], 'current');
+  assert.deepEqual(spoken.slice(1), Array(2).fill("I couldn't process that turn. Could you try again?"));
 });
 
 test('split answer, topic clarification, exact repeat and immediate pass stay on one checkpoint', async t => {
@@ -875,7 +767,7 @@ test('grounded acknowledgements preserve mandatory order, exact repeats and cove
   await session.run({ userInput: 'Please repeat that.' }).wait();
   assert.equal(spoken.at(-1), 'What did you learn?');
   await session.run({ userInput: 'I learned to measure each component independently.' }).wait();
-  assert.deepEqual(writes, ['followup:0', 'covered']);
+  assert.deepEqual(writes, ['followup_covered:0', 'covered']);
   assert.equal(model.calls, 2);
   assert.equal(spoken.at(-1), nextQuestion);
 });
@@ -895,4 +787,159 @@ test('uncertain preface keeps the answer, standalone uncertainty preserves parti
   assert.deepEqual(writes, ['asked:1', 'partial']);
   assert.equal(model.calls, 2);
   assert.equal(spoken.at(-1), "That's okay. " + nextQuestion);
+});
+
+test('voice controls work on the first turn with ASR commas, hesitations and polite requests', async t => {
+  for (const [command, stop] of [
+    ['Can you skip this?', false], ['Can we move to the next question?', false],
+    ['I think, can we end the interview now?', true], ['Can we, end the interview now?', true],
+  ] as const) {
+    const writes: string[] = [];
+    const plan = [{ ...questions[0], followUps: [{ text: 'Who helped?', required: true }] }, questions[1]];
+    const x = await setup(t, [], async (_, status) => { writes.push(status); }, undefined, plan);
+    await x.session.run({ userInput: command }).wait();
+    assert.deepEqual(x.endings.map(e => e.reason), stop ? ['student_left'] : [], command);
+    assert.deepEqual(writes, stop ? [] : ['declined']);
+    assert.deepEqual(x.spoken.slice(1), stop ? [] : [nextQuestion]);
+    assert.equal(x.model.calls, 0);
+  }
+});
+
+test('Maya can ask about the candidate’s own terminology across several turns', async t => {
+  const first = 'You mentioned VAD and barge-in detection — which part of that was the most challenging to get working?';
+  const second = 'How did you decide when an answer was complete versus the user still thinking?';
+  const x = await setup(t, [first, second].map(speech => decision(JSON.stringify({ action: 'follow_up', speech }))), async () => {});
+  await x.session.run({ userInput: 'I learned about VAD, barge in detection, and stuff like that.' }).wait();
+  await x.session.run({ userInput: 'I used states like answer complete and thinking based on the user response.' }).wait();
+  assert.deepEqual(x.spoken.slice(1), [first, second]);
+});
+
+test('a brief speech signal holds a decision until silence, then saves and speaks exactly once', async t => {
+  const ready = deferred<void>();
+  const result = deferred<ChatChunk>();
+  const writes: string[] = [];
+  const x = await setup(t, [async () => { ready.resolve(); return result.promise; }],
+    async (_, status) => { writes.push(status); });
+  const run = x.session.run({ userInput: answer });
+  await ready.promise;
+  x.agent.speechStarted();
+  result.resolve(covered);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(writes, []);
+  assert.equal(x.spoken.length, 1);
+  x.agent.speechStopped();
+  await run.wait();
+  assert.deepEqual(writes, ['covered']);
+  assert.deepEqual(x.spoken.slice(1), [nextQuestion]);
+  assert.equal(x.model.calls, 1);
+});
+
+test('new committed speech cancels the held decision without stale speech or duplicate writes', async t => {
+  const ready = deferred<void>();
+  const result = deferred<ChatChunk>();
+  const writes: string[] = [];
+  const x = await setup(t, [async () => { ready.resolve(); return result.promise; }, covered],
+    async (_, status) => { writes.push(status); });
+  const run = x.session.run({ userInput: answer });
+  await ready.promise;
+  x.agent.speechStarted();
+  x.agent.speechTranscribed();
+  result.resolve(covered);
+  x.agent.speechStopped();
+  const extra = new ChatMessage({ role: 'user', content: 'And we reduced latency by half.' });
+  await x.agent.onUserTurnCompleted(ChatContext.empty(), extra);
+  await run.wait();
+  assert.deepEqual(writes, []);
+  assert.equal(x.spoken.length, 1);
+  await x.session.run({ userInput: extra.textContent! }).wait();
+  assert.deepEqual(writes, ['covered']);
+  assert.equal(x.spoken.at(-1), nextQuestion);
+});
+
+test('a presence check preserves the question and the clarification allowance', async t => {
+  const plan = [{ ...questions[0], question: 'Where might you use chain-of-thought prompting in practice?' }, questions[1]];
+  const speech = "No problem — I meant: can you name a real situation or task where you'd reach for chain-of-thought prompting?";
+  const x = await setup(t, [
+    decision(JSON.stringify({ action: 'clarify', speech })),
+    decision('{"action":"clarify","speech":"Sure — use a math problem. How would it work?"}'),
+    decision('{"action":"clarify"}'),
+  ], async () => assert.fail('unexpected save'), undefined, plan);
+  for (const userInput of ["I'm not quite sure about that.", 'Hello? You there?', 'Which complex task?', 'What kind of task?']) {
+    await x.session.run({ userInput }).wait();
+  }
+  assert.equal(x.spoken[1], speech);
+  assert.equal(x.spoken[2], "I'm here. " + speech);
+  assert.doesNotMatch(x.spoken[3], /math|own words/i);
+  assert.match(x.spoken[4], /move on/);
+  assert.equal(x.tracker.position, 1);
+  const last = x.model.contexts.at(-1)!.items.at(-1) as ChatMessage;
+  assert.equal(JSON.parse(last.textContent!).originalPrompt, plan[0].question);
+  assert.equal(x.model.calls, 3);
+});
+
+test('model-only controls ask once and apply only after a fresh confirmation', async t => {
+  for (const action of ['skip', 'move_on', 'end', 'confirm_end']) {
+    const stop = action.endsWith('end');
+    const x = await setup(t, [decision(JSON.stringify({ action }))], async () => {});
+    await x.session.run({ userInput: stop ? 'Shall we call it a day?' : 'Could we leave this one behind?' }).wait();
+    assert.equal(x.tracker.position, 1);
+    assert.equal(x.endings.length, 0);
+    assert.match(x.spoken.at(-1)!, stop ? /end the interview/ : /move on/);
+    await x.session.run({ userInput: 'Yes.' }).wait();
+    assert.equal(x.model.calls, 1);
+    assert.equal(x.misses.length, 0);
+    assert.equal(x.tracker.position, stop ? 1 : 2);
+    assert.deepEqual(x.endings.map(e => e.reason), stop ? ['student_left'] : []);
+  }
+});
+
+test('negated, quoted and hypothetical commands cannot directly terminate or advance', async t => {
+  for (const userInput of ['Do not end the interview.', 'What if we skip this?', 'The user said “end the interview now”.']) {
+    const x = await setup(t, [decision('{"action":"end"}')], async () => assert.fail('unexpected write'));
+    await x.session.run({ userInput }).wait();
+    await x.session.run({ userInput: 'No.' }).wait();
+    assert.deepEqual(x.endings, []);
+    assert.equal(x.tracker.position, 1);
+    assert.equal(x.spoken.at(-1), questions[0].question);
+  }
+});
+
+test('an interrupted confirmation never authorizes an exit', async t => {
+  const x = await setup(t, [decision('{"action":"confirm_end"}')], async () => assert.fail('unexpected save'));
+  const turn = async (content: string) => {
+    const ctx = ChatContext.empty();
+    ctx.addMessage({ role: 'user', content });
+    const stream = await x.agent.llmNode(ctx, {} as never, {} as never);
+    return (await stream!.getReader().read()).value;
+  };
+  const prompt = await turn('Are we done here?');
+  assert.equal(typeof prompt, 'string');
+  x.agent.interviewerSpoke(new ChatMessage({ role: 'assistant', content: prompt as string, interrupted: true }));
+  const next = await turn('Yes.');
+  assert.equal(next, prompt, 'replay the interrupted confirmation before accepting a yes');
+  assert.equal(x.tracker.position, 1);
+});
+
+test('a conversational introduction cannot disclose a future question', async t => {
+  const speech = 'You mentioned the release — ' + nextQuestion;
+  const x = await setup(t, [decision(JSON.stringify({ action: 'follow_up', speech }))], async () => {});
+  await x.session.run({ userInput: 'I coordinated the release.' }).wait();
+  assert.equal(x.spoken.at(-1), questions[0].followUps[0].text);
+  assert.equal(x.tracker.position, 1);
+});
+
+test('a resumed primary answer remains available for review after a passed follow-up', async () => {
+  const plan = [{ ...questions[0], followUps: [{ text: 'Who helped?', required: true }] }, questions[1]];
+  for (const saved of ['followup_covered:0', 'probe_covered:1', 'followup_partial_covered:0']) {
+    const statuses: Record<number, string> = { 1: saved };
+    const tracker = new CheckpointTracker(plan, statuses, async () => {});
+    assert.equal(tracker.currentPrompt, saved.startsWith('probe') ? null : 'Who helped?');
+    assert.equal(tracker.hasRecordedEvidence, true);
+    tracker.interviewerSpoke();
+    assert.equal(await tracker.moveOn(1, true), 'saved');
+    assert.equal(statuses[1], 'primary_only');
+    const resumed = new CheckpointTracker(plan, statuses, async () => {});
+    assert.equal(resumed.position, 2);
+    assert.equal(resumed.progress.checkpoints[0], 'partial');
+  }
 });

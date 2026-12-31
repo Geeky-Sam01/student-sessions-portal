@@ -244,6 +244,10 @@ export type InterviewCheckpointStatus =
   | 'asked'
   | 'asked:1'
   | 'asked:2'
+  | 'primary_only'
+  | `followup_covered:${number}`
+  | `followup_partial_covered:${number}`
+  | `probe_covered:${number}`
   | `probe:${number}`
   | `followup:${number}`
   | `followup_unassessed:${number}`

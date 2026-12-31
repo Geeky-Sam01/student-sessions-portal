@@ -1054,8 +1054,10 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     let newSession: AgentSession;
     let sessionModel: ReturnType<typeof createInterviewModel>;
     let decisionModel: ReturnType<typeof createInterviewModel>;
+    let turnCommitDelayMs: number;
     try {
       const { turnHandling, diagnostics } = await resolveInterviewTurnPolicy({ vad, inferenceExecutor: ctx.inferenceExecutor });
+      turnCommitDelayMs = turnHandling.endpointing.maxDelay;
       logInfo('Interview turn policy configured', diagnostics);
       const stt = new deepgram.STT({
         apiKey: providerConfig.deepgramApiKey,
@@ -1117,6 +1119,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
       tools: [finishTool],
       tracker: state.tracker!,
       model: decisionModel,
+      turnCommitDelayMs,
       timing: turnMetrics,
       decisionDeadlineMs: readInterviewDecisionDeadline(),
       secondsRemaining: () => Math.max(0, meta.wrapupSeconds - elapsedMs() / 1000),
@@ -1138,7 +1141,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
         log().error({ attemptId: state.attemptId, buildId: readInterviewBuildId(), position, attempt, statusCode }, 'Interview decision provider unavailable');
         void finish('error', { message: 'The interview service is unavailable. This attempt will not count against your limit.' });
       },
-      onPromptEvent: (position, action) => logInfo('Interview prompt event', { attemptId: state.attemptId, buildId: readInterviewBuildId(), position, action }),
+      onPromptEvent: (position, action) => log().info({ attemptId: state.attemptId, buildId: readInterviewBuildId(), position, action }, 'Interview prompt event'),
     }) : undefined;
     const agent = decisionAgent ?? new ReferenceInterviewAgent({
       instructions: systemPrompt,
@@ -1158,6 +1161,7 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
     // ---- Session events -------------------------------------------------------
     session.on(AgentSessionEventTypes.UserInputTranscribed, (ev: UserInputTranscribedEvent) => {
       try {
+        if (ev.transcript?.trim()) decisionAgent?.speechTranscribed();
         if (ev.isFinal && typeof ev.transcript === 'string' && ev.transcript.trim()) {
           resetStudentActivity();
         }
@@ -1168,7 +1172,8 @@ async function runInterviewJob(ctx: JobContext<InterviewProcessData>): Promise<v
 
     session.on(AgentSessionEventTypes.UserStateChanged, (ev: UserStateChangedEvent) => {
       try {
-        if (ev.newState === 'speaking') decisionAgent?.invalidateDecision();
+        if (ev.newState === 'speaking') decisionAgent?.speechStarted();
+        else if (ev.oldState === 'speaking') decisionAgent?.speechStopped();
         if (ev.newState === 'speaking' || ev.oldState === 'speaking') resetStudentActivity();
       } catch (error) {
         logDebug('UserStateChanged handler failed', error);

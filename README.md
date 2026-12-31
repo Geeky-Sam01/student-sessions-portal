@@ -88,7 +88,7 @@ Interview plans prefer questions the student has not previously encountered, the
 
 Before deploying the updated portal or worker, set DATABASE_URL and run `node scripts/migrate-interview-message-question.mjs` to add nullable transcript question IDs.
 
-The decision worker accepts a standalone request to move on and saves checkpoint progress before continuing. Partial or unassessed checkpoints remain visible for review but do not contribute to grading. A prompt that remains unclear after a clarification and a rephrase is retired, with mandatory follow-ups asked in order. See [local testing](docs/interview-testing.md) and [worker compatibility](docs/interview-runtime.md) before release.
+Maya can ask contextual probes and clarify a question in her own words. The worker enforces the question order, mandatory follow-ups, time limits and durable checkpoint saves. Candidates can explicitly pass or stop. When a clarification and a rephrase still leave the candidate confused, Maya asks whether to move on. Incomplete checkpoints retain evidence for review and are excluded from scoring. See [local testing](docs/interview-testing.md) and [worker compatibility](docs/interview-runtime.md) before release.
 
 After 90 seconds of candidate silence by default, Maya asks if the candidate is still there and the page shows a 30-second countdown. Speaking cancels the countdown. If it expires, the worker ends the interview and disconnects. Set `INTERVIEW_SILENCE_PROMPT_SECONDS` to change when the check-in starts.
 

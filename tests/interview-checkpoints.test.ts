@@ -221,7 +221,7 @@ test('covered answers cannot bypass configured mandatory follow-ups and exact pr
   tracker.interviewerSpoke('Describe the release.');
   tracker.candidateSpoke('I improved the pipeline and measured faster deploys.');
   assert.equal(await tracker.record(1, true), 'saved');
-  assert.deepEqual(writes, ['51:followup:0']);
+  assert.deepEqual(writes, ['51:followup_covered:0']);
   assert.equal(tracker.position, 1);
   assert.equal(tracker.currentPrompt, 'What did you own?');
   assert.equal(tracker.pendingFollowUp?.prompt, 'What did you own?');
@@ -235,7 +235,7 @@ test('covered answers cannot bypass configured mandatory follow-ups and exact pr
   tracker.interviewerSpoke('What did you own?');
   tracker.candidateSpoke('I owned the rollout.');
   assert.equal(await tracker.record(1, true), 'saved');
-  assert.deepEqual(writes, ['51:followup:0', '51:followup:1']);
+  assert.deepEqual(writes, ['51:followup_covered:0', '51:followup_covered:1']);
   assert.equal(tracker.currentPrompt, 'What changed?');
 
   const resumed = new CheckpointTracker([withFollowUps, second], { 51: 'followup:1' }, async () => {});
@@ -247,7 +247,7 @@ test('covered answers cannot bypass configured mandatory follow-ups and exact pr
   tracker.interviewerSpoke('What changed?');
   tracker.candidateSpoke('Deployment time fell from ten minutes to four.');
   assert.equal(await tracker.record(1, true), 'saved');
-  assert.deepEqual(writes, ['51:followup:0', '51:followup:1', '51:covered']);
+  assert.deepEqual(writes, ['51:followup_covered:0', '51:followup_covered:1', '51:covered']);
   assert.equal(tracker.position, 2);
   assert.deepEqual(tracker.requiredRemaining, [second]);
 });
@@ -272,18 +272,18 @@ test('mandatory follow-ups that remain incomplete fall into bounded adaptive pro
   tracker.interviewerSpoke('Describe the release.');
   tracker.candidateSpoke('It went fine.');
   assert.equal(await tracker.record(1, true), 'saved');
-  assert.equal(statuses[55], 'followup:0');
+  assert.equal(statuses[55], 'followup_covered:0');
 
   tracker.interviewerSpoke('What did you own?');
   tracker.candidateSpoke('I helped a bit.');
   assert.equal(await tracker.record(1, false), 'saved');
-  assert.equal(statuses[55], 'probe:1');
+  assert.equal(statuses[55], 'probe_covered:1');
   assert.equal(tracker.currentPrompt, null, 'adaptive probes are not authored prompts');
 
   tracker.interviewerSpoke();
   tracker.candidateSpoke('I am still not sure.');
   assert.equal(await tracker.record(1, false), 'saved');
-  assert.equal(statuses[55], 'probe:2');
+  assert.equal(statuses[55], 'probe_covered:2');
 
   const resumed = new CheckpointTracker([checkpoint, second], statuses, async (id, status) => {
     writes.push(`${id}:${status}`);
@@ -296,7 +296,7 @@ test('mandatory follow-ups that remain incomplete fall into bounded adaptive pro
   assert.equal(await resumed.record(1, false), 'saved');
   assert.equal(statuses[55], 'not_demonstrated');
   assert.equal(resumed.position, 2);
-  assert.deepEqual(writes, ['55:followup:0', '55:probe:1', '55:probe:2', '55:not_demonstrated']);
+  assert.deepEqual(writes, ['55:followup_covered:0', '55:probe_covered:1', '55:probe_covered:2', '55:not_demonstrated']);
 });
 
 test('optional follow-ups remain adaptive and do not block completion', async () => {

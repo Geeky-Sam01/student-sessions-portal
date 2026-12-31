@@ -12,6 +12,14 @@ import {
   type GradeActionResult,
 } from './actions';
 
+function checkpointLabel(status: string) {
+  if (status === 'primary_only' || /^(?:followup(?:_partial)?|probe)_covered:/.test(status)) {
+    return 'Primary answered · follow-up incomplete · review only';
+  }
+  if (status === 'partial') return 'Partial answer · review only';
+  return status.replaceAll('_', ' ');
+}
+
 export type AdminInterviewAttempt = {
   id: number;
   levelLabel: string;
@@ -136,7 +144,7 @@ function AttemptCard({
 
       {details && details.checkpoints.length > 0 && <div className="ai-grade-dims">
         <h4>Checkpoint progress</h4>
-        {details.checkpoints.map((checkpoint) => <p key={checkpoint.id}>{checkpoint.question} · {checkpoint.status === 'partial' ? 'Partial — not scored' : checkpoint.status.replaceAll('_', ' ')}</p>)}
+        {details.checkpoints.map((checkpoint) => <p key={checkpoint.id}>{checkpoint.question} · {checkpointLabel(checkpoint.status)}</p>)}
       </div>}
 
       <dl className="ai-modal-usage">

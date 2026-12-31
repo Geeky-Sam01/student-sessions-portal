@@ -1573,7 +1573,7 @@ export function InterviewClient({
               <section aria-live="polite" className="interview-checkpoint-progress" aria-label="Interview question progress">
                 <strong className="interview-checkpoint-label">
                   {checkpointProgress.current === null
-                    ? `${checkpointProgress.completed} of ${checkpointProgress.total} complete`
+                    ? `${checkpointProgress.completed} of ${checkpointProgress.total} resolved`
                     : `Question ${checkpointProgress.current} of ${checkpointProgress.total}`}
                 </strong>
                 <ol className="interview-checkpoint-rail">
@@ -1759,7 +1759,7 @@ export function InterviewClient({
                   </div>
                 )}
                 {checkpointProgress && <div>
-                  <dt>Questions</dt>
+                  <dt>Questions resolved</dt>
                   <dd className="tabular-nums">{checkpointProgress.completed} of {checkpointProgress.total}</dd>
                 </div>}
                 <div>

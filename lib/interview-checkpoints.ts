@@ -14,8 +14,8 @@ type Stage =
   | { kind: 'followup'; index: number; prompt: string }
   | { kind: 'probe'; probes: number };
 
-const TERMINAL = new Set<InterviewCheckpointStatus>(['covered', 'partial', 'unassessed', 'not_demonstrated', 'declined', 'skipped']);
-const RESOLVED_REQUIRED = new Set<InterviewCheckpointStatus>(['covered', 'partial', 'unassessed', 'not_demonstrated', 'declined']);
+const TERMINAL = new Set<InterviewCheckpointStatus>(['covered', 'partial', 'primary_only', 'unassessed', 'not_demonstrated', 'declined', 'skipped']);
+const RESOLVED_REQUIRED = new Set<InterviewCheckpointStatus>(['covered', 'partial', 'primary_only', 'unassessed', 'not_demonstrated', 'declined']);
 
 function requiredFollowUps(checkpoint: InterviewPlanCheckpoint) {
   return checkpoint.followUps.filter((item) => item.required);
@@ -23,7 +23,7 @@ function requiredFollowUps(checkpoint: InterviewPlanCheckpoint) {
 
 function stageFor(checkpoint: InterviewPlanCheckpoint, rawStatus: string): Stage {
   const required = requiredFollowUps(checkpoint);
-  const match = /^followup(?:_unassessed|_partial)?:(\d+)$/.exec(rawStatus);
+  const match = /^followup(?:_unassessed|_partial)?(?:_covered)?:(\d+)$/.exec(rawStatus);
   if (match) {
     const index = Number(match[1]);
     if (index >= 0 && index < required.length) {
@@ -32,7 +32,7 @@ function stageFor(checkpoint: InterviewPlanCheckpoint, rawStatus: string): Stage
     // Legacy or malformed progression: resume from the next outstanding mandatory follow-up.
     if (required.length) return { kind: 'followup', index: 0, prompt: required[0].text };
   }
-  const probeMatch = /^probe:([12])$/.exec(rawStatus);
+  const probeMatch = /^probe(?:_covered)?:([12])$/.exec(rawStatus);
   if (probeMatch) return { kind: 'probe', probes: Number(probeMatch[1]) };
   if (required.length) {
     if (rawStatus === 'asked' || rawStatus === '') return { kind: 'primary', prompt: checkpoint.question };
@@ -83,6 +83,7 @@ export class CheckpointTracker {
       current: current ? this.index + 1 : null,
       checkpoints: this.checkpoints.map((item, index) => {
         const status = this.statuses[item.id] as InterviewCheckpointStatus | undefined;
+        if (status === 'primary_only') return 'partial';
         if (status === 'covered' || status === 'partial' || status === 'unassessed' || status === 'declined' || status === 'not_demonstrated') return status;
         if (status === 'skipped') return 'skipped';
         return index === this.index ? 'current' : 'upcoming';
@@ -93,11 +94,13 @@ export class CheckpointTracker {
   get isWriting(): boolean { return this.writing; }
   get awaitingAnswer(): boolean { return this.asked; }
   get hasFreshAnswer(): boolean { return this.asked && this.turn > this.consumedTurn; }
-  /** A persisted intermediate stage records a prior relevant answer. */
-  isPlannedPrompt(text: string) {
+  /** Check the actual question even if Maya adds an acknowledgement first. */
+  isPlannedPrompt(text: string, spoken?: (text: string) => string) {
     const key = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const candidate = ' ' + key(text);
+    const matches = (prompt: string) => !!prompt && candidate.endsWith(' ' + key(prompt));
     return this.checkpoints.some(item => [item.question, ...item.followUps.map(f => f.text)]
-      .some(prompt => key(prompt) === key(text)));
+      .some(prompt => matches(prompt) || (spoken && matches(spoken(prompt)))));
   }
 
   get probesUsed() {
@@ -109,7 +112,23 @@ export class CheckpointTracker {
 
   get hasRecordedEvidence(): boolean {
     const current = this.current;
-    return !!current && /^(?:asked:[12]|probe:[12]|followup(?:_partial)?:\d+)$/.test(this.statuses[current.id] ?? '');
+    return !!current && /^(?:asked:[12]|probe(?:_covered)?:[12]|followup(?:_partial)?(?:_covered)?:\d+)$/.test(this.statuses[current.id] ?? '');
+  }
+
+  // Keep a covered primary distinguishable from partial evidence while
+  // required work remains. Only a fully covered checkpoint is scored as covered.
+  private get primaryCovered() {
+    const current = this.current;
+    return !!current && /^(?:followup(?:_partial)?|probe)_covered:\d+$/.test(this.statuses[current.id] ?? '');
+  }
+
+  private preservePrimary(status: InterviewCheckpointStatus): InterviewCheckpointStatus {
+    if (!this.primaryCovered) return status;
+    if (status === 'partial') return 'primary_only';
+    if (/^(?:followup(?:_partial)?|probe):/.test(status)) {
+      return status.replace(':', '_covered:') as InterviewCheckpointStatus;
+    }
+    return status;
   }
 
   /** Reservation after the current prompt, before asking a discretionary probe. */
@@ -150,7 +169,7 @@ export class CheckpointTracker {
   get awaitingMandatoryFollowUp(): boolean {
     const current = this.current;
     if (!current) return false;
-    return /^followup(?:_unassessed|_partial)?:\d+$/.test(this.statuses[current.id] ?? '');
+    return /^followup(?:_unassessed|_partial)?(?:_covered)?:\d+$/.test(this.statuses[current.id] ?? '');
   }
 
   /**
@@ -207,7 +226,7 @@ export class CheckpointTracker {
       } else if (stage.kind === 'primary') {
         const required = requiredFollowUps(current);
         if (required.length) {
-          status = 'followup:0';
+          status = covered ? 'followup_covered:0' : 'followup:0';
         } else if (covered) {
           status = 'covered';
           complete = true;
@@ -216,7 +235,7 @@ export class CheckpointTracker {
         }
       } else if (stage.kind === 'followup') {
         const required = requiredFollowUps(current);
-        const missedPrompt = /^followup_(?:unassessed|partial):/.test(previous);
+        const missedPrompt = /^followup_(?:unassessed|partial(?:_covered)?):/.test(previous);
         if (stage.index + 1 < required.length) {
           status = missedPrompt ? `followup_partial:${stage.index + 1}` : `followup:${stage.index + 1}`;
         } else if (missedPrompt) {
@@ -240,6 +259,7 @@ export class CheckpointTracker {
         status = 'asked:2';
       }
 
+      status = this.preservePrimary(status);
       await this.persist(current.id, status);
       this.statuses[current.id] = status;
       this.consumedTurn = Math.max(this.consumedTurn, observedTurn);
@@ -269,9 +289,9 @@ export class CheckpointTracker {
     const next = stage.kind === 'primary' ? 0 : stage.kind === 'followup' ? stage.index + 1 : required.length;
     const evidence = this.hasRecordedEvidence;
     const complete = next >= required.length;
-    const status: InterviewCheckpointStatus = complete
+    const status = this.preservePrimary(complete
       ? evidence ? 'partial' : 'unassessed'
-      : evidence ? `followup_partial:${next}` : `followup_unassessed:${next}`;
+      : evidence ? `followup_partial:${next}` : `followup_unassessed:${next}`);
     this.writing = true;
     try {
       await this.persist(current.id, status);
@@ -314,7 +334,7 @@ export class CheckpointTracker {
     if (this.writing) return 'busy';
     if (!current || position !== this.position) return 'wrong_question';
     if (!this.asked && !this.hasRecordedEvidence && !this.pendingFollowUp) return 'no_answer';
-    const status: InterviewCheckpointStatus = hasEvidence ? 'partial' : current.required ? 'declined' : 'skipped';
+    const status = this.preservePrimary(hasEvidence || this.hasRecordedEvidence ? 'partial' : current.required ? 'declined' : 'skipped');
     this.writing = true;
     try {
       await this.persist(current.id, status);
