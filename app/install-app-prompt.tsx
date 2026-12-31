@@ -5,6 +5,7 @@ import logoVersion from '@/lib/brand-logo-version.json';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Download, Share, X } from 'lucide-react';
+import { APP_SUGGESTIONS_DISABLED, appSuggestionsDisabled, disableAppSuggestions } from './classroom-app-preference';
 
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
@@ -64,7 +65,9 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
     const isInstalled = () => standalone.matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     if (isInstalled()) saveReminder({ ...reminder, installed: true });
-    setHidden(reminder.installed || waiting || isInstalled());
+    setHidden(appSuggestionsDisabled() || reminder.installed || waiting || isInstalled());
+    function onSuggestionsDisabled() { setHidden(true); }
+    window.addEventListener(APP_SUGGESTIONS_DISABLED, onSuggestionsDisabled);
     function onInstall(event: Event) {
       event.preventDefault();
       setInstallEvent(event as InstallEvent);
@@ -85,6 +88,7 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
       window.removeEventListener('appinstalled', onInstalled);
       standalone.removeEventListener('change', onDisplayChange);
       phone.removeEventListener('change', updateMobile);
+      window.removeEventListener(APP_SUGGESTIONS_DISABLED, onSuggestionsDisabled);
     };
   }, []);
 
@@ -141,6 +145,7 @@ export function InstallAppPrompt({ enabled }: { enabled: boolean }) {
           </button>
           <button type="button" onClick={dismiss}>Not now</button>
         </div>
+        <button type="button" className="text-link" onClick={() => { disableAppSuggestions(); dismiss(); }}>Don’t suggest again</button>
       </div>
       <button className="install-app-close" type="button" aria-label="Dismiss install suggestion" onClick={dismiss}><X size={17} /></button>
     </dialog>
