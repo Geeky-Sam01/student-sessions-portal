@@ -11,6 +11,12 @@ export function MobilePageSwipe({ accessUntil }: { accessUntil?: unknown }) {
     const routes = ['/sessions', ...(studentAccessIsActive(accessUntil) ? ['/resources'] : []), '/interview', '/progress'];
     const index = routes.indexOf(pathname);
     if (index < 0) return;
+    // Swipe navigation uses the router directly, so warm the adjacent pages in full.
+    if (window.matchMedia('(max-width: 680px)').matches) {
+      for (const destination of [routes[index - 1], routes[index + 1]]) {
+        if (destination) router.prefetch(destination, { kind: 'full' });
+      }
+    }
     let start: { x: number; y: number } | null = null;
     function onStart(event: TouchEvent) {
       const target = event.target;

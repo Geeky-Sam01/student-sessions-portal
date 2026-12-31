@@ -23,7 +23,7 @@ export function MobileStudentNav({ accessUntil }: { accessUntil?: unknown }) {
     <span className="mobile-nav-indicator" aria-hidden="true" data-hidden={activeIndex < 0} />
     {links.map(({ href, label, icon: Icon }) => {
       const active = pathname === href || pathname.startsWith(`${href}/`);
-      return <Link key={href} href={href} data-tour={({ '/sessions': 'tracks', '/resources': 'resources', '/interview': 'interview', '/progress': 'progress' } as Record<string, string>)[href]} className="mobile-student-nav-link" aria-current={active ? 'page' : undefined}>
+      return <Link key={href} href={href} prefetch={true} data-tour={({ '/sessions': 'tracks', '/resources': 'resources', '/interview': 'interview', '/progress': 'progress' } as Record<string, string>)[href]} className="mobile-student-nav-link" aria-current={active ? 'page' : undefined}>
         <span className={href === '/interview' ? 'nav-icon-wrap interview-indicator' : 'nav-icon-wrap'}><Icon size={18} strokeWidth={1.8} aria-hidden="true" /></span>
         <span>{label}</span>
       </Link>;
