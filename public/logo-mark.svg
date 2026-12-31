@@ -1,20 +1,18 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-      <rect width="64" height="64" fill="#fff"/>
-      <g fill="#000" stroke="#000" stroke-width="2.4" stroke-linejoin="round">
-        <path d="M32 26 9 34.4V39.6A3.5 3.5 0 0 1 9 46.6V51.8L32 58.2Z"/>
-        <path d="M32 26 55 34.4V39.6A3.5 3.5 0 0 0 55 46.6V51.8L32 58.2Z"/>
-      </g>
-    </mask>
+    <pattern id="knit" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0.5 2 2.5 4 0.5 M0 2.5 2 4.5 4 2.5" stroke="#F47B70" stroke-width=".55" opacity=".65"/>
+    </pattern>
   </defs>
   <rect width="64" height="64" rx="14" fill="#111111"/>
   <g fill="#F5F5F5">
-    <circle cx="32" cy="12.4" r="8.1"/>
-    <g mask="url(#gap)">
-      <path d="M24.9 23C27 22.3 29.4 22 32 22s5 .3 7.1 1c3.3 1.8 5.5 4.6 6.4 8.3H18.5c.9-3.7 3.1-6.5 6.4-8.3Z"/>
-    </g>
-    <path d="M30.8 26 9 34.4V39.6A3.5 3.5 0 0 1 9 46.6V51.8L30.8 58.2Z"/>
-    <path d="M33.2 26 55 34.4V39.6A3.5 3.5 0 0 0 55 46.6V51.8L33.2 58.2Z"/>
+    <circle cx="32" cy="17" r="7"/>
+    <path d="M20 32 Q22 25 32 25 Q42 25 44 32Z"/>
+    <path d="M30 37 L10 30 V48 Q20 47 30 55Z M34 37 L54 30 V48 Q44 47 34 55Z"/>
   </g>
+  <path id="cap" d="M25.3 12.5 Q25.7 6.5 31.7 5.6 Q38.1 4.8 40.7 10.1 L42.4 13 Q37.2 10.3 32.2 11.2Z" fill="#D73939"/>
+  <path d="M25.3 12.5 Q25.7 6.5 31.7 5.6 Q38.1 4.8 40.7 10.1 L42.4 13 Q37.2 10.3 32.2 11.2Z" fill="url(#knit)"/>
+  <path d="M25.5 12.5 Q32.2 9.7 38.5 12" stroke="#F5F5F5" stroke-width="3" stroke-linecap="round"/>
+  <path d="M26 12.1 Q32.2 9.8 38 11.7" stroke="#D9D9D9" stroke-width=".65" stroke-linecap="round" stroke-dasharray=".5 1.4"/>
+  <circle cx="42.7" cy="13.2" r="2.6" fill="#F5F5F5"/>
 </svg>
