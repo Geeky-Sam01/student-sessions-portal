@@ -11,6 +11,7 @@ type AppNavigator = Navigator & {
 
 export function OpenInAppCard() {
   const [installed, setInstalled] = useState(false);
+  const [standalone, setStandalone] = useState(true);
   const [help, setHelp] = useState(false);
 
   useEffect(() => {
@@ -18,6 +19,7 @@ export function OpenInAppCard() {
     const standalone = window.matchMedia('(display-mode: standalone)');
     let active = true;
     async function check() {
+      if (active) setStandalone(standalone.matches || Boolean(nav.standalone));
       if (standalone.matches || nav.standalone || !nav.getInstalledRelatedApps) {
         if (active) setInstalled(false);
         return;
@@ -44,15 +46,17 @@ export function OpenInAppCard() {
     };
   }, []);
 
-  if (!installed) return null;
+  if (standalone) return null;
   return <section className="track-card track-card-available" aria-labelledby="open-app-title">
     <Smartphone size={22} aria-hidden="true" />
     <div className="track-copy">
-      <h2 className="track-title" id="open-app-title">Sam’s Classroom is installed</h2>
-      <p className="track-description">Open your installed classroom app.</p>
-      <a className="btn-primary" href="web+samclassroom:open" onClick={() => setHelp(true)}>Open in app</a>
-      <button type="button" className="text-link" onClick={() => setHelp(!help)} aria-expanded={help}>Having trouble opening?</button>
-      {help && <p role="status" className="track-description">If your browser cannot open the app, launch Sam’s Classroom from your home screen or app menu.</p>}
+      <h2 className="track-title" id="open-app-title">Sam’s Classroom app</h2>
+      <p className="track-description">{installed ? 'Your browser reports the app is installed.' : 'Use the app from your home screen if you have installed it.'}</p>
+      {installed
+        ? <a className="btn-primary" href="web+samclassroom:open" onClick={() => setHelp(true)}>Open in app</a>
+        : <button type="button" className="btn-primary" onClick={() => setHelp(!help)} aria-expanded={help}>Open in app</button>}
+      {installed && <button type="button" className="text-link" onClick={() => setHelp(!help)} aria-expanded={help}>Having trouble opening?</button>}
+      {help && <p role="status" className="track-description">Tap the Sam’s Classroom icon on your home screen or in your app menu. If it isn’t there, use your browser’s Add to Home Screen or Install option.</p>}
     </div>
   </section>;
 }
