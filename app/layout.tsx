@@ -26,6 +26,7 @@ import { StudentOnboarding } from './student-onboarding';
 import { StudentWelcomePrompts } from './student-welcome-prompts';
 import { MobilePageSwipe } from './mobile-page-swipe';
 import './install-app-prompt.css';
+import './app-splash.css';
 
 async function logoutAction() {
   'use server';
@@ -60,6 +61,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={GeistSans.variable}>
       <body>
+        <div className="app-splash" aria-hidden="true">
+          <div className="app-splash-content">
+            <div className="app-splash-logo"><BrandLogo /></div>
+            <span className="app-splash-name">Sam's Classroom</span>
+            <span className="app-splash-tagline">Your learning space</span>
+          </div>
+        </div>
         <a className="skip-link" href="#main-content">
           Skip to main content
         </a>

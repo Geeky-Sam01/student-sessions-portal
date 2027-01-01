@@ -1,5 +1,9 @@
 # Changelog
 
+## PWA launch
+
+- Add a 1.5-second animated brand splash when the installed app opens, respecting reduced-motion settings.
+
 ## Guided tour navigation
 
 - Highlight portal controls while the tour moves between pages.
